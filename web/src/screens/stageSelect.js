@@ -8,15 +8,10 @@ import { STAGES } from '../game/stages.js';
 import { loadClears } from '../game/clears.js';
 import { miniMap } from '../ui/miniMap.js';
 import { MAPS } from '../../../src/sim/maps.js';
+import { el } from '../ui/dom.js';
 
 const NUMBERS = ['一', '二', '三', '四', '五'];
 
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
 
 // ステージの作戦画面を開く（結果の画面の「もう一度」からも使う）
 export function openStage(stage) {

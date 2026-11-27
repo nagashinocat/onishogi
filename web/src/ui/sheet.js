@@ -1,12 +1,8 @@
 // 下から出るシートと、小さな部品（タイトル・結果・挑戦状の画面で使う）。
 import '../ui/menu.css';
+import { el } from './dom.js';
 
-export function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
+export { el };
 
 export function button(text, cls, fn) {
   const b = el('button', cls, text);

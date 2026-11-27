@@ -7,15 +7,8 @@ import { showScreen } from '../router.js';
 import { getOniModels } from '../render/modelCache.js';
 import { riggedTemplate, instantiate } from '../render/units.js';
 import { applyPose, computePose, ACTION_SECONDS } from '../render/rig.js';
-import { openSheet as openMenuSheet, button as plainButton } from '../ui/sheet.js';
+import { el, openSheet, button as plainButton } from '../ui/sheet.js';
 import { openChallengeFromText, openMakeChallenge } from './challenge.js';
-
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
 
 // 絵の鬼たち：[モデル, x, z, 向き(rad), 攻撃の動きをくり返す間隔(秒)|null, ずれ]
 const CAST = [
@@ -129,24 +122,9 @@ function mountIllustration(canvas, onDone) {
   };
 }
 
-// 下から出る仮のシート
-function openSheet(screen, title, paragraphs) {
-  const veil = el('div', 'menu-veil');
-  const sheet = el('div', 'menu-sheet');
-  sheet.append(el('div', 'menu-sheet-title', title));
-  for (const p of paragraphs) sheet.append(el('p', 'menu-sheet-text', p));
-  const close = el('button', 'menu-btn primary', '閉じる');
-  close.type = 'button';
-  const shut = () => { veil.remove(); sheet.remove(); };
-  close.addEventListener('click', shut);
-  veil.addEventListener('click', shut);
-  sheet.append(close);
-  screen.append(veil, sheet);
-}
-
 // 作戦コードで対戦：受けとったコードを貼る欄と、自分で挑戦状を作るボタン
 function openCodeSheet(screen) {
-  openMenuSheet(screen, '作戦コードで対戦', (sheet, close) => {
+  openSheet(screen, '作戦コードで対戦', (sheet, close) => {
     sheet.classList.add('cd-sheet');
     sheet.append(el('p', 'menu-sheet-text', '友だちからもらった作戦コード（またはリンク）を貼りつけてください。'));
     const input = el('textarea', 'cd-input');
@@ -192,11 +170,14 @@ export function mount(root, params = {}) {
   button('ひとりで遊ぶ', '5つの戦場で CPU と合戦', 'primary big', () => showScreen('stageSelect'));
   const openCode = () => openCodeSheet(screen);
   button('作戦コードで対戦', '友だちの作戦と戦う', '', openCode);
-  button('遊び方', null, '', () => openSheet(screen, '遊び方', [
-    '10体の鬼で軍を作り、陣形・将・軍師・計略を決めて出陣します。',
-    '敵の将を討つか、敵の砦を落とせば勝ち。3分たったら、残りの体力が多いほうの勝ちです。',
-    '戦場をタップすると、全軍がそこへ向かいます。計略と必殺技は下のボタンから。',
-  ]));
+  button('遊び方', null, '', () => openSheet(screen, '遊び方', (sheet, close) => {
+    for (const p of [
+      '10体の鬼で軍を作り、陣形・将・軍師・計略を決めて出陣します。',
+      '敵の将を討つか、敵の砦を落とせば勝ち。3分たったら、残りの体力が多いほうの勝ちです。',
+      '戦場をタップすると、全軍がそこへ向かいます。計略と必殺技は下のボタンから。',
+    ]) sheet.append(el('p', 'menu-sheet-text', p));
+    sheet.append(plainButton('閉じる', 'menu-btn primary', close));
+  }));
 
   screen.append(logo, art, menu);
   if (params.notice) {

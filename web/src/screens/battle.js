@@ -19,6 +19,7 @@ import { getOniModels } from '../render/modelCache.js';
 import { terrainAt } from '../../../src/sim/maps.js';
 import { visibleEnemyIds } from '../../../src/sim/visibility.js';
 import { MOVE_ORDER_COOLDOWN, TICKS_PER_SEC } from '../../../src/sim/constants.js';
+import { el } from '../ui/dom.js';
 
 const STEP = 1 / TICKS_PER_SEC;
 const MAX_STEPS_PER_FRAME = 8; // 重い端末で遅れがたまり続けないように
@@ -27,12 +28,6 @@ const TAP_SLOP_PX = 14;
 
 const hex = (c) => `#${c.toString(16).padStart(6, '0')}`;
 
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
 
 function fmtTime(sec) {
   const m = Math.floor(sec / 60);

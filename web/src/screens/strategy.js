@@ -18,6 +18,7 @@ import { FORMATION_AREA } from '../../../src/sim/formations.js';
 import { MAPS } from '../../../src/sim/maps.js';
 import { SCHEMES } from '../../../src/sim/schemes.js';
 import { ROLES } from '../../../src/sim/constants.js';
+import { el } from '../ui/dom.js';
 
 const ROLE_GLYPH = { melee: '近', balance: '盾', ranged: '弓', healer: '薬' };
 const POTION_IDS = ['heal', 'poison', 'bomb'];
@@ -27,12 +28,6 @@ const MARGIN_M = 0.7; // 配置エリアのまわりの余白（駒がはみ出�
 const CROWN_SVG = '<svg viewBox="0 0 24 16" aria-hidden="true"><path d="M2 14 L4 4 L9 9 L12 2 L15 9 L20 4 L22 14 Z" fill="#ffd23f" stroke="#a8741a" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 const FAN_SVG = '<svg viewBox="0 0 24 16" aria-hidden="true"><path d="M12 15 L2 5 A12 12 0 0 1 22 5 Z" fill="#fff4f8" stroke="#7a5aa8" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 15 L7 2 M12 15 L12 1 M12 15 L17 2" stroke="#7a5aa8" stroke-width="1.2"/></svg>';
 
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text !== undefined) e.textContent = text;
-  return e;
-}
 
 const reqText = (id) => {
   const t = Object.entries(SCHEMES[id].req).map(([k, n]) => `${reqKeyName(k, { short: true })}${n}`).join('・');
