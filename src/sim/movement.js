@@ -1,6 +1,6 @@
 // 移動・移動指示・壁の回避。決定性のため + - * / と Math.sqrt/min/max/abs/floor だけを使う。
 
-import { KNOCKBACK_STEP, MOVE_ORDER_COOLDOWN, ROUTE_ARRIVE_DIST, UNIT_RADIUS } from './constants.js';
+import { KNOCKBACK_STEP, MOVE_ORDER_COOLDOWN, ROUTE_ARRIVE_DIST, ROUTE_STALL_TICKS, UNIT_RADIUS } from './constants.js';
 import { terrainAt } from './maps.js';
 import { formationOffset } from './formations.js';
 import { fenceBlocks } from './objects.js';
@@ -82,6 +82,21 @@ export function currentRouteTarget(unit) {
     route.shift();
   }
   return null;
+}
+
+// 動いたあとに呼ぶ：寄り道の先頭へ ROUTE_STALL_TICKS 刻み近づけなければ、その点を飛ばす（壁の向こうで固まらないため）。
+// 縛られている・詠唱中の刻みは数えない。
+export function trackRouteProgress(unit, tick) {
+  const head = unit.route && unit.route[0];
+  if (!head) { unit.routeProg = null; return; }
+  const dx = head.x - unit.x;
+  const dy = head.y - unit.y;
+  const d = Math.sqrt(dx * dx + dy * dy);
+  const pr = unit.routeProg;
+  if (!pr || pr.head !== head || d < pr.best - 0.01) { unit.routeProg = { head, best: d, stall: 0 }; return; }
+  if (unit.rooted || unit.busyUntil > tick) return;
+  pr.stall++;
+  if (pr.stall >= ROUTE_STALL_TICKS) { unit.route.shift(); unit.routeProg = null; }
 }
 
 export function moveToward(unit, point, map, dt, tick, stopDist = 0, objects = []) {

@@ -1,10 +1,10 @@
 // 計略のデータ表と振る舞い。
 
-import { deepFreeze } from './constants.js';
+import { deepFreeze, ROUTE_ARRIVE_DIST, TIME_LIMIT_TICKS } from './constants.js';
 import { hurtUnit } from './combat.js';
 import { addEffect } from './modifiers.js';
 import { knockback } from './movement.js';
-import { terrainAt, distanceToWall } from './maps.js';
+import { terrainAt, distanceToWall, inRiver, FORTS } from './maps.js';
 import { addZone, tickZones } from './zones.js';
 import { placeObject, tickObjects } from './objects.js';
 
@@ -52,6 +52,18 @@ export const SCHEMES = deepFreeze({
   },
   kagemusha: {
     id: 'kagemusha', name: '影武者', req: { any: 1 }, castTicks: 60, durationTicks: 300, chaseRadius: 10,
+  },
+  // 動きの計略。奇襲：端を回って敵の砦の endOffset 手前へ（途中は hidden）。伏兵：指示の点で待ち伏せ
+  kishuu: {
+    id: 'kishuu', name: '奇襲', req: { melee: 2 }, castTicks: 20, hiddenRadius: 3, atkMul: 1.5, atkTicks: 200,
+    edgeLeftX: 1, edgeRightX: 19, edgeSplitX: 10, endOffset: 4,
+  },
+  fukuhei: {
+    id: 'fukuhei', name: '伏兵', req: { melee: 2 }, castTicks: 20, hiddenRadius: 2, forestHiddenRadius: 1,
+    holdTicks: 600, firstHitMul: 2,
+  },
+  mizuzeme: {
+    id: 'mizuzeme', name: '水攻め', req: { melee: 3 }, castTicks: 80, maps: ['kawa'], damage: 40, rootTicks: 40, pushDist: 4,
   },
 });
 
@@ -155,7 +167,98 @@ export const SCHEME_HANDLERS = {
       placeObject(battle, { kind: 'decoy', team: p.team, x: p.x, y: p.y, radius: def.chaseRadius, untilTick: battle.tick + def.durationTicks });
     },
   },
+  kishuu: {
+    onCast() {},
+    onFire(battle, p, def) {
+      // 指示の x が分かれ目より小さい側の端へ。青は鏡写し（分かれ目ちょうどなら赤は右端、青は左端）
+      const left = p.team === 'red' ? p.x < def.edgeSplitX : p.x > def.edgeSplitX;
+      const edgeX = (p.team === 'red') === left ? def.edgeLeftX : def.edgeRightX;
+      const endY = p.team === 'red' ? FORTS.blue.y - def.endOffset : FORTS.red.y + def.endOffset;
+      for (const u of casters(battle, p)) {
+        const end = { x: edgeX, y: endY };
+        u.route = [{ x: edgeX, y: u.y }, end];
+        startManeuver(battle, 'kishuu', u, end);
+      }
+    },
+  },
+  fukuhei: {
+    onCast() {},
+    onFire(battle, p) {
+      for (const u of casters(battle, p)) {
+        const end = { x: p.x, y: p.y };
+        u.route = [end];
+        startManeuver(battle, 'fukuhei', u, end);
+      }
+    },
+  },
+  mizuzeme: {
+    onCast() {},
+    onFire(battle, p, def) {
+      // 川の中の敵すべてに同時にダメージと足止め → 生き残りを、赤は +x、青は −x へ押し流す
+      const hit = battle.units.filter((u) => u.alive && u.team !== p.team && inRiver(battle.map, u.x, u.y));
+      for (const u of hit) {
+        addEffect(u, 'root', 1, battle.tick + def.rootTicks, 'mizuzeme');
+        hurtUnit(battle, u, def.damage * u.takenMul);
+      }
+      for (const u of hit) {
+        if (!u.alive) continue;
+        const dir = p.team === 'red' ? 1 : -1;
+        knockback(u, u.x - dir, u.y, def.pushDist, battle.map, battle.objects);
+      }
+    },
+  },
 };
+
+// 動きの計略の進行：battle.maneuvers = [{ id, unitId, end, startTick, phase: 'move'|'hold' }]
+const casters = (battle, p) => {
+  const slots = battle.armies[p.team].schemes[p.scheme].slots;
+  return slots.map((s) => findUnit(battle, p.team, s)).filter((u) => u && u.alive);
+};
+
+function startManeuver(battle, id, unit, end) {
+  if (!battle.maneuvers) battle.maneuvers = [];
+  battle.maneuvers.push({ id, unitId: unit.id, end, startTick: battle.tick, phase: 'move' });
+}
+
+function tickManeuvers(battle) {
+  if (!battle.maneuvers) return;
+  const tick = battle.tick;
+  const rest = [];
+  for (const m of battle.maneuvers) {
+    const u = battle.units.find((x) => x.id === m.unitId);
+    if (!u || !u.alive) continue;
+    const def = SCHEMES[m.id];
+    if (m.phase === 'move') {
+      const dx = m.end.x - u.x;
+      const dy = m.end.y - u.y;
+      const arrived = Math.sqrt(dx * dx + dy * dy) <= ROUTE_ARRIVE_DIST;
+      if (!arrived && u.route.length > 0) {
+        if (m.id === 'kishuu') addEffect(u, 'hidden', def.hiddenRadius, tick + 2, 'kishuu');
+        rest.push(m);
+        continue;
+      }
+      u.route = [];
+      if (m.id === 'kishuu') {
+        addEffect(u, 'atk', def.atkMul, tick + def.atkTicks, 'kishuu');
+        continue;
+      }
+      m.phase = 'hold';
+      m.holdStart = tick;
+      u.holdUntil = tick + def.holdTicks;
+      addEffect(u, 'firstHit', def.firstHitMul, TIME_LIMIT_TICKS, 'fukuhei');
+    }
+    // 待ち伏せ：最初の攻撃か時間切れまで、隠れてその場にいる
+    if (u.lastDamageDealtAt > m.holdStart || tick >= u.holdUntil) {
+      u.holdUntil = 0;
+      u.effects = u.effects.filter((e) => !(e.kind === 'hidden' && e.source === 'fukuhei'));
+      continue;
+    }
+    const r = terrainAt(battle.map, u.x, u.y).forest ? def.forestHiddenRadius : def.hiddenRadius;
+    addEffect(u, 'hidden', r, tick + 2, 'fukuhei');
+    rest.push(m);
+  }
+  battle.maneuvers = rest;
+}
 
 function placeTrap(battle, p, def, source) {
   placeObject(battle, {
@@ -218,6 +321,7 @@ export function tickSchemes(battle) {
     SCHEME_HANDLERS[p.id].onFire(battle, p, def);
   }
   battle.pendingSchemes = rest;
+  tickManeuvers(battle);
   tickZones(battle);
   tickObjects(battle);
 }

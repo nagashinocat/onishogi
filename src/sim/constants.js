@@ -54,6 +54,8 @@ export const TERRAIN_RULES = deepFreeze({ highRangeMul: 1.4, forestRangeMul: 0.6
 export const POISON_NOHEAL_TICKS = 20;
 // 寄り道（route）の先頭に着いたとみなす距離（m）
 export const ROUTE_ARRIVE_DIST = 0.3;
+// 寄り道の先頭へこの刻み数のあいだ近づけなかったら、その点を飛ばす
+export const ROUTE_STALL_TICKS = 40;
 // 吹き飛ばしの刻み幅（m）。通れない場所の手前で止めるために、この幅ずつ動かす
 export const KNOCKBACK_STEP = 0.25;
 

@@ -1,0 +1,205 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { SCHEMES, applySchemeOrder } from '../src/sim/schemes.js';
+import { createBattle, stepBattle } from '../src/sim/battle.js';
+import { presetFormation } from '../src/sim/formations.js';
+import { FORTS } from '../src/sim/maps.js';
+import { withPotions } from './helpers.js';
+
+const army = (schemes) => withPotions({
+  slots: ['melee', 'melee', 'melee', 'melee', 'balance', 'balance', 'ranged', 'ranged', 'healer', 'melee'],
+  formation: presetFormation('gyorin'), general: 4, strategist: 9, schemes,
+});
+const mk = (id, slots, mapId = 'heigen') => createBattle({ seed: 3, mapId, red: army([{ id, slots }]), blue: army([{ id, slots }]) });
+const red = (b, slot) => b.units.find((u) => u.team === 'red' && u.slot === slot);
+const blue = (b, slot) => b.units.find((u) => u.team === 'blue' && u.slot === slot);
+// 敵の動きと攻撃を止める（試験用）
+const freezeBlue = (b) => { for (const u of b.units) if (u.team === 'blue') u.busyUntil = 1e9; };
+const freezeOthers = (b, slots) => { for (const u of b.units) if (u.team === 'red' && !slots.includes(u.slot)) u.busyUntil = 1e9; };
+const cast = (b, team, x, y) => stepBattle(b, { [team]: [{ tick: b.tick, kind: 'scheme', scheme: 0, x, y }] });
+const run = (b, n) => { for (let i = 0; i < n && !b.result; i++) stepBattle(b, {}); };
+
+test('SCHEMES：動きの計略の表の値', () => {
+  assert.deepEqual(SCHEMES.kishuu.req, { melee: 2 });
+  assert.equal(SCHEMES.kishuu.castTicks, 20);
+  assert.equal(SCHEMES.kishuu.hiddenRadius, 3);
+  assert.equal(SCHEMES.kishuu.atkMul, 1.5);
+  assert.equal(SCHEMES.kishuu.atkTicks, 200);
+  assert.deepEqual(SCHEMES.fukuhei.req, { melee: 2 });
+  assert.equal(SCHEMES.fukuhei.hiddenRadius, 2);
+  assert.equal(SCHEMES.fukuhei.forestHiddenRadius, 1);
+  assert.equal(SCHEMES.fukuhei.holdTicks, 600);
+  assert.equal(SCHEMES.fukuhei.firstHitMul, 2);
+  assert.deepEqual(SCHEMES.mizuzeme.req, { melee: 3 });
+  assert.equal(SCHEMES.mizuzeme.castTicks, 80);
+  assert.deepEqual(SCHEMES.mizuzeme.maps, ['kawa']);
+  assert.equal(SCHEMES.mizuzeme.damage, 40);
+  assert.equal(SCHEMES.mizuzeme.rootTicks, 40);
+});
+
+test('奇襲：端を回って敵の砦の4m手前へ。途中は hidden 3、着いたら atk 1.5 を200刻み', () => {
+  const b = mk('kishuu', [0, 1]);
+  freezeBlue(b);
+  freezeOthers(b, [0, 1, 9]);
+  cast(b, 'red', 5, 10);
+  run(b, 20);
+  const u = red(b, 0);
+  assert.equal(u.route.length, 2);
+  assert.equal(u.route[0].x, 1);
+  assert.deepEqual(u.route[1], { x: 1, y: FORTS.blue.y - 4 });
+  run(b, 5);
+  assert.equal(u.hiddenRadius, 3);
+  let maxY = 0;
+  let arrivedAt = null;
+  for (let i = 0; i < 700 && arrivedAt === null; i++) {
+    stepBattle(b, {});
+    maxY = Math.max(maxY, u.y);
+    if (u.route.length === 0) arrivedAt = b.tick;
+  }
+  assert.ok(arrivedAt !== null, 'arrived');
+  assert.ok(maxY >= FORTS.blue.y - 4 - 0.3 - 1e-9, `y ${maxY}`);
+  assert.ok(FORTS.blue.y - u.y <= 4.3);
+  stepBattle(b, {});
+  assert.equal(u.hiddenRadius, null);
+  assert.equal(u.atkMul, 1.5);
+  run(b, 200);
+  assert.equal(u.atkMul, 1);
+});
+
+test('奇襲：指示の x が10未満なら左の端(1)、10以上なら右の端(19)。青は鏡写し', () => {
+  const edge = (team, x) => {
+    const b = mk('kishuu', [0, 1]);
+    cast(b, team, x, team === 'red' ? 10 : 30);
+    run(b, 20);
+    return (team === 'red' ? red(b, 0) : blue(b, 0)).route[0].x;
+  };
+  assert.equal(edge('red', 9.5), 1);
+  assert.equal(edge('red', 10), 19);
+  assert.equal(edge('red', 15), 19);
+  assert.equal(edge('blue', 20 - 9.5), 19);
+  assert.equal(edge('blue', 10), 1);
+  assert.equal(edge('blue', 20 - 15), 1);
+  const b = mk('kishuu', [0, 1]);
+  cast(b, 'blue', 15, 30);
+  run(b, 20);
+  assert.deepEqual(blue(b, 0).route[1], { x: 19, y: FORTS.red.y + 4 });
+});
+
+test('伏兵：指示の地点へ行って、隠れて待つ。3m先の敵からは見えず、最初の一撃は2倍', () => {
+  const b = mk('fukuhei', [0, 1]);
+  freezeBlue(b);
+  freezeOthers(b, [0, 1, 9]);
+  cast(b, 'red', 10, 12);
+  let t = 0;
+  while (red(b, 0).holdUntil === undefined && t++ < 600) stepBattle(b, {});
+  const u = red(b, 0);
+  assert.ok(u.holdUntil > 0);
+  assert.equal(u.holdUntil, b.tick - 1 + 600);
+  run(b, 40);
+  assert.equal(u.hiddenRadius, 2);
+  const p = { x: u.x, y: u.y };
+  const foe = blue(b, 5);
+  foe.x = u.x + 3; foe.y = u.y;
+  run(b, 100);
+  assert.deepEqual({ x: u.x, y: u.y }, p);
+  assert.equal(foe.hp, foe.maxHp);
+  // 敵が1m まで近づくと、最初の一撃は ×2 で、待ちは終わる
+  foe.x = u.x + 1; foe.y = u.y;
+  const hp0 = foe.hp;
+  run(b, 1);
+  assert.equal(hp0 - foe.hp, 18 * 2 * 1.5);
+  run(b, 1);
+  assert.ok(!(u.holdUntil > b.tick));
+  assert.equal(u.hiddenRadius, null);
+  run(b, 25);
+  assert.equal(hp0 - foe.hp, 18 * 2 * 1.5 + 18 * 1.5);
+});
+
+test('伏兵：森の中なら hidden 1。時間(600刻み)が来たら待ちは終わる', () => {
+  const b = mk('fukuhei', [0, 1], 'mori');
+  freezeBlue(b);
+  freezeOthers(b, [0, 1, 9]);
+  cast(b, 'red', 10, 17);
+  let t = 0;
+  while (red(b, 0).holdUntil === undefined && t++ < 600) stepBattle(b, {});
+  const u = red(b, 0);
+  run(b, 3);
+  assert.equal(u.hiddenRadius, 1);
+  const until = u.holdUntil;
+  while (b.tick < until + 2 && !b.result) stepBattle(b, {});
+  assert.equal(u.holdUntil, 0);
+  assert.equal(u.hiddenRadius, null);
+});
+
+test('伏兵：通れない地点へ向かう route は、40刻み進めなければ飛ばされる', () => {
+  const b = mk('fukuhei', [0, 1], 'tanimichi');
+  freezeBlue(b);
+  freezeOthers(b, [0, 1, 9]);
+  cast(b, 'red', 3, 20);
+  let t = 0;
+  while (!(red(b, 0).holdUntil > 0) && t++ < 800) stepBattle(b, {});
+  assert.ok(red(b, 0).holdUntil > 0, 'gave up the unreachable point');
+  assert.equal(red(b, 0).route.length, 0);
+});
+
+test('水攻め：川の中の敵すべてに40ダメージと root 40。赤は +x、青は −x へ4m', () => {
+  const b = mk('mizuzeme', [0, 1, 2], 'kawa');
+  freezeBlue(b);
+  freezeOthers(b, [0, 1, 2]);
+  const [a, c, far] = [blue(b, 5), blue(b, 6), blue(b, 7)];
+  a.x = 8; a.y = 20; c.x = 4; c.y = 19; far.x = 10; far.y = 30;
+  const farHp = far.hp;
+  cast(b, 'red', 10, 20);
+  run(b, 80);
+  assert.equal(a.hp, a.maxHp - 40);
+  assert.equal(c.hp, c.maxHp - 40);
+  assert.equal(far.hp, farHp);
+  assert.equal(a.x, 12);
+  assert.equal(c.x, 8);
+  assert.equal(far.x, 10);
+  run(b, 1);
+  assert.equal(a.rooted, true);
+  run(b, 41);
+  assert.equal(a.rooted, false);
+  // 青が使うと −x
+  const b2 = mk('mizuzeme', [0, 1, 2], 'kawa');
+  for (const u of b2.units) if (u.team === 'red' || u.slot > 2) u.busyUntil = 1e9;
+  const r = red(b2, 5);
+  r.x = 12; r.y = 20;
+  cast(b2, 'blue', 10, 20);
+  run(b2, 80);
+  assert.equal(r.x, 8);
+  assert.equal(r.hp, r.maxHp - 40);
+});
+
+test('水攻め：川のない戦場では wrong-map', () => {
+  const b = mk('mizuzeme', [0, 1, 2], 'heigen');
+  assert.equal(applySchemeOrder(b, 'red', { tick: 0, kind: 'scheme', scheme: 0, x: 10, y: 20 }), 'wrong-map');
+});
+
+// ---- 鏡写し ----
+const cases = [
+  ['kishuu', [0, 1], 'heigen', 5, 10], ['kishuu', [0, 1], 'heigen', 10, 12], ['kishuu', [0, 1], 'tanimichi', 14, 10],
+  ['fukuhei', [0, 1], 'heigen', 9, 15], ['fukuhei', [0, 1], 'mori', 10, 17], ['fukuhei', [0, 1], 'tanimichi', 3, 20],
+  ['mizuzeme', [0, 1, 2], 'kawa', 10, 20],
+];
+for (const [id, slots, mapId, x, y] of cases) {
+  test(`鏡写し：${id} を両チームが点対称に使う（${mapId} ${x},${y}）`, () => {
+    const b = mk(id, slots, mapId);
+    // 敵を川へ引き込むため、少し進めてから使う
+    for (let i = 0; i < 700 && !b.result; i++) {
+      const o = i === 60 || (id === 'kishuu' && i === 0) || (id === 'fukuhei' && i === 0)
+        ? { kind: 'scheme', scheme: 0, tick: i } : null;
+      stepBattle(b, o
+        ? { red: [{ ...o, x, y }], blue: [{ ...o, x: 20 - x, y: 40 - y }] }
+        : {});
+      for (let k = 0; k < 10; k++) {
+        const r = b.units[k];
+        const bl = b.units[10 + k];
+        if (bl.x !== 20 - r.x || bl.y !== 40 - r.y || bl.hp !== r.hp || bl.alive !== r.alive) assert.fail(`${id} ${mapId} tick ${b.tick} slot ${k}`);
+      }
+    }
+    assert.ok(b.events.some((e) => e.type === 'scheme' && e.id === id && e.team === 'red'));
+    assert.ok(b.events.some((e) => e.type === 'scheme' && e.id === id && e.team === 'blue'));
+  });
+}

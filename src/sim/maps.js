@@ -87,3 +87,8 @@ export function distanceToWall(map, x, y) {
   }
   return best;
 }
+
+// 川の中か
+export function inRiver(map, x, y) {
+  return map.zones.some((z) => z.type === 'river' && z.x0 <= x && x <= z.x1 && z.y0 <= y && y <= z.y1);
+}

@@ -5,7 +5,7 @@ import { createRng } from './rng.js';
 import { validateArmy } from './army.js';
 import { FORTS, MAPS } from './maps.js';
 import { spawnArmy } from './formations.js';
-import { applyMoveOrder, currentRouteTarget, desiredPoint, moveToward, separate, quantizePositions, snapPoint } from './movement.js';
+import { applyMoveOrder, currentRouteTarget, desiredPoint, moveToward, separate, trackRouteProgress, quantizePositions, snapPoint } from './movement.js';
 import { chooseTarget, effectiveRange, resolveAttacks } from './combat.js';
 import { resolveApothecaries } from './healing.js';
 import { recomputeModifiers } from './modifiers.js';
@@ -125,6 +125,8 @@ export function stepBattle(battle, orders) {
     const objects = battle.objects;
     if (detour) {
       moveToward(mover, detour, map, dt, tick, 0, objects);
+    } else if (me.holdUntil > tick) {
+      // 待ち伏せ中：その場で止まる（攻撃は resolveAttacks が届く相手にする）
     } else if (target) {
       // 相手との間に敵の柵があるなら、柵の中心へ向かって（着いたら攻撃して）壊す
       const range = effectiveRange(me, target, map);
@@ -146,6 +148,7 @@ export function stepBattle(battle, orders) {
   units.forEach((u, i) => { if (moved[i]) { u.x = moved[i].x; u.y = moved[i].y; } });
   separate(units, map, battle.objects);
   quantizePositions(units.filter((u) => u.alive), map);
+  for (const u of units) if (u.alive) trackRouteProgress(u, tick);
 
   // 4〜7. 攻撃・薬師・計略とゾーン（回復エリア・火）
   resolveAttacks(battle);
