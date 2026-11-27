@@ -27,6 +27,9 @@ const query = new URLSearchParams(globalThis.location?.search ?? '');
 if (import.meta.env.DEV && query.get('view') === 'scene') {
   // 開発用の場面だけ表示するルート（本番ビルドには入らない）
   import('./dev/sceneView.js').then((m) => m.mount(document.getElementById('app'), query));
+} else if (import.meta.env.DEV && query.get('view') === 'rig') {
+  // 開発用：鬼の骨入りと動きの確認
+  import('./dev/rigView.js').then((m) => m.mount(document.getElementById('app'), query));
 } else {
   showScreen('title');
 }

@@ -25,7 +25,7 @@ const COLORS = {
 };
 
 const WALL_HEIGHT = 2.4;
-const HIGH_HEIGHT = 1.2;
+export const HIGH_HEIGHT = 1.2;
 
 // 絵が毎回同じになるよう、自前の簡単な乱数を使う
 function lcg(seed) {

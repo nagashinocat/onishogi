@@ -1,0 +1,374 @@
+// 鬼の表示：モデルの読みこみ、骨入り、位置の補間、向き、大きさ、動き、印、体力バー、倒れたとき。
+// シミュレーションの刻みごとに update(前の刻み, 今の刻み, 0..1, その刻みのイベント) を呼ぶ。
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { terrainAt, FORTS } from '../../../src/sim/maps.js';
+import { ULTIMATES } from '../../../src/sim/ultimates.js';
+import { fromSim } from '../game/coords.js';
+import { displayToWorld } from './sceneMath.js';
+import { HIGH_HEIGHT } from './scene.js';
+import { RIG_CONFIG, MODEL_KEYS, fallbackConfig, modelKey } from './rigConfig.js';
+import {
+  buildRig, rigHandles, applyPose, computePose, makeBottleMaterial, makeFallbackGeometry,
+  ACTION_SECONDS, HIT_SECONDS, DEATH_SECONDS, SPECIAL_SECONDS,
+} from './rig.js';
+
+// モデルの高さ 1.9 → 戦場で約 1.4 m
+export const MODEL_SCALE = 0.72;
+const FEET = 0.95; // モデルの足の高さ（-0.95）を地面に合わせる
+
+// 瓶の色：回復は元の色、毒は緑、火薬は黒っぽく
+export const POTION_TINT = Object.freeze({ heal: null, poison: 0x39d353, bomb: 0x2a2630 });
+
+const ROLE_OF_ULTIMATE = Object.fromEntries(Object.entries(ULTIMATES).map(([role, u]) => [u.id, role]));
+
+// 8体のモデルを読む。失敗したものは { fallback: true } の代わり（骨入りのときに簡単な形を作る）
+export async function loadOniModels(baseUrl = import.meta.env?.BASE_URL ?? './') {
+  const loader = new GLTFLoader();
+  const entries = await Promise.all(MODEL_KEYS.map(async (key) => {
+    try {
+      return [key, await loader.loadAsync(`${baseUrl}models/${key}.glb`)];
+    } catch (e) {
+      console.warn(`model ${key} failed, using fallback`, e);
+      return [key, { fallback: true, scene: null }];
+    }
+  }));
+  return new Map(entries);
+}
+
+// モデル1体ぶんの骨入りの元（gltf ごとに1回だけ作って使い回す：形と色の画像はすべての鬼で共有）
+export function riggedTemplate(models, key) {
+  const gltf = models.get(key) ?? { fallback: true, scene: null };
+  gltf.userData ??= {};
+  if (gltf.userData.oniRig) return gltf.userData.oniRig;
+  const [team, role] = key.split('-');
+  let cfg = RIG_CONFIG[key];
+  let geometry = null, material = null;
+  if (!gltf.fallback && gltf.scene) {
+    gltf.scene.updateMatrixWorld(true);
+    gltf.scene.traverse((o) => {
+      if (!geometry && o.isMesh) {
+        geometry = o.geometry;
+        if (!o.matrixWorld.equals(new THREE.Matrix4())) geometry.applyMatrix4(o.matrixWorld);
+        material = o.material;
+      }
+    });
+  }
+  if (material) {
+    // 腕を振ると、髪と武器の継ぎ目に穴があく。裏側も描いて、穴の奥が透けて見えないようにする
+    material = material.clone();
+    material.side = THREE.DoubleSide;
+  }
+  if (!geometry) {
+    cfg = fallbackConfig(role);
+    geometry = makeFallbackGeometry(role, team, cfg);
+    material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
+  }
+  const root = buildRig(geometry, material, cfg);
+  const potionMaterials = {};
+  if (role === 'healer') {
+    for (const [p, tint] of Object.entries(POTION_TINT)) potionMaterials[p] = tint === null ? material : makeBottleMaterial(material, tint);
+  }
+  gltf.userData.oniRig = { key, cfg, root, material, potionMaterials };
+  return gltf.userData.oniRig;
+}
+
+// 骨入りの元から1体ぶんを複製（形・マテリアルは共有、骨だけ別）
+export function instantiate(template) {
+  const object = cloneSkinned(template.root);
+  return { object, ...rigHandles(object) };
+}
+
+// ---- 頭上の印・体力バー（スプライト） ----
+
+function canvasTexture(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'));
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function drawCrown(g) {
+  g.fillStyle = '#ffd23f'; g.strokeStyle = '#8a5a00'; g.lineWidth = 5; g.lineJoin = 'round';
+  g.beginPath();
+  g.moveTo(10, 54); g.lineTo(6, 16); g.lineTo(22, 34); g.lineTo(32, 8); g.lineTo(42, 34); g.lineTo(58, 16); g.lineTo(54, 54);
+  g.closePath(); g.fill(); g.stroke();
+  g.fillStyle = '#ff4d6d';
+  for (const x of [20, 32, 44]) { g.beginPath(); g.arc(x, 45, 4, 0, Math.PI * 2); g.fill(); }
+}
+
+function drawFan(g) {
+  g.lineJoin = 'round';
+  g.fillStyle = '#fff4dc'; g.strokeStyle = '#5a3a1a'; g.lineWidth = 4;
+  g.beginPath(); g.moveTo(32, 56); g.arc(32, 56, 48, Math.PI * 1.18, Math.PI * 1.82); g.closePath(); g.fill(); g.stroke();
+  g.strokeStyle = '#c08a4a'; g.lineWidth = 2;
+  for (let i = 1; i < 6; i++) {
+    const a = Math.PI * (1.18 + 0.64 * (i / 6));
+    g.beginPath(); g.moveTo(32, 56); g.lineTo(32 + Math.cos(a) * 46, 56 + Math.sin(a) * 46); g.stroke();
+  }
+  g.fillStyle = '#e8384f'; g.beginPath(); g.arc(32, 30, 7, 0, Math.PI * 2); g.fill();
+}
+
+
+// ---- 本体 ----
+
+const lerp = (a, b, t) => a + (b - a) * t;
+function angleLerp(a, b, t) {
+  let d = (b - a) % (Math.PI * 2);
+  if (d > Math.PI) d -= Math.PI * 2;
+  if (d < -Math.PI) d += Math.PI * 2;
+  return a + d * t;
+}
+
+// target が scene.js の createScene の戻り値でも THREE.Scene でもよい
+export function createUnitViews(target, models, battle, viewTeam = 'red') {
+  const parent = target.isObject3D ? target : target.scene;
+  const group = new THREE.Group();
+  group.name = 'units';
+  parent.add(group);
+  const ownTeam = viewTeam === 'blue' ? 'blue' : 'red';
+  let revealed = false;
+
+  const textures = [canvasTexture(64, 64, drawCrown), canvasTexture(64, 64, drawFan), canvasTexture(4, 4, (g) => { g.fillStyle = '#fff'; g.fillRect(0, 0, 4, 4); })];
+  const [crownTex, fanTex, whiteTex] = textures;
+  const crownMat = new THREE.SpriteMaterial({ map: crownTex, depthTest: false });
+  const fanMat = new THREE.SpriteMaterial({ map: fanTex, depthTest: false });
+  const barBgMat = new THREE.SpriteMaterial({ map: whiteTex, color: 0x2a2a35, depthTest: false });
+  const barMats = {
+    hi: new THREE.SpriteMaterial({ map: whiteTex, color: 0x5ee06a, depthTest: false }),
+    mid: new THREE.SpriteMaterial({ map: whiteTex, color: 0xffd23f, depthTest: false }),
+    lo: new THREE.SpriteMaterial({ map: whiteTex, color: 0xff5a5a, depthTest: false }),
+  };
+  const blobTex = canvasTexture(64, 64, (g) => {
+    const gr = g.createRadialGradient(32, 32, 2, 32, 32, 31);
+    gr.addColorStop(0, 'rgba(40,50,40,0.42)'); gr.addColorStop(1, 'rgba(40,50,40,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+  });
+  const blobMat = new THREE.MeshBasicMaterial({ map: blobTex, transparent: true, depthWrite: false });
+  const blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const shared = [crownMat, fanMat, barBgMat, ...Object.values(barMats), blobMat, blobGeo, ...textures, blobTex];
+
+  const views = new Map();
+  const BAR_W = 0.9, BAR_H = 0.11;
+
+  function worldOf(x, y) {
+    const d = fromSim(ownTeam, x, y);
+    return displayToWorld(d.x, d.y);
+  }
+
+  for (const u of battle.units) {
+    const key = modelKey(u.team, u.role);
+    const tpl = riggedTemplate(models, key);
+    const inst = instantiate(tpl);
+    const holder = new THREE.Group();
+    const body = new THREE.Group();
+    holder.add(body);
+    inst.object.position.y = FEET;
+    body.add(inst.object);
+    body.scale.setScalar(MODEL_SCALE);
+    const tint = u.role === 'healer' ? POTION_TINT[u.potion] ?? null : null;
+    if (u.role === 'healer' && tpl.potionMaterials[u.potion]) inst.mesh.material = tpl.potionMaterials[u.potion];
+    const shadow = new THREE.Mesh(blobGeo, blobMat);
+    shadow.scale.set(0.95, 1, 0.8);
+    shadow.position.y = 0.03;
+    shadow.renderOrder = 1;
+    holder.add(shadow);
+    const top = 1.62; // 頭の上（ワールドの m、大きさ1のとき）
+    const own = u.team === ownTeam;
+    let mark = null;
+    // 自軍の将には冠、軍師には扇。相手の鬼には何もつけない
+    if (own && (u.isGeneral || u.isStrategist)) {
+      mark = new THREE.Sprite(u.isGeneral ? crownMat : fanMat);
+      mark.scale.setScalar(0.5);
+      mark.position.y = top + 0.32;
+      mark.renderOrder = 10;
+      holder.add(mark);
+    }
+    const barBg = new THREE.Sprite(barBgMat);
+    barBg.center.set(0, 0.5);
+    barBg.scale.set(BAR_W + 0.06, BAR_H + 0.06, 1);
+    barBg.position.set(-(BAR_W + 0.06) / 2, top, 0);
+    barBg.renderOrder = 10;
+    const bar = new THREE.Sprite(barMats.hi);
+    bar.center.set(0, 0.5);
+    bar.scale.set(BAR_W, BAR_H, 1);
+    bar.position.set(-BAR_W / 2, top, 0);
+    bar.renderOrder = 11;
+    holder.add(barBg, bar);
+    barBg.visible = bar.visible = own;
+    const w = worldOf(u.x, u.y);
+    holder.position.set(w.x, 0, w.z);
+    group.add(holder);
+    views.set(u.id, {
+      id: u.id, team: u.team, role: u.role, isStrategist: u.isStrategist, isGeneral: u.isGeneral, own,
+      tpl, inst, holder, tint, body, mark, bar, barBg,
+      phase: (u.id * 1.618) % (Math.PI * 2),
+      heading: u.team === ownTeam ? Math.PI : 0, // 自軍は奥（-Z）、敵は手前（+Z）を向いて始まる
+      move: 0, groundY: null,
+      action: null, hitAt: -Infinity, specialAt: null, deathAt: null, gone: false,
+      face: null, faceUntil: -Infinity, fadeMat: null,
+      wx: w.x, wz: w.z,
+    });
+  }
+
+  let lastEventTick = -Infinity;
+  let lastNow = null;
+
+  function startSpecial(v, now) {
+    if (v && !v.gone && v.deathAt === null) v.specialAt = now;
+  }
+
+  function faceToward(v, wx, wz, now) {
+    v.face = { x: wx, z: wz };
+    v.faceUntil = now + 0.9;
+  }
+
+  function handleEvents(events, now) {
+    if (!events || !events.length) return;
+    let maxTick = lastEventTick;
+    for (const e of events) {
+      if (!(e.tick > lastEventTick)) continue;
+      maxTick = Math.max(maxTick, e.tick);
+      if (e.type === 'attack') {
+        const v = views.get(e.from);
+        if (v && v.deathAt === null) {
+          v.action = { role: v.role, start: now };
+          if (typeof e.to === 'number') {
+            const t = views.get(e.to);
+            if (t) { faceToward(v, t.wx, t.wz, now); t.hitAt = now; }
+          } else if (typeof e.to === 'string' && e.to.startsWith('fort:')) {
+            const f = FORTS[e.to.slice(5)];
+            if (f) { const w = worldOf(f.x, f.y); faceToward(v, w.x, w.z, now); }
+          }
+        } else if (typeof e.to === 'number') {
+          const t = views.get(e.to);
+          if (t) t.hitAt = now;
+        }
+      } else if (e.type === 'potion' || e.type === 'heal-zone') {
+        const v = views.get(e.from);
+        if (v && v.deathAt === null) {
+          v.action = { role: 'healer', start: now };
+          const w = worldOf(e.x, e.y);
+          faceToward(v, w.x, w.z, now);
+        }
+      } else if (e.type === 'ultimate') {
+        const role = ROLE_OF_ULTIMATE[e.id];
+        for (const v of views.values()) if (v.team === e.team && v.role === role && !v.isStrategist) startSpecial(v, now);
+      } else if (e.type === 'scheme-cast') {
+        for (const v of views.values()) if (v.team === e.team && v.isStrategist) startSpecial(v, now);
+      }
+    }
+    lastEventTick = maxTick;
+  }
+
+  // 倒れたら、その鬼だけ半透明にできるマテリアルへ差し替える
+  function beginDeath(v, now, instant) {
+    v.deathAt = instant ? now - DEATH_SECONDS : now;
+    v.action = null;
+    v.specialAt = null;
+    if (v.mark) v.mark.visible = false;
+    v.bar.visible = v.barBg.visible = false;
+    // clone() では瓶の塗りかえ（onBeforeCompile）が写らないので作り直す
+    v.fadeMat = v.tint ? makeBottleMaterial(v.tpl.material, v.tint) : v.tpl.material.clone();
+    v.fadeMat.transparent = true;
+    v.inst.mesh.material = v.fadeMat;
+  }
+
+  function update(prevSnapshot, currSnapshot, alpha = 1, events = [], now = performance.now() / 1000) {
+    const dt = lastNow === null ? 0 : Math.min(0.1, Math.max(0, now - lastNow));
+    lastNow = now;
+    handleEvents(events, now);
+    const prevById = new Map();
+    for (const p of prevSnapshot || []) prevById.set(p.id, p);
+    const a = Math.min(1, Math.max(0, alpha));
+    for (const c of currSnapshot || []) {
+      const v = views.get(c.id);
+      if (!v || v.gone) continue;
+      const p = prevById.get(c.id) ?? c;
+      if (!c.alive && v.deathAt === null) beginDeath(v, now, !p.alive);
+      // 位置：前と今のあいだを補間
+      const x = lerp(p.x, c.x, a), y = lerp(p.y, c.y, a);
+      const w = worldOf(x, y);
+      const dx = w.x - v.wx, dz = w.z - v.wz;
+      v.wx = w.x; v.wz = w.z;
+      const moving = Math.abs(c.x - p.x) + Math.abs(c.y - p.y) > 1e-4 && c.alive;
+      const k = 1 - Math.exp(-dt * 8);
+      v.move = lerp(v.move, moving ? 1 : 0, dt === 0 ? 1 : k);
+      const gy = terrainAt(battle.map, x, y).high ? HIGH_HEIGHT : 0;
+      v.groundY = v.groundY === null ? gy : lerp(v.groundY, gy, 1 - Math.exp(-dt * 10));
+      v.holder.position.set(w.x, v.groundY, w.z);
+      // 向き：攻撃した相手 → 移動の方向
+      let want = null;
+      if (v.face && now < v.faceUntil) want = Math.atan2(v.face.x - w.x, v.face.z - w.z);
+      else if (moving && dx * dx + dz * dz > 1e-8) want = Math.atan2(dx, dz);
+      if (want !== null) v.heading = angleLerp(v.heading, want, dt === 0 ? 1 : 1 - Math.exp(-dt * 12));
+      v.body.rotation.y = v.heading;
+      // 大きさ
+      v.holder.scale.setScalar(lerp(p.scale ?? 1, c.scale ?? 1, a));
+      // 体力バー（自軍だけ。相手は reveal() のあと）
+      if (v.deathAt === null && (v.own || revealed)) {
+        const r = Math.max(0, Math.min(1, c.hp / c.maxHp));
+        v.bar.scale.x = BAR_W * r;
+        v.bar.material = r > 0.5 ? barMats.hi : r > 0.25 ? barMats.mid : barMats.lo;
+        v.bar.visible = v.barBg.visible = true;
+      }
+      // 動き
+      let action = null;
+      if (v.action) {
+        const ap = (now - v.action.start) / ACTION_SECONDS[v.action.role];
+        if (ap >= 1) v.action = null; else action = { role: v.action.role, p: ap };
+      }
+      let special = null;
+      if (v.specialAt !== null) {
+        special = (now - v.specialAt) / SPECIAL_SECONDS;
+        if (special >= 1) { v.specialAt = null; special = null; }
+      }
+      const hit = Math.max(0, 1 - (now - v.hitAt) / HIT_SECONDS);
+      const death = v.deathAt === null ? null : (now - v.deathAt) / DEATH_SECONDS;
+      const pose = computePose({ t: now, phase: v.phase, move: v.move, action, hit, death, special });
+      applyPose(v.inst, pose, v.tpl.cfg.side);
+      if (v.fadeMat) v.fadeMat.opacity = pose.opacity;
+      if (death !== null && death >= 1) {
+        v.gone = true;
+        v.holder.visible = false;
+        v.inst.mesh.material = v.tpl.material;
+        v.fadeMat.dispose();
+        v.fadeMat = null;
+      }
+    }
+  }
+
+  // 試合が終わったら、相手の体力バーと将の冠も出してよい
+  function reveal() {
+    revealed = true;
+    for (const v of views.values()) {
+      if (v.own || !v.isGeneral || v.gone) continue;
+      v.mark = new THREE.Sprite(crownMat);
+      v.mark.scale.setScalar(0.5);
+      v.mark.position.y = 1.94;
+      v.mark.renderOrder = 10;
+      v.mark.visible = v.deathAt === null;
+      v.holder.add(v.mark);
+    }
+  }
+
+  function dispose() {
+    for (const v of views.values()) if (v.fadeMat) v.fadeMat.dispose();
+    parent.remove(group);
+    for (const d of shared) d.dispose();
+    views.clear();
+  }
+
+  return { update, reveal, dispose, group, views };
+}
+
+// シミュレーションのユニットから、表示に使う項目だけの写しを作る
+export function snapshotUnits(units) {
+  return units.map((u) => ({
+    id: u.id, x: u.x, y: u.y, alive: u.alive, scale: u.scale, role: u.role, team: u.team, potion: u.potion,
+    isGeneral: u.isGeneral, isStrategist: u.isStrategist, hp: u.hp, maxHp: u.maxHp,
+  }));
+}
