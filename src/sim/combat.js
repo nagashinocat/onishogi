@@ -139,6 +139,18 @@ export function resolveAttacks(battle) {
     a.attackReadyAt = tick + Math.floor(a.attackTicks / (a.attackRateMul ?? 1));
     a.lastDamageDealtAt = tick;
   }
+  // 試合で最初にユニットへ当てたのが誰か。同じ刻みに赤と青の両方が当てたら、誰のものでもない（tie）
+  if (!battle.firstStrike && hits.length > 0) {
+    const reds = hits.filter((h) => h.from.team === 'red');
+    const blues = hits.filter((h) => h.from.team === 'blue');
+    if (reds.length > 0 && blues.length > 0) battle.firstStrike = { tie: true };
+    else {
+      const side = reds.length > 0 ? reds : blues;
+      // 同じ軍で同時なら、将がいればその将、いなければ id が小さい鬼
+      const first = side.find((h) => h.from.isGeneral) ?? side.reduce((a, h) => (h.from.id < a.from.id ? h : a));
+      battle.firstStrike = { team: first.from.team, unitId: first.from.id, tick };
+    }
+  }
   // 最初の一撃を当てたら firstHit は消える
   for (const h of hits) {
     if (h.from.effects) h.from.effects = h.from.effects.filter((e) => e.kind !== 'firstHit');

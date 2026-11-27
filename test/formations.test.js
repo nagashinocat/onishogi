@@ -58,7 +58,7 @@ test('ユニットの形と陣の中心', () => {
     kills: 0, scale: 1, isGeneral: false, isStrategist: false, alive: true,
     busyUntil: 0, attackReadyAt: 0, lastDamageDealtAt: -Infinity, diedAt: null, bonuses: [], effects: [], route: [],
     atkMul: 1, takenMul: 1, speedMul: 1, rangeMul: 1, attackRateMul: 1, healMul: 1, rangedTakenMul: 1, firstHitMul: 1,
-    rooted: false, noHeal: false, hiddenRadius: null, potion: null,
+    rooted: false, noHeal: false, hiddenRadius: null, potion: null, prevX: r[2].x, prevY: r[2].y,
   });
   assert.equal(r[1].isGeneral, true);
 });

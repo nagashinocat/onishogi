@@ -53,6 +53,7 @@ export function createBattle(input) {
     objects: [],
     objectSeq: 0,
     pendingSchemes: [],
+    firstStrike: null,
     events: [],
     result: null,
     rng: createRng(setup.seed),
@@ -112,6 +113,8 @@ export function stepBattle(battle, orders) {
 
   // 2. 修正値（将ボーナス → 陣形ボーナス → 効果）
   recomputeModifiers(battle);
+
+  for (const u of units) { u.prevX = u.x; u.prevY = u.y; }
 
   // 3. 移動（全員同時：移動前の位置から全員の移動先を出して、まとめて当てる）
   const snap = units.map((u) => ({ ...u }));

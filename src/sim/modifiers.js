@@ -43,7 +43,7 @@ export function recomputeModifiers(battle) {
     const general = units.find((u) => u.team === team && u.isGeneral);
     const allies = units.filter((u) => u.team === team && u.alive && u !== general);
     const enemies = units.filter((u) => u.team !== team && u.alive);
-    computeBonuses(general, allies, enemies, map, tick);
+    computeBonuses(general, allies, enemies, map, tick, { firstStrike: battle.firstStrike });
   }
   // 陣形ボーナスのつなぎ口（Task 8 で足す）
   for (const u of units) applyEffects(u);

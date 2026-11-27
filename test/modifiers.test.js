@@ -21,6 +21,7 @@ const mkBattle = (tick = 0) => {
 test('効果は掛け算で重なり、期限で消える', () => {
   const b = mkBattle(0);
   const u = b.units[5];
+  u.x = 0; u.y = 0; // 将の陣頭指揮の外
   addEffect(u, 'atk', 1.3, 50, 'a');
   addEffect(u, 'atk', 1.2, 30, 'b');
   recomputeModifiers(b);
@@ -37,6 +38,7 @@ test('効果は掛け算で重なり、期限で消える', () => {
 test('同じ source は上書き', () => {
   const b = mkBattle(0);
   const u = b.units[5];
+  u.x = 0; u.y = 0; // 将の陣頭指揮の外
   addEffect(u, 'atk', 1.3, 50, 'a');
   addEffect(u, 'atk', 1.1, 70, 'a');
   assert.equal(u.effects.length, 1);

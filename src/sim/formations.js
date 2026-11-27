@@ -118,15 +118,18 @@ export function spawnArmy(team, army, firstId) {
     const o = army.formation.offsets[slot];
     const rx = ax + o.dx;
     const ry = ay + o.dy;
+    const x0 = team === 'red' ? rx : 20 - rx;
+    const y0 = team === 'red' ? ry : 40 - ry;
     units.push({
       id: firstId + slot, team, slot, role,
-      x: team === 'red' ? rx : 20 - rx, y: team === 'red' ? ry : 40 - ry,
+      x: x0, y: y0,
       hp: st.hp, maxHp: st.hp, baseMaxHp: st.hp,
       atk: st.atk, baseAtk: st.atk, range: st.range, speed: st.speed, attackTicks: st.attackTicks,
       kills: 0, scale: 1,
       isGeneral: army.general === slot, isStrategist,
       alive: true, busyUntil: 0, attackReadyAt: 0, lastDamageDealtAt: -Infinity, diedAt: null,
       bonuses: [], effects: [], route: [], potion: army.potions ? army.potions[slot] ?? null : null,
+      prevX: x0, prevY: y0,
       atkMul: 1, takenMul: 1, speedMul: 1, rangeMul: 1, attackRateMul: 1, healMul: 1, rangedTakenMul: 1, firstHitMul: 1,
       rooted: false, noHeal: false, hiddenRadius: null,
     });

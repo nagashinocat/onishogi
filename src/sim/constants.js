@@ -45,7 +45,16 @@ export const POTIONS = deepFreeze({
 export const HEAL = POTIONS.heal;
 
 // 将のボーナスの条件。距離は中心間（m）
-export const BONUS_RULES = deepFreeze({ loneRadius: 5, nearEnemyRadius: 3, ambushIdleTicks: 100, assassinRedY: 30, assassinBlueY: 10 });
+export const BONUS_RULES = deepFreeze({
+  loneRadius: 5, nearEnemyRadius: 3, ambushIdleTicks: 100, assassinRedY: 30, assassinBlueY: 10,
+  firstStrikeTicks: 300, // 一番槍が続く刻み数
+  commandRadius: 5, // 陣頭指揮が届く距離
+  frenzyKills: 3, // 獅子奮迅に必要な撃破数
+  unityRadius: 5, unityCount: 5, // 人の和：この距離内に生きた味方がこの数以上
+  guardWallDist: 3, guardMoveEps: 0.05, // 仁王立ち：壁からの距離と、動いたとみなす距離（m）
+  desperateHpRatio: 0.3, // 窮鼠猫を噛む：hp がこの割合未満
+  lastStandAllies: 3, // 背水の陣：将以外の生きている味方がこの数以下
+});
 
 // 地形と遠距離：高台で射程が伸び、森では縮む。森の中の敵はこの距離より遠いと見えない
 export const TERRAIN_RULES = deepFreeze({ highRangeMul: 1.4, forestRangeMul: 0.6, forestSightRange: 4 });
