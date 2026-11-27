@@ -1,0 +1,262 @@
+// 通しの確認（node tools/screenshot.mjs --final から呼ぶ）。
+// 本物の Chrome（390×844）で、タイトル → 遊び方 → ステージ選択 → 作戦（軍師・役職・計略を指で決める）→ 戦闘を3回続けて最後まで
+// → 結果 → ステージ選択、作戦リンクを作る → 試し合戦 → 作戦コード → 受け手として開く → 戦闘 → 結果、壊れたリンク、を順に進める。
+// 調べること：コンソールのエラー（favicon 以外は失敗）、戦闘の1秒あたりのコマ数、3回の戦闘のあとのメモリ、44px 未満のボタン。
+// 撮った画面は docs/screens/final-*.png（色数を減らして保存）。
+import { resolve } from 'node:path';
+import { renameSync } from 'node:fs';
+import sharp from 'sharp';
+
+const VIEW = { width: 390, height: 844, deviceScaleFactor: 2 };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+export async function runFinal({ url, browser, outDir }) {
+  const errors = [];
+  const shots = [];
+  const smallTargets = new Map();
+  const fps = {};
+  const memory = [];
+  const log = (...a) => console.log('[final]', ...a);
+
+  async function newPage(label) {
+    const page = await browser.newPage();
+    await page.setViewport(VIEW);
+    const ignore = (u) => /favicon/.test(u || '');
+    page.on('pageerror', (e) => errors.push(`${label} pageerror: ${e.message}`));
+    page.on('console', (m) => {
+      if (m.type() !== 'error') return;
+      if (ignore(m.location()?.url)) return;
+      errors.push(`${label} console: ${m.text()}`);
+    });
+    page.on('requestfailed', (r) => { if (!ignore(r.url())) errors.push(`${label} requestfailed: ${r.url()} ${r.failure()?.errorText}`); });
+    page.on('response', (r) => { if (r.status() >= 400 && !ignore(r.url())) errors.push(`${label} http ${r.status()}: ${r.url()}`); });
+    return page;
+  }
+
+  async function save(page, name) {
+    await sleep(250);
+    const file = resolve(outDir, `final-${name}.png`);
+    await page.screenshot({ path: file, type: 'png' });
+    await sharp(file).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${file}.tmp`);
+    renameSync(`${file}.tmp`, file);
+    shots.push(`final-${name}.png`);
+    log('saved', `final-${name}.png`);
+    await audit(page, name);
+  }
+
+  // 見えているボタン・リンク・入力欄で、幅か高さが 44px 未満のもの
+  async function audit(page, screenName) {
+    const small = await page.evaluate(() => {
+      const out = [];
+      for (const e of document.querySelectorAll('button, a[href], input, textarea, select, [role=button]')) {
+        const r = e.getBoundingClientRect();
+        const st = getComputedStyle(e);
+        if (!r.width || !r.height || st.visibility === 'hidden' || st.display === 'none' || st.pointerEvents === 'none') continue;
+        if (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
+        if (r.width < 44 || r.height < 44) out.push(`${e.tagName.toLowerCase()}.${[...e.classList].join('.')} "${(e.textContent || e.placeholder || '').trim().slice(0, 12)}" ${Math.round(r.width)}×${Math.round(r.height)}`);
+      }
+      return out;
+    });
+    for (const s of small) if (!smallTargets.has(s)) smallTargets.set(s, screenName);
+  }
+
+  // 文字で探して、その場所を本物のマウスでクリックする
+  async function click(page, selector, text) {
+    const handle = await page.waitForFunction((sel, t) => [...document.querySelectorAll(sel)]
+      .find((e) => (!t || e.textContent.includes(t)) && e.getBoundingClientRect().width > 0), { timeout: 30000 }, selector, text ?? null);
+    const box = await handle.asElement().boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await sleep(350);
+  }
+  const tapAt = async (page, x, y) => { await page.mouse.click(x, y); await sleep(120); };
+
+  async function rafRate(page, ms = 5000) {
+    return page.evaluate((ms) => new Promise((done) => {
+      let n = 0;
+      const t0 = performance.now();
+      const f = (t) => { n++; if (t - t0 < ms) requestAnimationFrame(f); else done(Math.round((10 * n * 1000) / (t - t0)) / 10); };
+      requestAnimationFrame(f);
+    }), ms);
+  }
+  const tick = (page) => page.evaluate(() => window.__battle?.battle.tick ?? -1);
+  const waitTick = (page, t, timeout = 120000) => page.waitForFunction((t) => (window.__battle?.battle.tick ?? -1) >= t || !!window.__battle?.battle.result, { timeout }, t);
+
+  // 戦闘を最後まで：×2、ときどき前へタップ、計略は敵の多いあたりへ、必殺技は光ったら。shotPrefix があれば撮る
+  async function playBattle(page, { shotPrefix = null, measure = null } = {}) {
+    await page.waitForFunction(() => window.__battle && !document.querySelector('.bt-loading'), { timeout: 60000 });
+    if (shotPrefix) await save(page, `${shotPrefix}-start`);
+    await click(page, '.bt-speed');
+    await tapAt(page, 195, 380); // 前へ
+    if (measure) fps[measure] = await rafRate(page);
+    let usedScheme = false, usedUlt = false, lastTap = Date.now();
+    const deadline = Date.now() + 300000;
+    while (Date.now() < deadline) {
+      const st = await page.evaluate(() => {
+        const b = window.__battle?.battle;
+        if (!b) return { gone: true };
+        return {
+          tick: b.tick, result: !!b.result,
+          scheme: !!document.querySelector('.bt-scheme:not(.disabled)'),
+          ult: !!document.querySelector('.bt-ult.ready'),
+        };
+      });
+      if (st.gone || st.result) break;
+      if (shotPrefix && st.tick >= 260 && !shots.includes(`final-${shotPrefix}-mid.png`)) await save(page, `${shotPrefix}-mid`);
+      if (!usedScheme && st.scheme && st.tick >= 120) {
+        await click(page, '.bt-scheme:not(.disabled)');
+        await tapAt(page, 195, 330);
+        usedScheme = true;
+        if (shotPrefix) { await waitTick(page, (await tick(page)) + 70); await save(page, `${shotPrefix}-scheme`); }
+      } else if (!usedUlt && st.ult && st.tick >= 200) {
+        await click(page, '.bt-ult.ready');
+        usedUlt = true;
+        if (shotPrefix) { await waitTick(page, (await tick(page)) + 16); await save(page, `${shotPrefix}-ultimate`); }
+      } else if (Date.now() - lastTap > 4000) {
+        await tapAt(page, 195, 300 + Math.round(Math.random() * 120));
+        lastTap = Date.now();
+      }
+      await sleep(300);
+    }
+    // 終わった瞬間の 3D のメモリ（この戦闘の renderer）
+    const mem = await page.evaluate(() => {
+      const r = window.__battle?.renderer;
+      const b = window.__battle?.battle;
+      return r ? { ...r.info.memory, programs: r.info.programs?.length ?? 0, winner: b.result?.winner, reason: b.result?.reason, ticks: b.result?.ticks } : null;
+    });
+    await page.waitForSelector('.rs-screen', { timeout: 30000 });
+    await sleep(400);
+    return mem;
+  }
+
+  async function heapMB(page) {
+    const cdp = await page.createCDPSession();
+    await cdp.send('HeapProfiler.collectGarbage');
+    await sleep(300);
+    await cdp.send('HeapProfiler.collectGarbage');
+    const { metrics } = await cdp.send('Performance.getMetrics').catch(async () => { await cdp.send('Performance.enable'); return cdp.send('Performance.getMetrics'); });
+    await cdp.detach();
+    const m = Object.fromEntries(metrics.map((x) => [x.name, x.value]));
+    return { heapMB: Math.round((m.JSHeapUsedSize / 1048576) * 10) / 10, nodes: m.Nodes, listeners: m.JSEventListeners };
+  }
+
+  // ---------- 1) ひとりで遊ぶ：ステージ1を3回 ----------
+  let page = await newPage('stage');
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction('window.__ready === true', { timeout: 30000 });
+  await sleep(500);
+  fps.title = await rafRate(page, 3000);
+  await save(page, 'title');
+  await click(page, '.menu-btn', '遊び方');
+  await save(page, 'howto-1');
+  // スワイプでめくる
+  await page.mouse.move(320, 400); await page.mouse.down();
+  for (let k = 1; k <= 8; k++) await page.mouse.move(320 - k * 25, 402);
+  await page.mouse.up(); await sleep(400);
+  const counter = await page.$eval('.ht-count', (e) => e.textContent);
+  if (counter !== '2 / 8') errors.push(`howto swipe: counter ${counter}`);
+  for (let i = 3; i <= 8; i++) { await click(page, '.ht-next'); if (i === 6 || i === 8) await save(page, `howto-${i}`); }
+  await click(page, '.ht-back');
+  await click(page, '.menu-btn', 'ひとりで遊ぶ');
+  await save(page, 'stages');
+  await click(page, '.ss-card[data-stage]');
+  await page.waitForSelector('.strategy-screen');
+  await sleep(400);
+  // 軍師：slot 9 のヒーラー
+  await click(page, '.st-piece[data-slot="9"]');
+  await click(page, '.st-act', '軍師にする');
+  await click(page, '.st-sheet-close');
+  // 遠距離2体を近接に（近接5体で必殺技バーサーカー）
+  for (const slot of [6, 7]) {
+    await click(page, `.st-piece[data-slot="${slot}"]`);
+    await click(page, '.st-role-btn.role-melee');
+    await click(page, '.st-sheet-close');
+  }
+  // 落石：近接2体を割り振る
+  await click(page, '.st-scheme[data-scheme="rakuseki"]');
+  await click(page, '.st-piece[data-slot="0"]');
+  await click(page, '.st-piece[data-slot="1"]');
+  await save(page, 'strategy');
+  await click(page, '.st-assign-done');
+  const goDisabled = await page.$eval('.st-go', (b) => b.disabled);
+  if (goDisabled) errors.push('strategy: 出陣 disabled after setup');
+  await click(page, '.st-go');
+  memory.push({ battle: 1, ...(await playBattle(page, { shotPrefix: 'battle', measure: 'battle' })) });
+  Object.assign(memory[0], await heapMB(page));
+  await save(page, 'result');
+  for (const n of [2, 3]) {
+    await click(page, '.rs-buttons .menu-btn', 'もう一度');
+    memory.push({ battle: n, ...(await playBattle(page)) });
+    Object.assign(memory[n - 1], await heapMB(page));
+  }
+  await click(page, '.menu-btn', 'ステージ選択');
+  await save(page, 'stages-after');
+  await page.close();
+
+  // ---------- 2) 作戦リンク：作る → 試し合戦 → コード ----------
+  page = await newPage('sender');
+  await page.goto(url, { waitUntil: 'load' });
+  await page.waitForFunction('window.__ready === true', { timeout: 30000 });
+  await click(page, '.menu-btn', '作戦コードで対戦');
+  await save(page, 'code-sheet');
+  await click(page, '.menu-btn', '作戦リンクを作る');
+  await page.$eval('.mk-name-input', (e) => { e.value = ''; });
+  await page.type('.mk-name-input', 'ながしの猫');
+  await save(page, 'make');
+  await click(page, '.mk-map', '森');
+  await page.waitForSelector('.strategy-screen');
+  await click(page, '.st-go');
+  await playBattle(page);
+  await save(page, 'result-sender');
+  const code = await page.$$eval('.cp-field', (fs) => fs[fs.length - 1].value);
+  const link = await page.$$eval('.cp-field', (fs) => fs[0].value);
+  if (!/^[A-Za-z0-9]+$/.test(code)) errors.push(`sender: bad code ${code.slice(0, 30)}`);
+  if (!link.includes(`#c-${code}`)) errors.push('sender: link does not contain the code');
+  await page.close();
+
+  // ---------- 3) 受け手：リンクを開く → 青で作戦 → 戦闘 → 結果 ----------
+  page = await newPage('receiver');
+  await page.goto(`${url}#c-${code}`, { waitUntil: 'load' });
+  await page.waitForFunction('window.__ready === true', { timeout: 30000 });
+  await save(page, 'challenge-intro');
+  await click(page, '.menu-btn', '作戦を立てる');
+  await page.waitForSelector('.strategy-screen.team-blue, .strategy-screen');
+  await save(page, 'strategy-blue');
+  await click(page, '.st-go');
+  await page.waitForFunction(() => window.__battle && !document.querySelector('.bt-loading'), { timeout: 60000 });
+  await click(page, '.bt-speed');
+  await tapAt(page, 195, 380);
+  fps['battle-blue'] = await rafRate(page);
+  await waitTick(page, 280);
+  await save(page, 'battle-blue');
+  await playBattle(page);
+  await save(page, 'result-challenge');
+  await page.close();
+
+  // ---------- 4) 壊れたリンク ----------
+  page = await newPage('broken');
+  const broken = `${code.slice(0, 10)}${code[10] === 'Z' ? 'Y' : 'Z'}${code.slice(11)}`;
+  await page.goto(`${url}#c-${broken}`, { waitUntil: 'load' });
+  await page.waitForFunction('window.__ready === true', { timeout: 30000 });
+  const notice = await page.$eval('.tt-notice', (e) => e.textContent).catch(() => null);
+  if (notice !== 'リンクが壊れています') errors.push(`broken link: notice ${notice}`);
+  // お知らせがロゴの文字と重ならない
+  const overlap = await page.evaluate(() => {
+    const a = document.querySelector('.tt-notice')?.getBoundingClientRect();
+    const b = document.querySelector('.tt-kana')?.getBoundingClientRect();
+    return a && b ? a.bottom > b.top && a.top < b.bottom : null;
+  });
+  if (overlap) errors.push('broken link: notice overlaps logo kana');
+  await save(page, 'broken');
+  await page.close();
+
+  console.log('\n===== final e2e =====');
+  console.log('screens:', shots.join(', '));
+  console.log('fps (requestAnimationFrame/s, swiftshader):', JSON.stringify(fps));
+  console.log('memory after each battle:');
+  for (const m of memory) console.log('  ', JSON.stringify(m));
+  console.log('small tap targets (<44px):', smallTargets.size ? '' : 'none');
+  for (const [s, where] of smallTargets) console.log('  ', where, s);
+  console.log('errors:', errors.length ? '' : 'none');
+  for (const e of errors) console.log('  ', e);
+  return errors.length === 0;
+}

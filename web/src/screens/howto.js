@@ -142,7 +142,7 @@ const ART = {
     s += token(60, 62, 'balance', { team: 'blue', r: 22, mark: 'crown' });
     s += `<path d="M38 40 L82 84 M82 40 L38 84" stroke="#e04848" stroke-width="5" stroke-linecap="round"/>`;
     s += txt(60, 112, '将を討つ', 13);
-    s += txt(112, 70, 'or', 13, '#6d6488');
+    s += txt(112, 70, 'か', 14, '#6d6488');
     // 砦を落とす
     s += fort(164, 64, BLUE) + `<path d="M146 50 L156 62 L150 70 L162 84" stroke="${INK}" stroke-width="2.5" fill="none"/>`;
     s += `<rect x="140" y="84" width="48" height="8" rx="4" fill="#0003"/><rect x="140" y="84" width="6" height="8" rx="3" fill="${BLUE}"/>`;

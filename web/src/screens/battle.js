@@ -445,6 +445,7 @@ export function mount(root, params = {}) {
     sc.resize();
     sc.render(now);
     if (typeof params.onReady === 'function') params.onReady({ loop, scene: sc });
+    if (import.meta.env.DEV) globalThis.__battle = { loop, battle, renderer: sc.renderer }; // 通しの確認（tools/screenshot.mjs --final）用
     raf = requestAnimationFrame(frame);
   }).catch((e) => {
     console.error(e);
@@ -453,6 +454,7 @@ export function mount(root, params = {}) {
 
   return () => {
     disposed = true;
+    if (import.meta.env.DEV && globalThis.__battle?.battle === battle) globalThis.__battle = null;
     cancelAnimationFrame(raf);
     clearTimeout(resultTimer);
     clearTimeout(toastTimer);

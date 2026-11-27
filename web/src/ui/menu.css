@@ -50,7 +50,7 @@
 .ss-head { display: flex; align-items: center; gap: 8px; height: 56px; flex: none; }
 .ss-back {
   background: #fffdf8; color: #3a3550; border: 1.5px solid #d6cdef; border-radius: 12px;
-  min-height: 36px; padding: 4px 10px; font-size: 13px; font-weight: 800; box-shadow: 0 2px 0 #d6cdef;
+  min-height: 44px; min-width: 56px; padding: 4px 10px; font-size: 13px; font-weight: 800; box-shadow: 0 2px 0 #d6cdef;
 }
 .ss-title { flex: 1; min-width: 0; }
 .ss-title-main { font-size: 22px; font-weight: 900; line-height: 1.1; }
@@ -127,7 +127,7 @@
 .rs-buttons { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
 .rs-buttons .menu-btn { min-height: 46px; font-size: 16px; }
 .rs-row { display: flex; gap: 8px; }
-.rs-row .menu-btn.small { min-height: 40px; font-size: 14px; }
+.rs-row .menu-btn.small { min-height: 44px; font-size: 14px; }
 .rs-share { text-align: left; background: #f4f0fb; border-radius: 16px; padding: 10px; display: flex; flex-direction: column; gap: 6px; }
 .rs-share-title { font-size: 16px; font-weight: 900; text-align: center; color: #d84a5a; }
 .rs-share-note { font-size: 12px; line-height: 1.5; }
@@ -144,7 +144,7 @@
 }
 .cp-btn {
   flex: none; background: #8a7cc0; color: #fff; border: 0; border-radius: 10px; font-weight: 900; font-size: 14px;
-  padding: 6px 12px; min-height: 36px;
+  padding: 6px 12px; min-height: 44px;
 }
 .cp-note { font-size: 11px; font-weight: 800; color: #4c8a52; min-height: 1em; }
 
@@ -189,7 +189,7 @@
 .cd-error { min-height: 1.2em; margin-top: 4px; font-size: 13px; font-weight: 800; color: #d84a5a; }
 .cd-sheet .menu-btn { margin-top: 8px; }
 .cd-or { text-align: center; font-size: 12px; font-weight: 800; opacity: 0.6; margin-top: 10px; }
-.menu-sheet .cd-close { min-height: 40px; font-size: 14px; }
+.menu-sheet .cd-close { min-height: 44px; font-size: 14px; }
 .tt-notice {
   flex: none; max-width: 100%; text-align: center;
   background: #d84a5a; color: #fff; font-weight: 900; font-size: 15px; border-radius: 14px; padding: 8px 18px;
