@@ -24,15 +24,28 @@ function formationOk(f) {
   return true;
 }
 
-function schemeOk(s, slots) {
+// 計略の必要な鬼 req（melee/balance/ranged、heal/poison/bomb、any）と割り振った slot がぴったり合うか。
+// ヒーラーは薬の鍵（heal/poison/bomb）で数える。any は名指しの分を引いた余りを吸う
+export function slotsMatchReq(req, idx, slots, potions) {
+  const counts = new Map();
+  for (const i of idx) {
+    const role = slots[i];
+    const p = Array.isArray(potions) ? potions[i] : null;
+    const key = role === 'healer' ? (typeof p === 'string' && Object.hasOwn(POTIONS, p) ? p : null) : role;
+    if (key !== null) counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  let total = 0;
+  for (const k of Object.keys(req)) {
+    total += req[k];
+    if (k !== 'any' && (counts.get(k) || 0) < req[k]) return false;
+  }
+  return idx.length === total;
+}
+
+function schemeOk(s, slots, potions) {
   if (!s || typeof s !== 'object' || !Object.hasOwn(SCHEMES, s.id) || !Array.isArray(s.slots)) return false;
-  const def = SCHEMES[s.id];
   if (!s.slots.every(isSlot) || new Set(s.slots).size !== s.slots.length) return false;
-  const counts = {};
-  for (const i of s.slots) counts[slots[i]] = (counts[slots[i]] || 0) + 1;
-  const reqRoles = Object.keys(def.req);
-  if (Object.keys(counts).length !== reqRoles.length) return false;
-  return reqRoles.every((r) => counts[r] === def.req[r]);
+  return slotsMatchReq(SCHEMES[s.id].req, s.slots, slots, potions);
 }
 
 // 信用できない入力でも throw しない。軍の形をしていなければ 'not-an-army'
@@ -72,7 +85,7 @@ function check(army) {
   const schemes = Array.isArray(army.schemes) ? army.schemes : [];
   const used = new Set();
   for (const s of schemes) {
-    if (!schemeOk(s, slotList)) add('scheme-requirement');
+    if (!schemeOk(s, slotList, army.potions)) add('scheme-requirement');
     const mine = new Set();
     for (const i of s && typeof s === 'object' && Array.isArray(s.slots) ? s.slots : []) {
       if (mine.has(i)) add('slot-repeated-in-scheme');

@@ -156,3 +156,22 @@ test('potions がない軍・10個でない軍は bad-potions（投げない）'
   assert.ok(validateArmy({ ...ok, potions: Array(9).fill(null) }).errors.includes('bad-potions'));
   assert.ok(validateArmy({ ...ok, potions: 'x' }).errors.includes('bad-potions'));
 });
+
+test('slotsMatchReq：薬つきの必要条件とany', async () => {
+  const { slotsMatchReq } = await import('../src/sim/army.js');
+  const slots = ['ranged', 'ranged', 'healer', 'healer', 'melee', 'balance'];
+  const potions = [null, null, 'bomb', 'heal', null, null];
+  const req = { ranged: 2, bomb: 1 };
+  assert.ok(slotsMatchReq(req, [0, 1, 2], slots, potions));
+  assert.ok(!slotsMatchReq(req, [0, 1, 3], slots, potions)); // 回復の薬師では満たせない
+  assert.ok(!slotsMatchReq(req, [0, 1, 4], slots, potions));
+  assert.ok(!slotsMatchReq(req, [0, 1, 2, 3], slots, potions)); // 余り
+  assert.ok(!slotsMatchReq({ healer: 1 }, [2], slots, potions)); // 'healer' 鍵は無い
+  for (const i of [0, 2, 3, 4, 5]) assert.ok(slotsMatchReq({ any: 1 }, [i], slots, potions));
+  assert.ok(!slotsMatchReq({ any: 1 }, [0, 1], slots, potions));
+  assert.ok(slotsMatchReq({ ranged: 1, any: 2 }, [0, 3, 5], slots, potions));
+  assert.ok(!slotsMatchReq({ ranged: 1, any: 2 }, [2, 3, 5], slots, potions)); // ranged が足りない
+  assert.ok(!slotsMatchReq({ ranged: 2 }, [0, 1, 4], slots, potions)); // 余りは any でしか吸えない
+  assert.ok(!slotsMatchReq({ heal: 1 }, [2], slots, ['bomb', 'bomb', 'bomb'])); // 薬の値が不正でも安全
+  assert.ok(!slotsMatchReq({ melee: 1 }, [2], slots, ['x', 'x', 'melee']));
+});

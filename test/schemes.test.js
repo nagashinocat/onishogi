@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ROLE_STATS } from '../src/sim/constants.js';
 import { MAPS } from '../src/sim/maps.js';
-import { SCHEMES, applySchemeOrder, tickSchemes } from '../src/sim/schemes.js';
+import { SCHEMES, SCHEME_HANDLERS, applySchemeOrder, tickSchemes } from '../src/sim/schemes.js';
 import { resolveAttacks } from '../src/sim/combat.js';
 import { moveToward } from '../src/sim/movement.js';
 
@@ -168,4 +168,84 @@ test('予約は軍師が途中で死んでも発動する', () => {
 
 test('SCHEMES データ', () => {
   assert.equal(SCHEMES.kakei.dps, 8);
+});
+
+const fireAt = (b, scheme, x, y) => {
+  applySchemeOrder(b, 'red', cast(b, scheme, x, y));
+  b.tick = 60;
+  tickSchemes(b);
+};
+
+test('火計：森の中心なら半径6、そうでなければ4', () => {
+  const b = setup();
+  b.map = MAPS.mori;
+  fireAt(b, 0, 10, 20);
+  assert.equal(b.zones[0].radius, 6);
+  const c = setup();
+  fireAt(c, 0, 10, 20); // 平原
+  assert.equal(c.zones[0].radius, 4);
+  const d = setup();
+  d.map = MAPS.mori;
+  fireAt(d, 0, 10, 10); // 森の外
+  assert.equal(d.zones[0].radius, 4);
+});
+
+test('落石：谷道の壁ぎわで半径4.5、離れていれば3', () => {
+  const b = setup();
+  b.map = MAPS.tanimichi;
+  b.units.push(mk('melee', 'blue', 3, 10, 24)); // 中心(10,20)から4m。壁(x<=7..13)から3m以内
+  fireAt(b, 1, 10, 20); // 壁 x1=7 まで3m
+  assert.equal(b.units[9].hp, ROLE_STATS.melee.hp - 60); // 半径4.5なので届く
+  const d = setup();
+  d.map = MAPS.tanimichi;
+  d.units.push(mk('melee', 'blue', 3, 10, 24));
+  fireAt(d, 1, 10, 30); // 壁まで約5.8m: ブースト無し、半径3。(10,24)は6m
+  assert.equal(d.units[9].hp, ROLE_STATS.melee.hp);
+  const e = setup();
+  e.map = MAPS.tanimichi;
+  e.units.push(mk('melee', 'blue', 3, 10, 23.5));
+  fireAt(e, 1, 10, 20); // 3.5mはブーストあり（4.5）なら届く
+  assert.equal(e.units[9].hp, ROLE_STATS.melee.hp - 60);
+  const f = setup();
+  f.units.push(mk('melee', 'blue', 3, 10, 23.5));
+  fireAt(f, 1, 10, 20); // 平原：半径3で届かない
+  assert.equal(f.units[9].hp, ROLE_STATS.melee.hp);
+});
+
+test('落石：高台の上なら半径4.5', () => {
+  const b = setup();
+  b.map = MAPS.takadai;
+  b.units.push(mk('melee', 'blue', 3, 5 + 4, 15)); // 高台(2..8,13..17)内の中心(5,15)から4m
+  fireAt(b, 1, 5, 15);
+  assert.equal(b.units[9].hp, ROLE_STATS.melee.hp - 60);
+  const c = setup();
+  c.map = MAPS.takadai;
+  c.units.push(mk('melee', 'blue', 3, 5 + 4, 20));
+  fireAt(c, 1, 5, 20); // 高台でない
+  assert.equal(c.units[9].hp, ROLE_STATS.melee.hp);
+});
+
+test('maps 指定の計略は対象外の戦場で wrong-map、使用済みにならない', () => {
+  const b = setup();
+  const defs = { ...SCHEMES, kawaOnly: { ...SCHEMES.kakei, id: 'kawaOnly', maps: ['kawa'] } };
+  b.armies.red.schemes[0] = { id: 'kawaOnly', slots: [0, 1, 2] };
+  assert.equal(applySchemeOrder(b, 'red', cast(b, 0, 10, 20), defs), 'wrong-map');
+  assert.equal(b.schemeUsed.red[0], false);
+  assert.equal(b.pendingSchemes.length, 0);
+  assert.equal(b.units[0].busyUntil, 0);
+  // 確認順：used は wrong-map より先、wrong-map は no-strategist より先
+  b.schemeUsed.red[0] = true;
+  assert.equal(applySchemeOrder(b, 'red', cast(b, 0, 10, 20), defs), 'used');
+  b.schemeUsed.red[0] = false;
+  b.units[5].alive = false;
+  assert.equal(applySchemeOrder(b, 'red', cast(b, 0, 10, 20), defs), 'wrong-map');
+  b.map = MAPS.kawa;
+  assert.equal(applySchemeOrder(b, 'red', cast(b, 0, 10, 20), defs), 'no-strategist');
+});
+
+test('登録表：すべての計略に onCast と onFire がある', () => {
+  for (const id of Object.keys(SCHEMES)) {
+    assert.equal(typeof SCHEME_HANDLERS[id].onCast, 'function', id);
+    assert.equal(typeof SCHEME_HANDLERS[id].onFire, 'function', id);
+  }
 });

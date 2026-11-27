@@ -75,3 +75,15 @@ export function terrainAt(map, x, y) {
   }
   return t;
 }
+
+// 壁（通れない長方形）までの最短距離。壁がなければ Infinity
+export function distanceToWall(map, x, y) {
+  let best = Infinity;
+  for (const z of map.zones) {
+    if (z.type !== 'wall') continue;
+    const dx = Math.max(z.x0 - x, 0, x - z.x1);
+    const dy = Math.max(z.y0 - y, 0, y - z.y1);
+    best = Math.min(best, Math.sqrt(dx * dx + dy * dy));
+  }
+  return best;
+}
