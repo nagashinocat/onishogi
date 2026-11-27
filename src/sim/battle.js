@@ -1,6 +1,6 @@
 // 戦闘の組み立て・1刻みの進行・勝敗・決定性。
 
-import { FORT_HP, TICKS_PER_SEC, TIME_LIMIT_TICKS } from './constants.js';
+import { FORT_HP, OBJECT_RULES, TICKS_PER_SEC, TIME_LIMIT_TICKS } from './constants.js';
 import { createRng } from './rng.js';
 import { validateArmy } from './army.js';
 import { FORTS, MAPS } from './maps.js';
@@ -10,6 +10,7 @@ import { chooseTarget, effectiveRange, resolveAttacks } from './combat.js';
 import { resolveApothecaries } from './healing.js';
 import { recomputeModifiers } from './modifiers.js';
 import { applySchemeOrder, tickSchemes } from './schemes.js';
+import { blockingEnemyFence, nearestEnemyDecoy } from './objects.js';
 
 const TEAMS = ['red', 'blue'];
 const other = (team) => (team === 'red' ? 'blue' : 'red');
@@ -49,6 +50,8 @@ export function createBattle(input) {
       blue: armies.blue.schemes.map(() => false),
     },
     zones: [],
+    objects: [],
+    objectSeq: 0,
     pendingSchemes: [],
     events: [],
     result: null,
@@ -119,17 +122,29 @@ export function stepBattle(battle, orders) {
     const target = !detour && me.atk > 0
       ? chooseTarget(me, snap.filter((e) => e.alive && e.team === other(me.team)), map, battle.zones)
       : null;
+    const objects = battle.objects;
     if (detour) {
-      moveToward(mover, detour, map, dt, tick, 0);
+      moveToward(mover, detour, map, dt, tick, 0, objects);
     } else if (target) {
-      moveToward(mover, target, map, dt, tick, effectiveRange(me, target, map) * 0.9);
+      // 相手との間に敵の柵があるなら、柵の中心へ向かって（着いたら攻撃して）壊す
+      const range = effectiveRange(me, target, map);
+      const fence = blockingEnemyFence(objects, me, target);
+      const dx = target.x - me.x;
+      const dy = target.y - me.y;
+      if (fence && Math.sqrt(dx * dx + dy * dy) > range) moveToward(mover, fence, map, dt, tick, 0, objects);
+      else moveToward(mover, target, map, dt, tick, range * 0.9, objects);
     } else {
-      moveToward(mover, desiredPoint(me, battle.teams[me.team], battle.armies[me.team].formation, map), map, dt, tick, 0);
+      // 影武者の旗が近くにあれば、そちらへ。向かう先との間に敵の柵があれば、柵の中心へ（固まらないため）
+      const decoy = nearestEnemyDecoy(objects, me);
+      const goal = decoy ?? desiredPoint(me, battle.teams[me.team], battle.armies[me.team].formation, map);
+      const fence = blockingEnemyFence(objects, me, goal);
+      if (fence) moveToward(mover, fence, map, dt, tick, 0, objects);
+      else moveToward(mover, goal, map, dt, tick, decoy ? OBJECT_RULES.decoyStopDist : 0, objects);
     }
     return mover;
   });
   units.forEach((u, i) => { if (moved[i]) { u.x = moved[i].x; u.y = moved[i].y; } });
-  separate(units, map);
+  separate(units, map, battle.objects);
   quantizePositions(units.filter((u) => u.alive), map);
 
   // 4〜7. 攻撃・薬師・計略とゾーン（回復エリア・火）

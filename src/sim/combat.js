@@ -1,7 +1,8 @@
 // 狙う相手の選び方・攻撃・相性・成長。
 
-import { AGGRO_RADIUS, COUNTER, COUNTER_MUL, COUNTERED_MUL, GROWTH, TERRAIN_RULES } from './constants.js';
+import { AGGRO_RADIUS, COUNTER, COUNTER_MUL, COUNTERED_MUL, GROWTH, OBJECT_RULES, TERRAIN_RULES } from './constants.js';
 import { FORTS, FORT_RADIUS, terrainAt } from './maps.js';
+import { blockingEnemyFence, distanceToFence, fenceInReach } from './objects.js';
 
 const dist = (a, b) => {
   const dx = a.x - b.x;
@@ -86,6 +87,9 @@ export function resolveAttacks(battle) {
   const units = battle.units.slice().sort((a, b) => a.id - b.id);
   const hits = []; // { from, to: Unit }
   const fortHits = []; // { from, team, amount }
+  const fenceHits = []; // { from, fence, amount }
+  const objects = battle.objects ?? [];
+  const reachable = (u, f) => distanceToFence(f, u.x, u.y) <= u.range * (u.rangeMul ?? 1) + OBJECT_RULES.fenceReachExtra;
 
   for (const u of units) {
     if (!u.alive || !(u.atk > 0) || u.busyUntil > tick || u.attackReadyAt > tick) continue;
@@ -93,6 +97,16 @@ export function resolveAttacks(battle) {
     const target = chooseTarget(u, enemies, map, battle.zones);
     if (target) {
       if (dist(u, target) <= effectiveRange(u, target, map)) hits.push({ from: u, to: target });
+      else {
+        // 相手との間を敵の柵がふさいでいて届かないなら、柵を壊す
+        const f = blockingEnemyFence(objects, u, target);
+        if (f && reachable(u, f)) fenceHits.push({ from: u, fence: f, amount: u.atk * u.atkMul });
+      }
+      continue;
+    }
+    const fence = fenceInReach(objects, u);
+    if (fence) {
+      fenceHits.push({ from: u, fence, amount: u.atk * u.atkMul });
       continue;
     }
     const enemyTeam = u.team === 'red' ? 'blue' : 'red';
@@ -116,6 +130,11 @@ export function resolveAttacks(battle) {
     battle.forts[f.team].hp -= f.amount;
     attackers.add(f.from);
   }
+  for (const f of fenceHits) {
+    events.push({ tick, type: 'attack', from: f.from.id, to: `object:${f.fence.id}`, amount: f.amount });
+    attackers.add(f.from);
+  }
+  for (const f of fenceHits) f.fence.hp -= f.amount;
   for (const a of attackers) {
     a.attackReadyAt = tick + Math.floor(a.attackTicks / (a.attackRateMul ?? 1));
     a.lastDamageDealtAt = tick;

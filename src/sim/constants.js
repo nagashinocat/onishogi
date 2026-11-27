@@ -56,3 +56,7 @@ export const POISON_NOHEAL_TICKS = 20;
 export const ROUTE_ARRIVE_DIST = 0.3;
 // 吹き飛ばしの刻み幅（m）。通れない場所の手前で止めるために、この幅ずつ動かす
 export const KNOCKBACK_STEP = 0.25;
+
+// 地面に置く計略（柵・罠・影武者）の共通の決まり
+// fenceReachExtra: 柵を攻撃できる距離は、射程にこれを足した値（柵の縁までの距離）
+export const OBJECT_RULES = deepFreeze({ fenceReachExtra: 0.5, decoyStopDist: 1 });

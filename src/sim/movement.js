@@ -3,6 +3,7 @@
 import { KNOCKBACK_STEP, MOVE_ORDER_COOLDOWN, ROUTE_ARRIVE_DIST, UNIT_RADIUS } from './constants.js';
 import { terrainAt } from './maps.js';
 import { formationOffset } from './formations.js';
+import { fenceBlocks } from './objects.js';
 
 // TeamState = { waypoint: {x, y}, lastMoveOrderTick: number }（最初は -Infinity）
 export function applyMoveOrder(teamState, order, tick) {
@@ -35,6 +36,14 @@ const WALL_SEARCH_STEP = 1 / 32;
 // 壁の端は格子の上にあるので、丸めた点が壁の外なら元の点も壁の外。戦場の外へのはみ出しは clamp で戻す。
 function passableSnapped(map, x, y) {
   return terrainAt(map, snap(x, map.width / 2), snap(y, map.length / 2)).passable;
+}
+
+// 柵：入ろうとする点が柵の中なら通れない（いま柵の中にいるなら、その柵からは出られる）。これも格子に丸めた点で判定する。
+function fenceFree(map, objects, x, y, fromX, fromY) {
+  if (!objects || objects.length === 0) return true;
+  const cx = map.width / 2;
+  const cy = map.length / 2;
+  return !fenceBlocks(objects, snap(x, cx), snap(y, cy), snap(fromX, cx), snap(fromY, cy));
 }
 
 export function desiredPoint(unit, teamState, formation, map) {
@@ -75,7 +84,7 @@ export function currentRouteTarget(unit) {
   return null;
 }
 
-export function moveToward(unit, point, map, dt, tick, stopDist = 0) {
+export function moveToward(unit, point, map, dt, tick, stopDist = 0, objects = []) {
   if (!unit.alive || unit.busyUntil > tick || unit.rooted) return;
   const dx = point.x - unit.x;
   const dy = point.y - unit.y;
@@ -84,7 +93,7 @@ export function moveToward(unit, point, map, dt, tick, stopDist = 0) {
   const mul = terrainAt(map, unit.x, unit.y).speedMul * (unit.speedMul ?? 1);
   const step = Math.min(unit.speed * mul * dt, dist - stopDist);
   if (step <= 0) return;
-  const ok = (x, y) => passableSnapped(map, x, y);
+  const ok = (x, y) => passableSnapped(map, x, y) && fenceFree(map, objects, x, y, unit.x, unit.y);
   const put = (x, y) => { unit.x = clamp(x, 0, map.width); unit.y = clamp(y, 0, map.length); };
   // まず斜めにそのまま、だめなら y だけ、それもだめなら x だけ
   const nx = unit.x + (dx / dist) * step;
@@ -101,7 +110,7 @@ export function moveToward(unit, point, map, dt, tick, stopDist = 0) {
 }
 
 // 全員同時に押し離す：先に全組の押し量を（離れる前の位置で）出して足し合わせ、まとめて当てる。
-export function separate(units, map) {
+export function separate(units, map, objects = []) {
   const list = units.filter((u) => u.alive).sort((a, b) => a.id - b.id);
   const push = list.map(() => ({ x: 0, y: 0 }));
   for (let i = 0; i < list.length; i++) {
@@ -127,7 +136,7 @@ export function separate(units, map) {
     if (push[i].x === 0 && push[i].y === 0) continue;
     const x = u.x + push[i].x;
     const y = u.y + push[i].y;
-    if (passableSnapped(map, x, y)) {
+    if (passableSnapped(map, x, y) && fenceFree(map, objects, x, y, u.x, u.y)) {
       u.x = clamp(x, 0, map.width); u.y = clamp(y, 0, map.length);
     }
   }
@@ -162,7 +171,7 @@ export function quantizePositions(units, map) {
 // 中心 (fromX, fromY) から外向きに dist だけ吹き飛ばす。0.25m 刻みで、通れない場所の手前で止まる。
 // 中心ぴったりなら、赤は -y、青は +y（点対称）。最後に snapPoint でそろえる。
 // 壁だけが相手なので、ほかのユニットの位置には左右されない（全員を同時に飛ばすのと同じ）。
-export function knockback(unit, fromX, fromY, dist, map) {
+export function knockback(unit, fromX, fromY, dist, map, objects = []) {
   const dx = unit.x - fromX;
   const dy = unit.y - fromY;
   const d = Math.sqrt(dx * dx + dy * dy);
@@ -178,7 +187,7 @@ export function knockback(unit, fromX, fromY, dist, map) {
     const step = Math.min(KNOCKBACK_STEP, dist - moved);
     const nx = x0 + ux * (moved + step);
     const ny = y0 + uy * (moved + step);
-    if (!passableSnapped(map, nx, ny)) break;
+    if (!passableSnapped(map, nx, ny) || !fenceFree(map, objects, nx, ny, x, y)) break;
     x = nx;
     y = ny;
     moved += step;

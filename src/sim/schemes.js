@@ -6,6 +6,7 @@ import { addEffect } from './modifiers.js';
 import { knockback } from './movement.js';
 import { terrainAt, distanceToWall } from './maps.js';
 import { addZone, tickZones } from './zones.js';
+import { placeObject, tickObjects } from './objects.js';
 
 // req の鍵：melee/balance/ranged（役職）、heal/poison/bomb（その薬の薬師）、any（どの役職でも）
 // maps: 使える戦場（なければどこでも）。地形ボーナスの倍率もこの表に置く
@@ -32,6 +33,25 @@ export const SCHEMES = deepFreeze({
   },
   toki: {
     id: 'toki', name: '鬨の声', req: { balance: 1, heal: 1 }, castTicks: 20, atkMul: 1.3, durationTicks: 200,
+  },
+  // 地面に置く計略。罠は triggerRadius に敵が入ると、effectRadius の敵に damage と rootTicks。柵は halfW/halfT/hp。
+  otoshiana: {
+    id: 'otoshiana', name: '落とし穴', req: { balance: 2 }, castTicks: 60,
+    triggerRadius: 1.5, effectRadius: 2, damage: 20, rootTicks: 100,
+  },
+  dokuana: {
+    id: 'dokuana', name: '毒落とし穴', req: { balance: 2, poison: 1 }, castTicks: 60,
+    triggerRadius: 1.5, effectRadius: 2, damage: 20, rootTicks: 100, poisonDps: 4, poisonTicks: 160,
+  },
+  sakamogi: {
+    id: 'sakamogi', name: '逆茂木', req: { balance: 3 }, castTicks: 60, halfW: 3, halfT: 0.3, hp: 150,
+  },
+  hazeru: {
+    id: 'hazeru', name: '爆ぜる柵', req: { balance: 3, bomb: 1 }, castTicks: 60, halfW: 3, halfT: 0.3, hp: 150,
+    explodeRadius: 3, explodeDamage: 40,
+  },
+  kagemusha: {
+    id: 'kagemusha', name: '影武者', req: { any: 1 }, castTicks: 60, durationTicks: 300, chaseRadius: 10,
   },
 });
 
@@ -75,7 +95,7 @@ export const SCHEME_HANDLERS = {
       // 先に当たる敵を全員決め、移動前の位置でまとめてダメージ → 生き残りを吹き飛ばす
       const hit = battle.units.filter((u) => u.alive && u.team !== p.team && inRadius(u, p.x, p.y, def.radius));
       for (const u of hit) hurtUnit(battle, u, def.damage * u.takenMul);
-      for (const u of hit) if (u.alive) knockback(u, p.x, p.y, def.knockbackDist, battle.map);
+      for (const u of hit) if (u.alive) knockback(u, p.x, p.y, def.knockbackDist, battle.map, battle.objects);
     },
   },
   enmaku: {
@@ -113,7 +133,43 @@ export const SCHEME_HANDLERS = {
       }
     },
   },
+  otoshiana: {
+    onCast() {},
+    onFire(battle, p, def) { placeTrap(battle, p, def, 'otoshiana'); },
+  },
+  dokuana: {
+    onCast() {},
+    onFire(battle, p, def) { placeTrap(battle, p, def, 'dokuana'); },
+  },
+  sakamogi: {
+    onCast() {},
+    onFire(battle, p, def) { placeFence(battle, p, def, null); },
+  },
+  hazeru: {
+    onCast() {},
+    onFire(battle, p, def) { placeFence(battle, p, def, { radius: def.explodeRadius, damage: def.explodeDamage }); },
+  },
+  kagemusha: {
+    onCast() {},
+    onFire(battle, p, def) {
+      placeObject(battle, { kind: 'decoy', team: p.team, x: p.x, y: p.y, radius: def.chaseRadius, untilTick: battle.tick + def.durationTicks });
+    },
+  },
 };
+
+function placeTrap(battle, p, def, source) {
+  placeObject(battle, {
+    kind: 'trap', team: p.team, x: p.x, y: p.y, radius: def.triggerRadius, effectRadius: def.effectRadius,
+    damage: def.damage, rootTicks: def.rootTicks, source,
+    poison: def.poisonDps ? { dps: def.poisonDps, durationTicks: def.poisonTicks } : null,
+  });
+}
+
+function placeFence(battle, p, def, explode) {
+  placeObject(battle, {
+    kind: 'fence', team: p.team, x: p.x, y: p.y, halfW: def.halfW, halfT: def.halfT, hp: def.hp, explode,
+  });
+}
 
 function addSmoke(battle, p, def, source) {
   addZone(battle, {
@@ -163,4 +219,5 @@ export function tickSchemes(battle) {
   }
   battle.pendingSchemes = rest;
   tickZones(battle);
+  tickObjects(battle);
 }
