@@ -1,12 +1,14 @@
 // タイトル：ゲーム名「鬼合戦」、小さな3Dの鬼たち、「ひとりで遊ぶ」「作戦コードで対戦」「遊び方」。
-// 作戦コードで対戦（Task 9）と遊び方（Task 10）は、いまは下から出る仮のシート。
-// params: { onReady? }（絵が描けたら、または描けなかったら呼ぶ）
+// 作戦コードで対戦：作戦コード（またはリンク）を貼って挑戦状を開く／「作戦リンクを作る」。遊び方（Task 10）は仮のシート。
+// params: { onReady?（絵が描けたら、または描けなかったら呼ぶ）, notice?（上に出すお知らせ）, sheet?: 'code'（開発・撮影用） }
 import * as THREE from 'three';
 import '../ui/menu.css';
 import { showScreen } from '../router.js';
 import { getOniModels } from '../render/modelCache.js';
 import { riggedTemplate, instantiate } from '../render/units.js';
 import { applyPose, computePose, ACTION_SECONDS } from '../render/rig.js';
+import { openSheet as openMenuSheet, button as plainButton } from '../ui/sheet.js';
+import { openChallengeFromText, openMakeChallenge } from './challenge.js';
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -142,6 +144,31 @@ function openSheet(screen, title, paragraphs) {
   screen.append(veil, sheet);
 }
 
+// 作戦コードで対戦：受けとったコードを貼る欄と、自分で挑戦状を作るボタン
+function openCodeSheet(screen) {
+  openMenuSheet(screen, '作戦コードで対戦', (sheet, close) => {
+    sheet.classList.add('cd-sheet');
+    sheet.append(el('p', 'menu-sheet-text', '友だちからもらった作戦コード（またはリンク）を貼りつけてください。'));
+    const input = el('textarea', 'cd-input');
+    input.rows = 3;
+    input.spellcheck = false;
+    input.placeholder = '作戦コード';
+    const error = el('div', 'cd-error');
+    input.addEventListener('input', () => { error.textContent = ''; });
+    const go = plainButton('この挑戦状と戦う', 'menu-btn primary', () => {
+      if (!input.value.trim()) { error.textContent = '作戦コードを貼りつけてください'; return; }
+      const d = openChallengeFromText(input.value);
+      if (!d.ok) error.textContent = 'コードが壊れています。もう一度コピーしてください';
+    });
+    sheet.append(input, error, go, el('div', 'cd-or', 'または'));
+    const make = el('button', 'menu-btn');
+    make.type = 'button';
+    make.append(el('span', 'menu-btn-main', '作戦リンクを作る'), el('span', 'menu-btn-sub', '自分の軍で挑戦状を作って送る'));
+    make.addEventListener('click', () => { close(); openMakeChallenge(screen); });
+    sheet.append(make, plainButton('閉じる', 'menu-btn cd-close', close));
+  });
+}
+
 export function mount(root, params = {}) {
   const screen = el('div', 'menu-screen tt-screen');
 
@@ -163,10 +190,8 @@ export function mount(root, params = {}) {
     return b;
   };
   button('ひとりで遊ぶ', '5つの戦場で CPU と合戦', 'primary big', () => showScreen('stageSelect'));
-  button('作戦コードで対戦', '友だちの作戦と戦う', '', () => openSheet(screen, '作戦コードで対戦', [
-    '友だちが作った作戦（軍と指示）を、作戦コードで受けとって対戦できます。',
-    'もうすぐ遊べるようになります。',
-  ]));
+  const openCode = () => openCodeSheet(screen);
+  button('作戦コードで対戦', '友だちの作戦と戦う', '', openCode);
   button('遊び方', null, '', () => openSheet(screen, '遊び方', [
     '10体の鬼で軍を作り、陣形・将・軍師・計略を決めて出陣します。',
     '敵の将を討つか、敵の砦を落とせば勝ち。3分たったら、残りの体力が多いほうの勝ちです。',
@@ -174,7 +199,13 @@ export function mount(root, params = {}) {
   ]));
 
   screen.append(logo, art, menu);
+  if (params.notice) {
+    const n = el('div', 'tt-notice', params.notice);
+    n.setAttribute('role', 'alert');
+    screen.append(n);
+  }
   root.appendChild(screen);
+  if (params.sheet === 'code') openCode();
   const stop = mountIllustration(canvas, () => params.onReady?.());
   return () => { stop(); screen.remove(); };
 }

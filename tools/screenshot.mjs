@@ -5,6 +5,7 @@
 //   node tools/screenshot.mjs --battle         # 戦闘画面（デモの軍）：battle-red / battle-blue / battle-start / battle-takadai-blue
 //   node tools/screenshot.mjs --strategy       # 作戦画面：strategy-default / -sheet / -assign / -error
 //   node tools/screenshot.mjs --menu           # タイトルとステージ選択：title / stages（其の一・二をクリア済みで）
+//   node tools/screenshot.mjs --result         # 結果と挑戦状：result-win / -lose / -challenge / -sender、challenge-intro / -broken / -code / -make
 //   node tools/screenshot.mjs "<query>" out.png  # 任意のクエリ(例 "view=scene&map=kawa")を撮って保存
 import puppeteer from 'puppeteer-core';
 import { createServer } from 'vite';
@@ -153,6 +154,38 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       for (const [q, name] of shots) await shoot(browser, url, q, resolve(outDir, `${name}.png`));
     });
     for (const [, name] of shots) {
+      const f = resolve(outDir, `${name}.png`);
+      await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
+      renameSync(`${f}.tmp`, f);
+    }
+  } else if (mode === '--result') {
+    const { encodeChallenge } = await import('../web/src/game/share.js');
+    const { STAGES } = await import('../web/src/game/stages.js');
+    const payload = encodeChallenge({ army: STAGES[3].enemy, mapId: 'mori', name: 'ながしの猫', orders: [{ tick: 0, kind: 'move', x: 10, y: 20 }] });
+    const shots = [
+      ['view=result&kind=win', 'result-win'],
+      ['view=result&kind=lose', 'result-lose'],
+      ['view=result&kind=challenge', 'result-challenge'],
+      ['view=result&kind=sender', 'result-sender'],
+      [`c=1#c-${payload}`, 'challenge-intro'],
+      [`c=1#c-${payload.slice(0, 20)}Zz${payload.slice(22)}`, 'challenge-broken'],
+      ['view=title&sheet=code', 'challenge-code'],
+    ];
+    await withBrowser(async ({ url, browser }) => {
+      for (const [q, name] of shots) await shoot(browser, url, q, resolve(outDir, `${name}.png`));
+      // 作戦リンクを作るシート（タイトルの作戦コードのシートから）
+      const page = await browser.newPage();
+      page.on('pageerror', (e) => console.error('pageerror:', e.message));
+      await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
+      await page.goto(`${url}?view=title&sheet=code`, { waitUntil: 'load' });
+      await page.waitForFunction('window.__ready === true', { timeout: 30000 });
+      await page.evaluate(() => [...document.querySelectorAll('.menu-sheet .menu-btn')].find((b) => b.textContent.includes('作戦リンクを作る')).click());
+      await new Promise((r) => setTimeout(r, 400));
+      await page.screenshot({ path: resolve(outDir, 'challenge-make.png'), type: 'png' });
+      console.log('saved challenge-make.png');
+      await page.close();
+    });
+    for (const name of [...shots.map(([, n]) => n), 'challenge-make']) {
       const f = resolve(outDir, `${name}.png`);
       await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
       renameSync(`${f}.tmp`, f);

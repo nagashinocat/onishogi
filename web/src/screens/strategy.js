@@ -1,5 +1,7 @@
 // 作戦画面：陣形（指で動かす）、陣形の型と名前、鬼ごとの役職・薬・将・軍師、計略の割り振り。
-// params: { mapId?, stage?, challenge?, myTeam?, army?, opponent?, cpu?, cpuScript?, seed?, onReady? }
+// params: { mapId?, stage?, challenge?, sender?, myTeam?, army?, opponent?, cpu?, cpuScript?, seed?, onReady? }
+//   challenge … 受け取った挑戦状（もどると挑戦状の画面へ）
+//   sender    … { name }：挑戦状を作る試し合戦（もどるとタイトルへ）
 //   army     … 編集する軍（なければ state.army、それもなければ newArmy()）
 //   opponent … 相手の軍（なければ defaultOpponent()。Task 8 でステージの軍が来る）
 // 「出陣」で showScreen('battle', { setup, myTeam, cpu, cpuScript, stage, challenge })。
@@ -52,9 +54,14 @@ export function mount(root, params = {}) {
   // ---- 上：もどる・題・戦場 ----
   const head = el('div', 'st-head');
   const back = el('button', 'st-back', 'もどる');
-  back.addEventListener('click', () => showScreen('stageSelect', { myTeam }));
+  back.addEventListener('click', () => {
+    if (params.challenge) showScreen('challenge', { challenge: params.challenge });
+    else if (params.sender) showScreen('title');
+    else showScreen('stageSelect', { myTeam });
+  });
   const titleBox = el('div', 'st-title');
-  titleBox.append(el('div', 'st-title-main', '作戦'), el('div', 'st-title-sub', '陣形と計略を決めよう'));
+  const sub = params.sender ? '挑戦状にする軍を作ろう' : params.challenge ? '挑戦状に勝つ作戦を' : '陣形と計略を決めよう';
+  titleBox.append(el('div', 'st-title-main', '作戦'), el('div', 'st-title-sub', sub));
   const mapBox = el('div', 'st-map');
   const mapText = el('div', 'st-map-text');
   mapText.append(el('div', 'st-map-label', '戦場'), el('div', 'st-map-name', map.name));
@@ -218,7 +225,7 @@ export function mount(root, params = {}) {
     const seed = params.seed ?? Math.floor(Math.random() * 0x7fffffff);
     const setup = { seed, mapId: map.id, [myTeam]: army, [enemy]: params.opponent ?? defaultOpponent() };
     showScreen('battle', {
-      setup, myTeam, cpu: params.cpu, cpuScript: params.cpuScript ?? [], stage: params.stage, challenge: params.challenge,
+      setup, myTeam, cpu: params.cpu, cpuScript: params.cpuScript ?? [], stage: params.stage, challenge: params.challenge, sender: params.sender,
     });
   });
 

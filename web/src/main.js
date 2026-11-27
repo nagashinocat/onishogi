@@ -4,10 +4,13 @@ import * as stageSelect from './screens/stageSelect.js';
 import * as strategy from './screens/strategy.js';
 import * as battle from './screens/battle.js';
 import * as result from './screens/result.js';
+import * as challenge from './screens/challenge.js';
+import { decodeChallenge, payloadFromHash } from './game/share.js';
+import { state } from './state.js';
 
 import { registerScreens, showScreen, currentScreen } from './router.js';
 
-registerScreens({ title, stageSelect, strategy, battle, result });
+registerScreens({ title, stageSelect, strategy, battle, result, challenge });
 export { showScreen, currentScreen };
 
 const query = new URLSearchParams(globalThis.location?.search ?? '');
@@ -30,8 +33,33 @@ if (import.meta.env.DEV && query.get('view') === 'scene') {
   // 開発用：タイトル／ステージ選択（&clear=s1,s2 でクリアの印をつけてから開く）
   import('./game/clears.js').then(({ markCleared }) => {
     for (const id of (query.get('clear') || '').split(',').filter(Boolean)) markCleared(id);
-    showScreen(query.get('view') === 'title' ? 'title' : 'stageSelect', { onReady: () => { window.__ready = true; } });
+    showScreen(query.get('view') === 'title' ? 'title' : 'stageSelect', { sheet: query.get('sheet'), onReady: () => { window.__ready = true; } });
   });
+} else if (import.meta.env.DEV && query.get('view') === 'result') {
+  // 開発用：結果の画面（&kind=win|lose|sender|challenge）。戦いは画面なしで最後まで進める
+  import('./dev/resultView.js').then((m) => m.mount(query));
 } else {
-  showScreen('title');
+  openFromHash() || showScreen('title', devReady());
 }
+
+// 撮影用：画面ができたら window.__ready
+function devReady() {
+  return import.meta.env.DEV ? { onReady: () => { window.__ready = true; } } : {};
+}
+
+// '#c-<作戦コード>' なら挑戦状の画面へ。壊れていれば「リンクが壊れています」とタイトルへ
+function openFromHash() {
+  const payload = payloadFromHash(globalThis.location?.hash ?? '');
+  if (payload === null) return false;
+  const d = decodeChallenge(payload);
+  if (d.ok) {
+    state.shared = d.challenge;
+    showScreen('challenge', { challenge: d.challenge, ...devReady() });
+  } else {
+    showScreen('title', { notice: 'リンクが壊れています', ...devReady() });
+  }
+  return true;
+}
+
+// 同じタブでリンクが変わったとき（貼りなおしなど）も開く
+globalThis.addEventListener?.('hashchange', () => { openFromHash(); });

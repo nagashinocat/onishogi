@@ -1,0 +1,206 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  encodeChallenge, decodeChallenge, challengeLink, payloadFromText, MAP_CODES, SCHEME_CODES, NAME_MAX,
+} from '../../web/src/game/share.js';
+import { newArmy, defaultOpponent, setStrategist, toggleSchemeSlot, moveSlot } from '../../web/src/game/strategyModel.js';
+import { STAGES } from '../../web/src/game/stages.js';
+import { MAPS } from '../../src/sim/maps.js';
+import { SCHEMES } from '../../src/sim/schemes.js';
+import { ultimateRole } from '../../src/sim/ultimates.js';
+
+const ALPHABET = /^[A-Za-z0-9]+$/;
+
+// 計略2つ・軍師・必殺技（近接5体）のある軍
+function richArmy() {
+  const a = STAGES[4].enemy; // 川：水攻め・毒煙・バーサーカー
+  return JSON.parse(JSON.stringify(a));
+}
+
+function typical() {
+  let army = newArmy();
+  army = moveSlot(army, 0, -1.25, 3.5);
+  return {
+    army,
+    mapId: 'mori',
+    name: 'ながしの猫',
+    orders: [
+      { tick: 0, kind: 'move', x: 10, y: 22 },
+      { tick: 200, kind: 'move', x: 4.5, y: 26.25 },
+      { tick: 420, kind: 'move', x: 15.75, y: 30 },
+      { tick: 640, kind: 'move', x: 10, y: 36.5 },
+      { tick: 900, kind: 'move', x: 12.00390625, y: 37 },
+      { tick: 1200, kind: 'move', x: 10, y: 38 },
+      { tick: 1500, kind: 'move', x: 9, y: 37.5 },
+      { tick: 1800, kind: 'move', x: 10, y: 38.5 },
+    ],
+  };
+}
+
+const allKinds = () => ({
+  army: richArmy(),
+  mapId: 'kawa',
+  name: 'Oni_鬼 😈',
+  orders: [
+    { tick: 0, kind: 'move', x: 0, y: 0 },
+    { tick: 20, kind: 'scheme', scheme: 0, x: 10, y: 20 },
+    { tick: 60, kind: 'scheme', scheme: 1, x: 10.5, y: 17.5 },
+    { tick: 160, kind: 'ultimate', role: ultimateRole(richArmy()) },
+    { tick: 200, kind: 'move', x: 20, y: 40 },
+    { tick: 3599, kind: 'move', x: 7.00390625, y: 39.99609375 },
+  ],
+});
+
+test('符号の表は計略と戦場をすべて覆う', () => {
+  assert.deepEqual([...SCHEME_CODES].sort(), Object.keys(SCHEMES).sort());
+  assert.deepEqual([...MAP_CODES].sort(), Object.keys(MAPS).sort());
+});
+
+test('encode して decode すると元に戻る（指示の種類すべて）', () => {
+  for (const c of [typical(), allKinds(), { army: defaultOpponent(), mapId: 'heigen', name: '', orders: [] }]) {
+    const s = encodeChallenge(c);
+    const d = decodeChallenge(s);
+    assert.equal(d.ok, true, d.error);
+    assert.deepEqual(d.challenge, c);
+  }
+});
+
+test('5つのステージの軍と台本も戻る', () => {
+  for (const st of STAGES) {
+    const c = { army: JSON.parse(JSON.stringify(st.enemy)), mapId: st.mapId, name: st.name.slice(0, NAME_MAX), orders: st.script.map((o) => ({ ...o })) };
+    const d = decodeChallenge(encodeChallenge(c));
+    assert.equal(d.ok, true, `${st.id} ${d.error}`);
+    // 台本の座標は 1/256 m の格子に丸まる（シミュレーションも同じ丸めをする）
+    assert.equal(d.challenge.orders.length, c.orders.length);
+    assert.deepEqual(d.challenge.army, c.army);
+  }
+});
+
+test('作戦コードは英数字だけ。典型的な挑戦状の長さ', () => {
+  for (const c of [typical(), allKinds()]) {
+    const s = encodeChallenge(c);
+    assert.match(s, ALPHABET);
+  }
+  const s = encodeChallenge(typical());
+  console.log(`# typical challenge payload: ${s.length} chars`);
+  assert.ok(s.length < 1500);
+  // 長い試合（移動18回・計略・必殺技）でも短い
+  const long = allKinds();
+  for (let t = 220; t < 3600; t += 200) long.orders.push({ tick: t, kind: 'move', x: (t % 20), y: 20 + (t % 17) });
+  const l = encodeChallenge(long);
+  console.log(`# long challenge payload: ${l.length} chars`);
+  assert.ok(l.length < 1500);
+});
+
+test('リンクは #c- のあとに作戦コード。貼られた文章からコードを取り出せる', () => {
+  const s = encodeChallenge(typical());
+  const link = challengeLink('https://example.com/oni/index.html?x=1#old', s);
+  assert.equal(link, `https://example.com/oni/index.html?x=1#c-${s}`);
+  assert.match(link.split('#')[1], /^[A-Za-z0-9-]+$/);
+  assert.equal(payloadFromText(link), s);
+  assert.equal(payloadFromText(`  ${s}\n`), s);
+  assert.equal(payloadFromText(`#c-${s}`), s);
+  assert.equal(payloadFromText(`この軍に勝てるか？ ${link} #鬼合戦`), s);
+  assert.equal(payloadFromText(''), '');
+  assert.equal(payloadFromText(null), '');
+});
+
+test('1文字壊したコード・空・巨大な文字列・型ちがいは ok:false で、例外を投げない', () => {
+  const s = encodeChallenge(allKinds());
+  const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
+  for (let i = 0; i < s.length; i++) {
+    for (const k of [1, 17, 40]) {
+      const c = chars[(chars.indexOf(s[i]) + k) % 62];
+      const bad = s.slice(0, i) + c + s.slice(i + 1);
+      const d = decodeChallenge(bad);
+      assert.equal(d.ok, false, `pos ${i}`);
+      assert.equal(typeof d.error, 'string');
+    }
+  }
+  const cases = ['', 'c', s.slice(0, -1), `${s}0`, s.slice(1), `${s}_`, `${s.slice(0, 5)}-${s.slice(5)}`, 'z'.repeat(1e6), '0'.repeat(3000), null, undefined, 42, {}, []];
+  for (const c of cases) {
+    const d = decodeChallenge(c);
+    assert.equal(d.ok, false);
+    assert.equal(typeof d.error, 'string');
+  }
+});
+
+test('範囲外の tick・知らない計略番号・軍のルール違反は弾く', () => {
+  const base = allKinds();
+  const bad = (patch) => decodeChallenge(encodeChallenge(patch(JSON.parse(JSON.stringify(base)))));
+  assert.equal(bad((c) => { c.orders.push({ tick: 3600, kind: 'move', x: 1, y: 1 }); return c; }).ok, false);
+  assert.equal(bad((c) => { c.orders.push({ tick: 4095, kind: 'move', x: 1, y: 1 }); return c; }).error, 'bad-order');
+  assert.equal(bad((c) => { c.orders.push({ tick: 5, kind: 'scheme', scheme: 2, x: 1, y: 1 }); return c; }).error, 'bad-order');
+  assert.equal(bad((c) => { c.army.general = 9; c.army.slots[9] = 'healer'; return c; }).error, 'bad-army');
+  // 作るときにも、そもそも表せない値は投げる（自分のデータの誤り）
+  assert.throws(() => encodeChallenge({ ...typical(), mapId: 'nowhere' }));
+  assert.throws(() => encodeChallenge({ ...typical(), orders: [{ tick: -1, kind: 'move', x: 1, y: 1 }] }));
+  assert.throws(() => encodeChallenge({ ...typical(), orders: [{ tick: 1, kind: 'fly', x: 1, y: 1 }] }));
+  assert.throws(() => encodeChallenge({ ...typical(), orders: [{ tick: 1, kind: 'move', x: NaN, y: 1 }] }));
+});
+
+test('座標は戦場の中へ入れて 1/256 m に丸める。名前は12文字まで', () => {
+  const c = typical();
+  c.orders = [{ tick: 3, kind: 'move', x: -2, y: 41.3 }, { tick: 4, kind: 'move', x: 3.3333, y: 5 }];
+  c.name = 'あいうえおかきくけこさしすせそ';
+  const d = decodeChallenge(encodeChallenge(c));
+  assert.equal(d.ok, true);
+  assert.deepEqual(d.challenge.orders[0], { tick: 3, kind: 'move', x: 0, y: 40 });
+  assert.equal(d.challenge.orders[1].x, Math.round(3.3333 * 256) / 256);
+  assert.equal(d.challenge.name, 'あいうえおかきくけこさし');
+});
+
+test('軍師なし・計略なしの軍も戻る。ルールに合わない軍は bad-army', () => {
+  const a = setStrategist(newArmy(), null);
+  assert.deepEqual(decodeChallenge(encodeChallenge({ army: a, mapId: 'takadai', name: 'x', orders: [] })).challenge.army, a);
+  // 計略の鬼がそろっていない（割り振り途中）軍は、読みこみで弾く
+  const half = toggleSchemeSlot(defaultOpponent(), 'kakei', 0);
+  assert.equal(decodeChallenge(encodeChallenge({ army: half, mapId: 'takadai', name: 'x', orders: [] })).error, 'bad-army');
+});
+
+test('送る側の試し合戦の記録を、受け取る側の戦いで赤の CPU として再生できる', async () => {
+  const { createBattleLoop, displayOrder } = await import('../../web/src/game/battleLoop.js');
+  const { createCpu } = await import('../../web/src/game/cpu.js');
+  const army = STAGES[4].enemy;
+  const mapId = 'kawa';
+  // 送る側：赤で、既定の相手と試しに戦う
+  const sender = createBattleLoop({ setup: { seed: 7, mapId, red: army, blue: defaultOpponent() }, myTeam: 'red', cpu: createCpu([]) });
+  const plan = new Map([
+    [0, displayOrder('red', 'move', 10, 16)],
+    [20, { kind: 'scheme', scheme: 0, x: 10, y: 20 }],
+    [40, { kind: 'scheme', scheme: 1, ...displayOrder('red', 'scheme', 10.3, 21.7) }],
+    [160, { kind: 'ultimate', role: ultimateRole(army) }],
+    [220, displayOrder('red', 'move', 6.1, 30.2)],
+  ]);
+  while (!sender.battle.result && sender.battle.tick < 600) {
+    const o = plan.get(sender.battle.tick);
+    if (o) sender.pushOrder(o);
+    sender.step();
+  }
+  assert.ok(sender.recordedOrders.length >= 3);
+  const d = decodeChallenge(encodeChallenge({ army, mapId, orders: sender.recordedOrders, name: '猫' }));
+  assert.equal(d.ok, true, d.error);
+  assert.deepEqual(d.challenge.orders, sender.recordedOrders);
+  // 受け取る側：青で戦い、赤は記録の指示を CPU として出す
+  const recv = createBattleLoop({ setup: { seed: 7, mapId, red: d.challenge.army, blue: newArmy() }, myTeam: 'blue', cpu: createCpu(d.challenge.orders) });
+  const seen = [];
+  const origStep = recv.step;
+  while (!recv.battle.result && recv.battle.tick < 600) {
+    const from = recv.battle.events.length;
+    origStep();
+    for (const e of recv.battle.events.slice(from)) if (e.team === 'red' && (e.type === 'scheme-cast' || e.type === 'ultimate')) seen.push(e.type);
+  }
+  assert.ok(seen.includes('scheme-cast'), 'red cast a scheme from the recording');
+});
+
+test('Xで共有の URL と文面', async () => {
+  const { tweetUrl, challengeTweet, senderTweet } = await import('../../web/src/game/share.js');
+  const text = challengeTweet('win', 'ながしの猫', 'バランスの鬼');
+  assert.equal(text, '鬼合戦でながしの猫の軍に勝った！ 将はバランスの鬼だった #鬼合戦');
+  assert.match(challengeTweet('lose', '', '近接の鬼'), /^鬼合戦で名無しの鬼の軍に負けた/);
+  const u = new URL(tweetUrl(text, 'https://e.com/#c-abc'));
+  assert.equal(u.origin + u.pathname, 'https://twitter.com/intent/tweet');
+  assert.equal(u.searchParams.get('text'), text);
+  assert.equal(u.searchParams.get('url'), 'https://e.com/#c-abc');
+  assert.match(senderTweet('猫'), /猫の軍に勝てるか？ #鬼合戦$/);
+});
