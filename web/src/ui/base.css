@@ -1,0 +1,18 @@
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
+  background: #1b1a24; color: #f3efe6;
+  font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  touch-action: manipulation; user-select: none; -webkit-user-select: none;
+}
+#app { position: fixed; inset: 0; height: 100dvh; }
+.screen {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+           max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+.screen h1 { margin: 0 0 16px; font-size: 32px; }
+button {
+  font: inherit; color: inherit; background: #3b3552; border: 1px solid #6b6290; border-radius: 10px;
+  padding: 12px 20px; min-height: 44px;
+}

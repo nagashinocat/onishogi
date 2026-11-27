@@ -1,0 +1,26 @@
+// 画面の切り替え。各画面は mount(root, params) -> unmount() を持つ。
+import * as title from './screens/title.js';
+import * as stageSelect from './screens/stageSelect.js';
+import * as strategy from './screens/strategy.js';
+import * as battle from './screens/battle.js';
+import * as result from './screens/result.js';
+
+const SCREENS = { title, stageSelect, strategy, battle, result };
+
+let unmountCurrent = null;
+let current = null;
+
+export function currentScreen() {
+  return current;
+}
+
+export function showScreen(name, params = {}) {
+  if (!Object.hasOwn(SCREENS, name)) throw new Error(`unknown screen: ${name}`);
+  const root = document.getElementById('app');
+  if (unmountCurrent) unmountCurrent();
+  root.replaceChildren();
+  current = name;
+  unmountCurrent = SCREENS[name].mount(root, params) || null;
+}
+
+showScreen('title');
