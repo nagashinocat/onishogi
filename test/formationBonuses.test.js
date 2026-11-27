@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { detectFormationBonuses } from '../src/sim/formationBonuses.js';
 import { FORMATION_PRESETS, presetFormation } from '../src/sim/formations.js';
 import { createBattle, stepBattle } from '../src/sim/battle.js';
+import { chooseTarget } from '../src/sim/combat.js';
+import { MAPS } from '../src/sim/maps.js';
+import { FORMATION_BONUS_EFFECTS } from '../src/sim/constants.js';
 import { withPotions } from './helpers.js';
 
 // 散らばった無関係の配置（どのボーナスも成立しない）に、指定の slot だけ置きなおす
@@ -226,12 +229,50 @@ test('ツーマンセルの2体目は、相方が狙う相手を狙う', () => {
   const hits = b.events.filter((e) => e.type === 'attack' && e.from === c.id);
   assert.equal(c.followId, a.id);
   assert.equal(hits[0].to, e1.id); // 自分に近いのは e2 だが、相方の相手 e1 を狙う
-  // 相方に相手がいなければ自分で選ぶ
-  const b2 = battleOf(mk(roles(R, R, A, A, A, A, A, A, A, A), two));
+  // 相方に相手がいなければ自分で選ぶ（相方の弓だけ煙の中で、狙える相手が本当にいない）
+  const b2 = battleOf(mk(roles(A, A, A, A, A, A, A, A, A, A), two));
   const [a2, c2, f1, f2] = [unit(b2, 'red', 0), unit(b2, 'red', 1), unit(b2, 'blue', 0), unit(b2, 'blue', 1)];
   for (const u of b2.units) if (![a2, c2, f1, f2].includes(u)) u.alive = false;
-  a2.x = 5; a2.y = 5; c2.x = 5.8; c2.y = 10; f1.x = 15; f1.y = 30; f2.x = 6; f2.y = 10.5;
+  a2.x = 5; a2.y = 10; c2.x = 8; c2.y = 10; f1.x = 15; f1.y = 30; f2.x = 9; f2.y = 10;
+  b2.zones.push({ kind: 'smoke', team: 'red', x: 5, y: 10, radius: 0.5, untilTick: 1e9, source: 'test' });
   b2.units.forEach((u) => { u.prevX = u.x; u.prevY = u.y; });
+  const enemiesOf = (u) => b2.units.filter((e) => e.alive && e.team !== u.team);
+  assert.equal(chooseTarget(a2, enemiesOf(a2), b2.map, b2.zones), null); // 相方の相手は本当にいない
+  assert.equal(chooseTarget(c2, enemiesOf(c2), b2.map, b2.zones), f2);
   stepBattle(b2, {});
+  assert.equal(c2.followId, a2.id);
   assert.equal(b2.events.find((e) => e.type === 'attack' && e.from === c2.id).to, f2.id);
+});
+
+test('ツーマンセル：相方の相手が自分の射程の外なら、射程内の自分の相手を狙う', () => {
+  const two = { 0: { dx: -6, dy: 0 }, 1: { dx: -4.8, dy: 0 } };
+  const b = battleOf(mk(roles(R, R, A, A, A, A, A, A, A, A), two));
+  const [a, c, e1, e2] = [unit(b, 'red', 0), unit(b, 'red', 1), unit(b, 'blue', 0), unit(b, 'blue', 1)];
+  for (const u of b.units) if (![a, c, e1, e2].includes(u)) u.alive = false;
+  a.x = 5; a.y = 10; e1.x = 5; e1.y = 10.9; // 相方の相手 e1
+  c.x = 6.9; c.y = 10; e2.x = 6.9; e2.y = 10.8; // c から e1 は射程外、e2 は射程内
+  b.units.forEach((u) => { u.prevX = u.x; u.prevY = u.y; });
+  const enemies = b.units.filter((u) => u.team === 'blue');
+  assert.equal(chooseTarget(a, enemies, b.map, b.zones), e1);
+  stepBattle(b, {});
+  assert.equal(c.followId, a.id);
+  const hit = b.events.find((e) => e.type === 'attack' && e.from === c.id);
+  assert.equal(hit.to, e2.id);
+});
+
+test('ファランクス：4方向は別々のバランス。斜めの1体は2方向に数えない', () => {
+  const slots = roles(R, B, B, B, B, A, A, A, A, A);
+  const base = { 0: { dx: 0, dy: 0 }, 1: { dx: 0, dy: -1 }, 2: { dx: -1, dy: 0 } };
+  // 斜め (0.6,0.6) は前にも右にも当てはまるが、1体は1方向だけ
+  assert.ok(!ids(mk(slots, { ...base, 3: { dx: 0.6, dy: 0.6 }, 4: { dx: 4, dy: 4 } })).includes('phalanx'));
+  // 先に見つけた方を前に当てると右が空く並び：前=slot4 / 右=slot3 の割り当てなら成立
+  const d = detectFormationBonuses(mk(slots, { ...base, 3: { dx: 0.6, dy: 0.6 }, 4: { dx: 0, dy: 1 } })).find((b) => b.id === 'phalanx');
+  assert.deepEqual(d.slots, [0, 4, 1, 3, 2]); // 本人、前、後ろ、右、左
+});
+
+test('陣形ボーナスの効果の大きさは constants.js の表にある', () => {
+  for (const id of ['tatemusou', 'phalanx', 'twoman', 'yarabusuma', 'yumishu', 'teppeki', 'ittoppa', 'yuugeki']) {
+    assert.equal(typeof FORMATION_BONUS_EFFECTS[id], 'number', id);
+  }
+  for (const id of Object.keys(FORMATION_PRESETS)) assert.equal(typeof FORMATION_BONUS_EFFECTS[`preset:${id}`], 'number', id);
 });

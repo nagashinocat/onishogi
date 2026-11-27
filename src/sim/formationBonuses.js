@@ -1,6 +1,6 @@
 // 陣形ボーナス：陣形のずれ（自軍から見た向き。前が +dy）と役職で判定し、戦闘中は成立しているあいだ効果を掛ける。
 
-import { FORMATION_BONUS_RULES as R } from './constants.js';
+import { FORMATION_BONUS_EFFECTS as V, FORMATION_BONUS_RULES as R } from './constants.js';
 import { FORMATION_PRESETS } from './formations.js';
 import { addEffect } from './modifiers.js';
 
@@ -67,14 +67,25 @@ export function detectFormationBonuses(army) {
   for (const P of pts) {
     if (!(P.slot === army.general || P.slot === army.strategist || P.role === 'healer')) continue;
     const others = balances.filter((b) => b.slot !== P.slot);
-    const find = (test) => others.find((b) => test(b.x - P.x, b.y - P.y));
     const inBand = (v) => le(R.phalanxNear, v) && le(v, R.phalanxFar);
     const side = (v) => le(Math.abs(v), R.phalanxSide);
-    const dirs = [
-      find((dx, dy) => inBand(dy) && side(dx)), find((dx, dy) => inBand(-dy) && side(dx)),
-      find((dx, dy) => inBand(dx) && side(dy)), find((dx, dy) => inBand(-dx) && side(dy)),
+    const tests = [ // 前、後ろ、右、左
+      (dx, dy) => inBand(dy) && side(dx), (dx, dy) => inBand(-dy) && side(dx),
+      (dx, dy) => inBand(dx) && side(dy), (dx, dy) => inBand(-dx) && side(dy),
     ];
-    if (dirs.every(Boolean)) add('phalanx', [P.slot, ...dirs.map((b) => b.slot)]);
+    const cands = tests.map((t) => others.filter((b) => t(b.x - P.x, b.y - P.y)));
+    // 4方向に別々のバランスを当てる（slot の小さい順に試す最初の割り当て）
+    const assign = (d, used) => {
+      if (d === 4) return [];
+      for (const b of cands[d]) {
+        if (used.includes(b.slot)) continue;
+        const rest = assign(d + 1, [...used, b.slot]);
+        if (rest) return [b.slot, ...rest];
+      }
+      return null;
+    };
+    const dirs = assign(0, []);
+    if (dirs) add('phalanx', [P.slot, ...dirs]);
   }
 
   // ツーマンセル：ヒーラー以外の同じ役職の2体が隣り合う（slot の小さい順に組む）
@@ -140,22 +151,22 @@ export function initFormationBonuses(army) {
 const isRole = (role) => (u) => u.role === role;
 const ALL = () => true;
 const EFFECTS = {
-  tatemusou: [{ kind: 'taken', value: 0.8, who: 'slots' }],
-  phalanx: [{ kind: 'rangedTaken', value: 0.2, who: 'first' }],
-  twoman: [{ kind: 'atk', value: 1.1, who: 'slots' }],
-  yarabusuma: [{ kind: 'firstHit', value: 2, who: 'slots', once: true }],
-  yumishu: [{ kind: 'range', value: 1.15, who: 'slots' }],
-  teppeki: [{ kind: 'heal', value: 1.25, who: 'first' }],
-  ittoppa: [{ kind: 'speed', value: 1.2, who: 'slots' }],
-  yuugeki: [{ kind: 'speed', value: 1.25, who: 'slots' }],
-  'preset:gyorin': [{ kind: 'atk', value: 1.1, who: isRole('melee') }],
-  'preset:kakuyoku': [{ kind: 'range', value: 1.1, who: isRole('ranged') }],
-  'preset:engetsu': [{ kind: 'taken', value: 0.9, who: (u) => u.isGeneral }],
-  'preset:hoshi': [{ kind: 'speed', value: 1.1, who: ALL }],
-  'preset:houen': [{ kind: 'taken', value: 0.95, who: ALL }],
-  'preset:gankou': [{ kind: 'atk', value: 1.1, who: isRole('ranged') }],
-  'preset:chouda': [{ kind: 'taken', value: 0.9, who: isRole('balance') }],
-  'preset:kouyaku': [{ kind: 'heal', value: 1.1, who: isRole('healer') }],
+  tatemusou: [{ kind: 'taken', value: V.tatemusou, who: 'slots' }],
+  phalanx: [{ kind: 'rangedTaken', value: V.phalanx, who: 'first' }],
+  twoman: [{ kind: 'atk', value: V.twoman, who: 'slots' }],
+  yarabusuma: [{ kind: 'firstHit', value: V.yarabusuma, who: 'slots', once: true }],
+  yumishu: [{ kind: 'range', value: V.yumishu, who: 'slots' }],
+  teppeki: [{ kind: 'heal', value: V.teppeki, who: 'first' }],
+  ittoppa: [{ kind: 'speed', value: V.ittoppa, who: 'slots' }],
+  yuugeki: [{ kind: 'speed', value: V.yuugeki, who: 'slots' }],
+  'preset:gyorin': [{ kind: 'atk', value: V['preset:gyorin'], who: isRole('melee') }],
+  'preset:kakuyoku': [{ kind: 'range', value: V['preset:kakuyoku'], who: isRole('ranged') }],
+  'preset:engetsu': [{ kind: 'taken', value: V['preset:engetsu'], who: (u) => u.isGeneral }],
+  'preset:hoshi': [{ kind: 'speed', value: V['preset:hoshi'], who: ALL }],
+  'preset:houen': [{ kind: 'taken', value: V['preset:houen'], who: ALL }],
+  'preset:gankou': [{ kind: 'atk', value: V['preset:gankou'], who: isRole('ranged') }],
+  'preset:chouda': [{ kind: 'taken', value: V['preset:chouda'], who: isRole('balance') }],
+  'preset:kouyaku': [{ kind: 'heal', value: V['preset:kouyaku'], who: isRole('healer') }],
 };
 
 function isActive(fb, mine) {

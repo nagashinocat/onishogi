@@ -52,14 +52,18 @@ export function chooseTarget(unit, enemies, map, zones = []) {
   return best;
 }
 
-// ツーマンセルの2体目（followId を持つ）は、相方が狙っている相手がいればそれを狙う。全員同じ位置から決めるので順番に左右されない
+// ツーマンセルの2体目（followId を持つ）は、相方が狙っている相手が自分にも見えて射程内ならそれを狙う。全員同じ位置から決めるので順番に左右されない
 export function chooseTargetFollowing(unit, allUnits, map, zones = []) {
   const enemies = allUnits.filter((e) => e.alive && e.team !== unit.team);
   const own = chooseTarget(unit, enemies, map, zones);
   if (unit.followId == null) return own;
   const partner = allUnits.find((p) => p.id === unit.followId);
   if (!partner || !partner.alive || !(partner.atk > 0)) return own;
-  return chooseTarget(partner, enemies, map, zones) ?? own;
+  const theirs = chooseTarget(partner, enemies, map, zones);
+  if (!theirs) return own;
+  // 自分から見えて（煙・森も同じ決まり）、自分の射程に入っているときだけ追う
+  if (!chooseTarget(unit, [theirs], map, zones) || dist(unit, theirs) > effectiveRange(unit, theirs, map)) return own;
+  return theirs;
 }
 
 export function damage(attacker, target) {

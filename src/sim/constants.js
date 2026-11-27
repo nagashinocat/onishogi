@@ -84,3 +84,23 @@ export const FORMATION_BONUS_RULES = deepFreeze({
   spreadSlack: 2, // 開始時の最大距離にこれを足した距離までなら成立中
   presetMinAlive: 6, // 型どおりの陣形が続く生存数
 });
+
+// 陣形ボーナスの効果の大きさ（倍率）。何に掛けるかは formationBonuses.js の表
+export const FORMATION_BONUS_EFFECTS = deepFreeze({
+  tatemusou: 0.8, // taken
+  phalanx: 0.2, // rangedTaken
+  twoman: 1.1, // atk
+  yarabusuma: 2, // firstHit
+  yumishu: 1.15, // range
+  teppeki: 1.25, // heal
+  ittoppa: 1.2, // speed
+  yuugeki: 1.25, // speed
+  'preset:gyorin': 1.1, // 近接 atk
+  'preset:kakuyoku': 1.1, // 遠距離 range
+  'preset:engetsu': 0.9, // 将 taken
+  'preset:hoshi': 1.1, // 全員 speed
+  'preset:houen': 0.95, // 全員 taken
+  'preset:gankou': 1.1, // 遠距離 atk
+  'preset:chouda': 0.9, // バランス taken
+  'preset:kouyaku': 1.1, // ヒーラー heal
+});
