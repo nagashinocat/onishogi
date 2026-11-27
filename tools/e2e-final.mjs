@@ -105,11 +105,18 @@ export async function runFinal({ url, browser, outDir }) {
       if (st.gone || st.result) break;
       if (shotPrefix && st.tick >= 150 && !shots.includes(`final-${shotPrefix}-mid.png`)) await save(page, `${shotPrefix}-mid`);
       if (!usedScheme && st.scheme && st.tick >= 36) {
+        // 計略（場所をタップ）と、光っていれば必殺技も続けて
         await click(page, '.bt-scheme:not(.disabled)');
         await tapAt(page, 195, 330);
         usedScheme = true;
-        if (shotPrefix) { await waitTick(page, (await tick(page)) + 62); await save(page, `${shotPrefix}-scheme`); }
-      } else if (!usedUlt && st.ult && st.tick >= 56) {
+        const t0 = await tick(page);
+        if (!usedUlt && (await page.$('.bt-ult.ready'))) {
+          await click(page, '.bt-ult.ready');
+          usedUlt = true;
+          if (shotPrefix) { await waitTick(page, (await tick(page)) + 16); await save(page, `${shotPrefix}-ultimate`); }
+        }
+        if (shotPrefix) { await waitTick(page, t0 + 62); await save(page, `${shotPrefix}-scheme`); }
+      } else if (!usedUlt && st.ult && st.tick >= 36) {
         await click(page, '.bt-ult.ready');
         usedUlt = true;
         if (shotPrefix) { await waitTick(page, (await tick(page)) + 16); await save(page, `${shotPrefix}-ultimate`); }
