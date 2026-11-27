@@ -1,11 +1,11 @@
 // 陣形：名前つき陣形8つと初期配置。
-import { ROLE_STATS, STRATEGIST_STATS } from './constants.js';
+import { ROLE_STATS, STRATEGIST_STATS, deepFreeze } from './constants.js';
 import { FORTS } from './maps.js';
 
 // 陣形の配置エリア（自陣の前向きを +dy とする）
-export const FORMATION_AREA = { maxAbsDx: 7, minDy: -4, maxDy: 4, minGap: 0.8 };
+export const FORMATION_AREA = deepFreeze({ maxAbsDx: 7, minDy: -4, maxDy: 4, minGap: 0.8 });
 
-export const FORMATION_PRESETS = {
+export const FORMATION_PRESETS = deepFreeze({
   // 魚鱗：先頭が前（+dy）に突き出す三角形
   gyorin: {
     id: 'gyorin',
@@ -89,7 +89,7 @@ export const FORMATION_PRESETS = {
       { dx: 0.5, dy: -1.5 }, { dx: 1.5, dy: 1.5 }, { dx: 2.5, dy: -1.5 }, { dx: 3.5, dy: 1.5 }, { dx: 4.5, dy: -1.5 },
     ],
   },
-};
+});
 
 export function presetFormation(id) {
   const p = FORMATION_PRESETS[id];

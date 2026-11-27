@@ -25,7 +25,7 @@ function formationOk(f) {
 }
 
 function schemeOk(s, slots) {
-  if (!s || !Object.hasOwn(SCHEMES, s.id) || !Array.isArray(s.slots)) return false;
+  if (!s || typeof s !== 'object' || !Object.hasOwn(SCHEMES, s.id) || !Array.isArray(s.slots)) return false;
   const def = SCHEMES[s.id];
   if (!s.slots.every(isSlot) || new Set(s.slots).size !== s.slots.length) return false;
   const counts = {};
@@ -35,7 +35,18 @@ function schemeOk(s, slots) {
   return reqRoles.every((r) => counts[r] === def.req[r]);
 }
 
+// 信用できない入力でも throw しない。軍の形をしていなければ 'not-an-army'
 export function validateArmy(army) {
+  if (army === null || typeof army !== 'object' || Array.isArray(army)) return { ok: false, errors: ['not-an-army'] };
+  try {
+    return check(army);
+  } catch {
+    // getter が投げるなど、ふつうでない入力
+    return { ok: false, errors: ['not-an-army'] };
+  }
+}
+
+function check(army) {
   const errors = [];
   const add = (e) => { if (!errors.includes(e)) errors.push(e); };
   const slots = army.slots;
@@ -44,7 +55,7 @@ export function validateArmy(army) {
   const slotList = Array.isArray(slots) ? slots : [];
   if (slotList.some((r) => !ROLES.includes(r))) add('unknown-role');
 
-  const f = army.formation;
+  const f = army.formation !== null && typeof army.formation === 'object' ? army.formation : null;
   if (!formationOk(f)) add('bad-formation');
   const nameLen = f && typeof f.name === 'string' ? [...f.name].length : 0;
   if (nameLen < 1 || nameLen > 12) add('bad-formation-name');
@@ -57,15 +68,19 @@ export function validateArmy(army) {
   if (generalOk && slotList[army.general] === 'healer') add('general-is-healer');
   if (generalOk && strategistOk && army.strategist === army.general) add('general-is-strategist');
 
-  const schemes = army.schemes || [];
+  if (!Array.isArray(army.schemes)) add('scheme-requirement');
+  const schemes = Array.isArray(army.schemes) ? army.schemes : [];
   const used = new Set();
   for (const s of schemes) {
     if (!schemeOk(s, slotList)) add('scheme-requirement');
-    for (const i of Array.isArray(s && s.slots) ? s.slots : []) {
-      if (used.has(i)) add('slot-in-two-schemes');
-      used.add(i);
+    const mine = new Set();
+    for (const i of s && typeof s === 'object' && Array.isArray(s.slots) ? s.slots : []) {
+      if (mine.has(i)) add('slot-repeated-in-scheme');
+      else if (used.has(i)) add('slot-in-two-schemes');
+      mine.add(i);
       if (strategistOk && i === army.strategist) add('strategist-in-scheme');
     }
+    for (const i of mine) used.add(i);
   }
   if (schemes.length > 0 && strategistNone) add('schemes-without-strategist');
 

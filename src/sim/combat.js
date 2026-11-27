@@ -1,6 +1,6 @@
 // 狙う相手の選び方・攻撃・相性・成長。
 
-import { AGGRO_RADIUS, COUNTER, COUNTER_MUL, COUNTERED_MUL, GROWTH } from './constants.js';
+import { AGGRO_RADIUS, COUNTER, COUNTER_MUL, COUNTERED_MUL, GROWTH, TERRAIN_RULES } from './constants.js';
 import { FORTS, FORT_RADIUS, terrainAt } from './maps.js';
 
 const dist = (a, b) => {
@@ -13,13 +13,13 @@ const dist = (a, b) => {
 export function effectiveRange(unit, target, map) {
   if (unit.role !== 'ranged') return unit.range;
   let r = unit.range;
-  if (terrainAt(map, unit.x, unit.y).high) r *= 1.4;
-  if (terrainAt(map, unit.x, unit.y).forest || terrainAt(map, target.x, target.y).forest) r *= 0.6;
+  if (terrainAt(map, unit.x, unit.y).high) r *= TERRAIN_RULES.highRangeMul;
+  if (terrainAt(map, unit.x, unit.y).forest || terrainAt(map, target.x, target.y).forest) r *= TERRAIN_RULES.forestRangeMul;
   return r;
 }
 
 export function canSee(unit, target, map) {
-  if (terrainAt(map, target.x, target.y).forest) return dist(unit, target) <= 4;
+  if (terrainAt(map, target.x, target.y).forest) return dist(unit, target) <= TERRAIN_RULES.forestSightRange;
   return true;
 }
 

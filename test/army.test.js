@@ -76,3 +76,42 @@ test('プロトタイプ名の計略idは throw せず scheme-requirement', () =
     assert.ok(r.errors.includes('scheme-requirement'), id);
   }
 });
+
+test('軍でない入力は throw せず not-an-army', () => {
+  for (const a of [null, undefined, 0, 'army', [], true]) {
+    let r;
+    assert.doesNotThrow(() => { r = validateArmy(a); }, String(a));
+    assert.deepEqual(r, { ok: false, errors: ['not-an-army'] }, String(a));
+  }
+});
+
+test('形の崩れた軍は throw せず既存のコードを返す', () => {
+  const cases = [
+    [{ ...ok, schemes: {} }, 'scheme-requirement'],
+    [{ ...ok, schemes: 'kakei' }, 'scheme-requirement'],
+    [{ ...ok, schemes: undefined }, 'scheme-requirement'],
+    [{ ...ok, strategist: 5, schemes: [null] }, 'scheme-requirement'],
+    [{ ...ok, strategist: 5, schemes: [{ id: 'rakuseki', slots: 'ab' }] }, 'scheme-requirement'],
+    [{ ...ok, slots: 'meleemelee' }, 'slots-not-10'],
+    [{ ...ok, slots: { length: 10 } }, 'slots-not-10'],
+    [{ ...ok, formation: undefined }, 'bad-formation'],
+    [{ ...ok, formation: 'gyorin' }, 'bad-formation'],
+    [{ ...ok, formation: { name: '猫', offsets: {} } }, 'bad-formation'],
+    [{ ...ok, formation: { name: '猫', offsets: Array(10).fill(null) } }, 'bad-formation'],
+    [{}, 'slots-not-10'],
+  ];
+  for (const [a, code] of cases) {
+    let r;
+    assert.doesNotThrow(() => { r = validateArmy(a); }, code);
+    assert.equal(r.ok, false, code);
+    assert.ok(r.errors.includes(code), `${code}: ${r.errors}`);
+  }
+});
+
+test('同じ計略の中で同じ鬼を2回使うのは slot-repeated-in-scheme', () => {
+  const s = [...Array(4).fill('melee'), ...Array(6).fill('balance')];
+  const a = { ...ok, slots: s, general: 4, strategist: 5, schemes: [{ id: 'rakuseki', slots: [0, 0] }] };
+  const r = validateArmy(a);
+  assert.ok(r.errors.includes('slot-repeated-in-scheme'), String(r.errors));
+  assert.ok(!r.errors.includes('slot-in-two-schemes'), String(r.errors));
+});

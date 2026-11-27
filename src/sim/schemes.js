@@ -1,11 +1,11 @@
 // 計略のデータ表と振る舞い。
 
-import { TICKS_PER_SEC } from './constants.js';
+import { TICKS_PER_SEC, deepFreeze } from './constants.js';
 
-export const SCHEMES = {
+export const SCHEMES = deepFreeze({
   kakei: { id: 'kakei', name: '火計', req: { ranged: 3 }, castTicks: 60, radius: 4, durationTicks: 100, dps: 8 },
   rakuseki: { id: 'rakuseki', name: '落石', req: { melee: 2 }, castTicks: 60, radius: 3, damage: 60, slowTicks: 60 },
-};
+});
 
 const findUnit = (battle, team, slot) => battle.units.find((u) => u.team === team && u.slot === slot);
 

@@ -1,15 +1,15 @@
 // 将の名前つきボーナス。毎刻み計算しなおす。
 
-import { BONUS_RULES } from './constants.js';
+import { BONUS_RULES, deepFreeze } from './constants.js';
 import { terrainAt } from './maps.js';
 
-export const BONUSES = {
+export const BONUSES = deepFreeze({
   kogun: { id: 'kogun', name: '孤軍奮闘', atkMul: 1.2, takenMul: 1 },
   ikki: { id: 'ikki', name: '一騎当千', atkMul: 1.2, takenMul: 1 },
   yuumou: { id: 'yuumou', name: '勇猛果敢', atkMul: 1, takenMul: 0.8 },
   fukuhei: { id: 'fukuhei', name: '伏兵', atkMul: 1.5, takenMul: 1 },
   shikaku: { id: 'shikaku', name: '刺客', atkMul: 1.2, takenMul: 1 },
-};
+});
 
 const dist = (a, b) => {
   const dx = a.x - b.x;

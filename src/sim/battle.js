@@ -14,15 +14,25 @@ import { applySchemeOrder, tickSchemes } from './schemes.js';
 const TEAMS = ['red', 'blue'];
 const other = (team) => (team === 'red' ? 'blue' : 'red');
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-const copy = (v) => JSON.parse(JSON.stringify(v));
+// 検証済みの軍から、使う項目だけを深くコピーする（余分な項目や循環参照があっても投げない）
+const copyArmy = (a) => ({
+  slots: [...a.slots],
+  formation: { name: a.formation.name, offsets: a.formation.offsets.map((o) => ({ dx: o.dx, dy: o.dy })) },
+  general: a.general,
+  strategist: a.strategist,
+  schemes: a.schemes.map((s) => ({ id: s.id, slots: [...s.slots] })),
+});
 
-export function createBattle(setup) {
+const list = (v) => (Array.isArray(v) ? v : []);
+
+export function createBattle(input) {
+  const setup = input !== null && typeof input === 'object' ? input : {};
   for (const team of TEAMS) {
     const v = validateArmy(setup[team]);
     if (!v.ok) throw new Error(`invalid-army:${team}:${v.errors[0]}`);
   }
   if (!Object.hasOwn(MAPS, setup.mapId)) throw new Error('invalid-map');
-  const armies = { red: copy(setup.red), blue: copy(setup.blue) };
+  const armies = { red: copyArmy(setup.red), blue: copyArmy(setup.blue) };
   return {
     tick: 0,
     map: MAPS[setup.mapId],
@@ -90,7 +100,7 @@ export function stepBattle(battle, orders) {
 
   // 1. 指示
   for (const team of TEAMS) {
-    for (const order of (orders && orders[team]) || []) {
+    for (const order of list(orders && orders[team])) {
       accepted.push({ team, order, status: applyOrder(battle, team, order) });
     }
   }
@@ -142,8 +152,8 @@ export function runBattle(setup) {
   while (!battle.result) {
     const t = battle.tick;
     stepBattle(battle, {
-      red: (setup.redOrders || []).filter((o) => o && o.tick === t),
-      blue: (setup.blueOrders || []).filter((o) => o && o.tick === t),
+      red: list(setup.redOrders).filter((o) => o && o.tick === t),
+      blue: list(setup.blueOrders).filter((o) => o && o.tick === t),
     });
   }
   return battle.result;

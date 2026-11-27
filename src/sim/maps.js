@@ -3,14 +3,16 @@
 
 // MapId = 'heigen' | 'tanimichi' | 'takadai' | 'mori' | 'kawa'
 
+import { deepFreeze } from './constants.js';
+
 export const FORT_RADIUS = 1.5;
 
-export const FORTS = {
+export const FORTS = deepFreeze({
   red: { x: 10, y: 2 },
   blue: { x: 10, y: 38 },
-};
+});
 
-export const MAPS = {
+export const MAPS = deepFreeze({
   heigen: {
     id: 'heigen',
     name: '平原',
@@ -56,7 +58,7 @@ export const MAPS = {
       { type: 'river', x0: 0, y0: 18.5, x1: 20, y1: 21.5, speedMul: 0.5 },
     ],
   },
-};
+});
 
 // 戦場の外は speedMul 0（進めない）として返す。
 export function terrainAt(map, x, y) {

@@ -126,3 +126,27 @@ for (const mapId of Object.keys(MAPS)) {
     assert.equal(b.result.winner, 'draw');
   });
 }
+
+test('壊れた setup でも invalid-army / invalid-map 以外は投げない', () => {
+  const good = mixed();
+  const cases = [
+    [null, /^invalid-army:red:not-an-army$/],
+    [undefined, /^invalid-army:red:not-an-army$/],
+    [{ seed: 1, mapId: 'heigen' }, /^invalid-army:red:not-an-army$/],
+    [{ seed: 1, mapId: 'heigen', red: good }, /^invalid-army:blue:not-an-army$/],
+    [{ seed: 1, mapId: 'heigen', red: null, blue: good }, /^invalid-army:red:not-an-army$/],
+    [{ seed: 1, mapId: 'heigen', red: good, blue: { ...good, schemes: {} } }, /^invalid-army:blue:scheme-requirement$/],
+    [{ seed: 1, mapId: 'heigen', red: { ...good, formation: null }, blue: good }, /^invalid-army:red:bad-formation$/],
+    [{ seed: 1, mapId: 'toString', red: good, blue: good }, /^invalid-map$/],
+  ];
+  for (const [s, re] of cases) {
+    assert.throws(() => createBattle(s), (e) => e instanceof Error && !(e instanceof TypeError) && re.test(e.message), String(re));
+  }
+});
+
+test('指示リストが配列でなくても stepBattle / runBattle は投げない', () => {
+  const b = createBattle(mk());
+  assert.doesNotThrow(() => stepBattle(b, { red: 'x', blue: { 0: 1 } }));
+  assert.doesNotThrow(() => stepBattle(b, null));
+  assert.doesNotThrow(() => runBattle(mk({ redOrders: 'x', blueOrders: 5 })));
+});

@@ -1,19 +1,28 @@
 // 役職の能力値・相性・時間などの数値。調整はここだけで行う。
 
-export const ROLES = ['melee', 'balance', 'ranged', 'healer'];
+// 表を深く凍らせる（実行中にどこからも書き換えられないように）
+export function deepFreeze(v) {
+  if (v !== null && typeof v === 'object' && !Object.isFrozen(v)) {
+    for (const k of Object.keys(v)) deepFreeze(v[k]);
+    Object.freeze(v);
+  }
+  return v;
+}
+
+export const ROLES = deepFreeze(['melee', 'balance', 'ranged', 'healer']);
 
 // speed は m/s、attackTicks は攻撃の間隔（tick）
-export const ROLE_STATS = {
+export const ROLE_STATS = deepFreeze({
   melee: { hp: 160, atk: 18, range: 1.2, speed: 2.8, attackTicks: 20 },
   balance: { hp: 220, atk: 12, range: 1.2, speed: 2.4, attackTicks: 20 },
   ranged: { hp: 80, atk: 6, range: 9, speed: 1.6, attackTicks: 24 },
   healer: { hp: 70, atk: 0, range: 0, speed: 1.6, attackTicks: 0 },
-};
+});
 
-export const STRATEGIST_STATS = { hp: 70, atk: 0, range: 0, speed: 1.6, attackTicks: 0 };
+export const STRATEGIST_STATS = deepFreeze({ hp: 70, atk: 0, range: 0, speed: 1.6, attackTicks: 0 });
 
 // 左が右に強い
-export const COUNTER = { melee: 'balance', balance: 'ranged', ranged: 'melee' };
+export const COUNTER = deepFreeze({ melee: 'balance', balance: 'ranged', ranged: 'melee' });
 export const COUNTER_MUL = 1.5;
 export const COUNTERED_MUL = 0.67;
 
@@ -25,10 +34,13 @@ export const AGGRO_RADIUS = 8;
 export const FORT_HP = 600;
 export const UNIT_RADIUS = 0.4;
 
-export const GROWTH = { perKill: 0.1, scalePerKill: 0.08, maxKills: 5 };
+export const GROWTH = deepFreeze({ perKill: 0.1, scalePerKill: 0.08, maxKills: 5 });
 
 // ヒーラーの薬エリア。perSec は1秒あたりの回復量
-export const HEAL = { castRange: 6, radius: 3, perSec: 6, durationTicks: 80, cooldownTicks: 120 };
+export const HEAL = deepFreeze({ castRange: 6, radius: 3, perSec: 6, durationTicks: 80, cooldownTicks: 120 });
 
 // 将のボーナスの条件。距離は中心間（m）
-export const BONUS_RULES = { loneRadius: 5, nearEnemyRadius: 3, ambushIdleTicks: 100, assassinRedY: 30, assassinBlueY: 10 };
+export const BONUS_RULES = deepFreeze({ loneRadius: 5, nearEnemyRadius: 3, ambushIdleTicks: 100, assassinRedY: 30, assassinBlueY: 10 });
+
+// 地形と遠距離：高台で射程が伸び、森では縮む。森の中の敵はこの距離より遠いと見えない
+export const TERRAIN_RULES = deepFreeze({ highRangeMul: 1.4, forestRangeMul: 0.6, forestSightRange: 4 });
