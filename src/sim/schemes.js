@@ -10,6 +10,7 @@ import { placeObject, tickObjects } from './objects.js';
 
 // req の鍵：melee/balance/ranged（役職）、heal/poison/bomb（その薬の薬師）、any（どの役職でも）
 // maps: 使える戦場（なければどこでも）。地形ボーナスの倍率もこの表に置く
+// secret: 敵には場所を見せない計略（visibility.js の eventVisibleTo が名前だけにする）
 export const SCHEMES = deepFreeze({
   kakei: {
     id: 'kakei', name: '火計', req: { ranged: 3 }, castTicks: 60, radius: 4, durationTicks: 100, dps: 8,
@@ -36,11 +37,11 @@ export const SCHEMES = deepFreeze({
   },
   // 地面に置く計略。罠は triggerRadius に敵が入ると、effectRadius の敵に damage と rootTicks。柵は halfW/halfT/hp。
   otoshiana: {
-    id: 'otoshiana', name: '落とし穴', req: { balance: 2 }, castTicks: 60,
+    id: 'otoshiana', name: '落とし穴', req: { balance: 2 }, castTicks: 60, secret: true,
     triggerRadius: 1.5, effectRadius: 2, damage: 20, rootTicks: 100,
   },
   dokuana: {
-    id: 'dokuana', name: '毒落とし穴', req: { balance: 2, poison: 1 }, castTicks: 60,
+    id: 'dokuana', name: '毒落とし穴', req: { balance: 2, poison: 1 }, castTicks: 60, secret: true,
     triggerRadius: 1.5, effectRadius: 2, damage: 20, rootTicks: 100, poisonDps: 4, poisonTicks: 160,
   },
   sakamogi: {
@@ -56,11 +57,11 @@ export const SCHEMES = deepFreeze({
   // 動きの計略。奇襲：端を回って敵の砦の endOffset 手前へ（途中は hidden）。伏兵：指示の点で待ち伏せ
   // 奇襲の道は waypointStep m ごとの点で、どの点もその y で端にいちばん近い通れる x（谷道では壁の内側を通る）
   kishuu: {
-    id: 'kishuu', name: '奇襲', req: { melee: 2 }, castTicks: 20, hiddenRadius: 3, atkMul: 1.5, atkTicks: 200,
+    id: 'kishuu', name: '奇襲', req: { melee: 2 }, castTicks: 20, secret: true, hiddenRadius: 3, atkMul: 1.5, atkTicks: 200,
     edgeLeftX: 1, edgeRightX: 19, edgeSplitX: 10, endOffset: 4, waypointStep: 4,
   },
   fukuhei: {
-    id: 'fukuhei', name: '伏兵', req: { melee: 2 }, castTicks: 20, hiddenRadius: 2, forestHiddenRadius: 1,
+    id: 'fukuhei', name: '伏兵', req: { melee: 2 }, castTicks: 20, secret: true, hiddenRadius: 2, forestHiddenRadius: 1,
     holdTicks: 600, firstHitMul: 2,
   },
   mizuzeme: {

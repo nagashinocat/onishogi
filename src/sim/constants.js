@@ -68,6 +68,8 @@ export const ROUTE_ARRIVE_DIST = 0.3;
 export const ROUTE_STALL_TICKS = 40;
 // 動きの計略（奇襲・伏兵）が「着いた」とみなす、最後の点までの距離（m）。たどり着けずに点が飛ばされたら、計略は終わる
 export const MANEUVER_ARRIVE_DIST = 1;
+// 見え方（visibility.js）：煙の中の敵が見える距離（m）
+export const VISIBILITY = deepFreeze({ smokeSightRange: 4 });
 // 吹き飛ばしの刻み幅（m）。通れない場所の手前で止めるために、この幅ずつ動かす
 export const KNOCKBACK_STEP = 0.25;
 // 1/256 m 格子へ丸めるとき、目盛りが整数か x.5 にこれより近ければ（格子の単位で）ちょうどとみなす。
