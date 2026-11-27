@@ -14,8 +14,10 @@ import {
   ACTION_SECONDS, HIT_SECONDS, DEATH_SECONDS, SPECIAL_SECONDS,
 } from './rig.js';
 
-// モデルの高さ 1.9 → 戦場で約 1.4 m
-export const MODEL_SCALE = 0.72;
+// モデルの高さ 1.9 → 戦場で約 2.6 m（低めの視点で顔や武器が見えるよう大きめに描く）
+export const MODEL_SCALE = 1.35;
+const FIGURE_H = 1.9 * MODEL_SCALE; // 大きさ1のときの頭のてっぺん（m）
+const BADGE = MODEL_SCALE / 0.72; // 体力バー・印・影の大きさ（もとの大きさ 0.72 との比、ゆるめに）
 const FEET = 0.95; // モデルの足の高さ（-0.95）を地面に合わせる
 
 // 瓶の色：回復は元の色、毒は緑、火薬は黒っぽく
@@ -169,7 +171,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
   const shared = [crownMat, fanMat, barBgMat, ...Object.values(barMats), blobMat, blobGeo, ...textures, blobTex];
 
   const views = new Map();
-  const BAR_W = 0.9, BAR_H = 0.11;
+  const BAR_W = 0.9 * Math.sqrt(BADGE), BAR_H = 0.11 * Math.sqrt(BADGE);
 
   // 毎フレーム呼ぶので、結果は使い回しの1つのオブジェクトに入れる（呼んだ側ですぐ読むこと）
   const scratchW = { x: 0, z: 0 };
@@ -193,18 +195,18 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
     const tint = u.role === 'healer' ? POTION_TINT[u.potion] ?? null : null;
     if (u.role === 'healer' && tpl.potionMaterials[u.potion]) inst.mesh.material = tpl.potionMaterials[u.potion];
     const shadow = new THREE.Mesh(blobGeo, blobMat);
-    shadow.scale.set(0.95, 1, 0.8);
+    shadow.scale.set(0.95 * BADGE, 1, 0.8 * BADGE);
     shadow.position.y = 0.03;
     shadow.renderOrder = 1;
     holder.add(shadow);
-    const top = 1.62; // 頭の上（ワールドの m、大きさ1のとき）
+    const top = FIGURE_H + 0.25; // 頭の上（ワールドの m、大きさ1のとき）
     const own = u.team === ownTeam;
     let mark = null;
     // 自軍の将には冠、軍師には扇。相手の鬼には何もつけない
     if (own && (u.isGeneral || u.isStrategist)) {
       mark = new THREE.Sprite(u.isGeneral ? crownMat : fanMat);
-      mark.scale.setScalar(0.5);
-      mark.position.y = top + 0.32;
+      mark.scale.setScalar(0.5 * Math.sqrt(BADGE));
+      mark.position.y = top + 0.32 * Math.sqrt(BADGE);
       mark.renderOrder = 10;
       holder.add(mark);
     }
@@ -370,8 +372,8 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
     for (const v of views.values()) {
       if (v.own || !v.isGeneral || v.gone) continue;
       v.mark = new THREE.Sprite(crownMat);
-      v.mark.scale.setScalar(0.5);
-      v.mark.position.y = 1.94;
+      v.mark.scale.setScalar(0.5 * Math.sqrt(BADGE));
+      v.mark.position.y = FIGURE_H + 0.25 + 0.32 * Math.sqrt(BADGE);
       v.mark.renderOrder = 10;
       v.mark.visible = v.deathAt === null;
       v.holder.add(v.mark);

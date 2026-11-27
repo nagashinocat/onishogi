@@ -2,6 +2,7 @@
 // 使い方：
 //   node tools/screenshot.mjs scene            # 5つの戦場(赤視点)＋青視点1枚を docs/screens/scene-*.png に保存
 //   node tools/screenshot.mjs --rig            # 鬼の骨入り：rig-poses / rig-poses2 / rig-potions / rig-weights / rig-battle(赤・青) / rig-fallback
+//   node tools/screenshot.mjs --battle         # 戦闘画面（デモの軍）：battle-red / battle-blue / battle-start / battle-takadai-blue
 //   node tools/screenshot.mjs "<query>" out.png  # 任意のクエリ(例 "view=scene&map=kawa")を撮って保存
 import puppeteer from 'puppeteer-core';
 import { createServer } from 'vite';
@@ -76,6 +77,21 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     // リポジトリに入れるので、色数を減らして小さくする
     for (const name of ['poses', 'poses2', 'potions', 'weights', 'fallback', 'battle', 'battle-blue']) {
       const f = resolve(outDir, `rig-${name}.png`);
+      await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
+      renameSync(`${f}.tmp`, f);
+    }
+  } else if (mode === '--battle') {
+    const shots = [
+      ['view=battle&team=red&tick=165&auto=1&pause=1', 'battle-red'],
+      ['view=battle&team=blue&tick=165&auto=1&pause=1', 'battle-blue'],
+      ['view=battle&team=red&tick=0&pause=1', 'battle-start'],
+      ['view=battle&team=blue&map=takadai&tick=150&auto=1&pause=1', 'battle-takadai-blue'],
+    ];
+    await withBrowser(async ({ url, browser }) => {
+      for (const [q, name] of shots) await shoot(browser, url, q, resolve(outDir, `${name}.png`));
+    });
+    for (const [, name] of shots) {
+      const f = resolve(outDir, `${name}.png`);
       await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
       renameSync(`${f}.tmp`, f);
     }

@@ -74,7 +74,8 @@ function groundTexture() {
   return tex;
 }
 
-export function createScene(canvas, { mapId, viewTeam = 'red' }) {
+// pitch：見下ろし角を探す範囲 [最小, 最大]（度）。戦闘画面は sceneMath.js の BATTLE_PITCH
+export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined }) {
   const map = MAPS[mapId];
   if (!map) throw new Error(`unknown map: ${mapId}`);
   const scene = new THREE.Scene();
@@ -324,7 +325,7 @@ export function createScene(canvas, { mapId, viewTeam = 'red' }) {
     if (!w || !h) return;
     renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
-    fitCamera(camera, w / h, wide); // 旗の高さまで画面に入れる
+    fitCamera(camera, w / h, wide, { pitchDeg: pitch }); // 旗の高さまで画面に入れる
   }
 
   function render(t = 0) {
@@ -361,7 +362,7 @@ export function createScene(canvas, { mapId, viewTeam = 'red' }) {
     renderer.forceContextLoss();
   }
 
-  fitCamera(camera, 390 / 844, wide);
+  fitCamera(camera, 390 / 844, wide, { pitchDeg: pitch });
   resize();
   return { scene, camera, renderer, resize, render, pick, dispose, root };
 }

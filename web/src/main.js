@@ -1,27 +1,14 @@
-// 画面の切り替え。各画面は mount(root, params) -> unmount() を持つ。
+// 入口：画面を登録して、最初の画面（または開発用のルート）を出す。切り替えは router.js。
 import * as title from './screens/title.js';
 import * as stageSelect from './screens/stageSelect.js';
 import * as strategy from './screens/strategy.js';
 import * as battle from './screens/battle.js';
 import * as result from './screens/result.js';
 
-const SCREENS = { title, stageSelect, strategy, battle, result };
+import { registerScreens, showScreen, currentScreen } from './router.js';
 
-let unmountCurrent = null;
-let current = null;
-
-export function currentScreen() {
-  return current;
-}
-
-export function showScreen(name, params = {}) {
-  if (!Object.hasOwn(SCREENS, name)) throw new Error(`unknown screen: ${name}`);
-  const root = document.getElementById('app');
-  if (unmountCurrent) unmountCurrent();
-  root.replaceChildren();
-  current = name;
-  unmountCurrent = SCREENS[name].mount(root, params) || null;
-}
+registerScreens({ title, stageSelect, strategy, battle, result });
+export { showScreen, currentScreen };
 
 const query = new URLSearchParams(globalThis.location?.search ?? '');
 if (import.meta.env.DEV && query.get('view') === 'scene') {
@@ -33,6 +20,9 @@ if (import.meta.env.DEV && query.get('view') === 'scene') {
 } else if (import.meta.env.DEV && query.get('view') === 'fx') {
   // 開発用：エフェクトの確認
   import('./dev/fxView.js').then((m) => m.mount(document.getElementById('app'), query));
+} else if (import.meta.env.DEV && query.get('view') === 'battle') {
+  // 開発用：戦闘画面をデモの軍ですぐ開く（&team=blue&map=...&tick=N&pause=1）
+  import('./dev/battleView.js').then((m) => m.mount(query));
 } else {
   showScreen('title');
 }

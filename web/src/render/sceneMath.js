@@ -41,13 +41,17 @@ function maxNdc(camera, points) {
 
 // 点がすべて「上下の余白を除いた領域」に収まる中で最も大きく映るよう、見下ろし角と距離を決める。
 // 左右対称で、領域の中央に寄せる。画面の比率が変わっても全体が収まる。
-export function fitCamera(camera, aspect, points, { top = FRAME.top, bottom = FRAME.bottom, margin = 0.96 } = {}) {
+// 戦闘画面の見下ろし角（度）。低めにして、鬼の顔や武器が見えるようにする
+export const BATTLE_PITCH = Object.freeze([50, 50]);
+
+// pitchDeg：見下ろし角を探す範囲 [最小, 最大]（度）
+export function fitCamera(camera, aspect, points, { top = FRAME.top, bottom = FRAME.bottom, margin = 0.96, pitchDeg = [52, 78] } = {}) {
   camera.aspect = aspect;
   camera.updateProjectionMatrix();
   const yMax = 1 - 2 * top, yMin = -1 + 2 * bottom;
   const yMid = (yMax + yMin) / 2;
   let best = null;
-  for (let deg = 52; deg <= 78; deg += 2) {
+  for (let deg = pitchDeg[0]; deg <= pitchDeg[1]; deg += 2) {
     const pitch = deg * Math.PI / 180;
     const dir = new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch));
     let tz = 0;

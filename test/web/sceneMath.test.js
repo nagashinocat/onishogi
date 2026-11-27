@@ -76,3 +76,20 @@ test('上 90px・下 154px を空けた領域(844px 高)に戦場がほぼ収ま
   assert.ok(minPx >= 89 && maxPx <= 845 - 154, `${minPx}..${maxPx}`);
   assert.ok(maxPx - minPx >= 480, `高さ ${maxPx - minPx}px`);
 });
+
+test('戦闘画面の低い見下ろし角（BATTLE_PITCH）でも、戦場が上下の帯を除いた領域に収まる', async () => {
+  const { BATTLE_PITCH } = await import('../../web/src/render/sceneMath.js');
+  for (const aspect of [390 / 844, 0.5, 0.75]) {
+    const cam = new THREE.PerspectiveCamera(38, aspect, 0.1, 200);
+    fitCamera(cam, aspect, FIELD_CORNERS, { pitchDeg: BATTLE_PITCH });
+    const dir = new THREE.Vector3();
+    cam.getWorldDirection(dir);
+    const deg = Math.asin(-dir.y) * 180 / Math.PI;
+    assert.ok(deg >= BATTLE_PITCH[0] - 1e-6 && deg <= BATTLE_PITCH[1] + 1e-6, `pitch ${deg}`);
+    for (const p of FIELD_CORNERS) {
+      const n = new THREE.Vector3(p.x, p.y, p.z).project(cam);
+      const py = (1 - n.y) / 2 * 844;
+      assert.ok(Math.abs(n.x) <= 1 && py >= 89 && py <= 845 - 154, `aspect ${aspect}: ${n.x},${py}`);
+    }
+  }
+});

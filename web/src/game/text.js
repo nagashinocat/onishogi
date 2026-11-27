@@ -43,3 +43,16 @@ export const bonusName = (id) => (Object.hasOwn(BONUSES, id) ? BONUSES[id].name 
 export const formationBonusName = (id) => lookup(FORMATION_BONUS_NAMES, id);
 export const formationName = (id) => (Object.hasOwn(FORMATION_PRESETS, id) ? FORMATION_PRESETS[id].name : String(id));
 export const ultimateName = (role) => (Object.hasOwn(ULTIMATES, role) ? ULTIMATES[role].name : String(role));
+
+// 戦闘中の指示が受け付けられなかった理由
+const ORDER_STATUS = {
+  cooldown: 'まだ移動の指示を出せません',
+  used: 'この計略はもう使いました',
+  'no-strategist': '軍師が倒れたので計略を使えません',
+  'unit-lost': '計略を使う鬼が倒れています',
+  'wrong-map': 'この戦場では使えません',
+  'not-enough-alive': '必殺技に必要な鬼が足りません',
+  'not-eligible': 'この軍には必殺技がありません',
+  'no-target': '必殺技を使える相手がいません',
+};
+export const orderStatusText = (s) => (Object.hasOwn(ORDER_STATUS, s) ? ORDER_STATUS[s] : '指示を受け付けられませんでした');
