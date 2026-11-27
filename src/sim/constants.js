@@ -104,3 +104,13 @@ export const FORMATION_BONUS_EFFECTS = deepFreeze({
   'preset:chouda': 0.9, // バランス taken
   'preset:kouyaku': 1.1, // ヒーラー heal
 });
+
+// 編成の必殺技。minCount：同じ役職（将・軍師を除く）がこの数以上いる編成で使え、生きている数もこれ以上必要
+// durationTicks はどれも「発動した刻みから数えて」続く刻み数。倍率は effects の倍率
+export const ULTIMATE_RULES = deepFreeze({
+  minCount: 5,
+  berserker: { durationTicks: 300, atk: 1.6, speed: 1.4, taken: 1.3 },
+  konoe: { durationTicks: 300, taken: 0.5, ringRadius: 1.5 }, // 将のまわりの円の半径（m）
+  hyappatsu: { volleyMul: 2, rangeMul: 1.5, durationTicks: 200, atk: 1.3 }, // 一斉射撃の倍率・射程倍率・その後の atk
+  tenshi: { hpRatio: 0.5 }, // よみがえったときの体力の割合
+});

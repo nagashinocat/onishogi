@@ -17,7 +17,7 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 // 中心 c からのずれ d を 1/256 m の格子へ、符号について対称に丸める（赤と青で同じ丸めになる）
 const GRID = 256;
-const snapOffset = (d) => {
+export const snapOffset = (d) => {
   const q = Math.floor(Math.abs(d) * GRID + 0.5) / GRID;
   return d < 0 ? -q : q;
 };

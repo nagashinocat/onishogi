@@ -1,6 +1,6 @@
 // 戦闘の組み立て・1刻みの進行・勝敗・決定性。
 
-import { FORT_HP, OBJECT_RULES, TICKS_PER_SEC, TIME_LIMIT_TICKS } from './constants.js';
+import { FORT_HP, OBJECT_RULES, ROLES, TICKS_PER_SEC, TIME_LIMIT_TICKS } from './constants.js';
 import { createRng } from './rng.js';
 import { validateArmy } from './army.js';
 import { FORTS, MAPS } from './maps.js';
@@ -11,6 +11,7 @@ import { resolveApothecaries } from './healing.js';
 import { initFormationBonuses } from './formationBonuses.js';
 import { recomputeModifiers } from './modifiers.js';
 import { applySchemeOrder, tickSchemes } from './schemes.js';
+import { applyUltimateOrder, guardPoint } from './ultimates.js';
 import { blockingEnemyFence, nearestEnemyDecoy } from './objects.js';
 
 const TEAMS = ['red', 'blue'];
@@ -59,6 +60,8 @@ export function createBattle(input) {
     objects: [],
     objectSeq: 0,
     pendingSchemes: [],
+    ultimateUsed: { red: false, blue: false },
+    guards: { red: null, blue: null },
     firstStrike: null,
     events: [],
     result: null,
@@ -67,6 +70,9 @@ export function createBattle(input) {
 }
 
 function applyOrder(battle, team, order) {
+  if (order && order.kind === 'ultimate') {
+    return ROLES.includes(order.role) ? applyUltimateOrder(battle, team, order) : 'bad-order';
+  }
   const ok = order && (order.kind === 'move' || order.kind === 'scheme')
     && Number.isFinite(order.x) && Number.isFinite(order.y);
   if (!ok) return 'bad-order';
@@ -128,6 +134,7 @@ export function stepBattle(battle, orders) {
     if (!me.alive) return null;
     const mover = { ...me };
     const detour = currentRouteTarget(units[i]);
+    const guard = detour ? null : guardPoint(battle, units[i]);
     const target = !detour && me.atk > 0
       ? chooseTargetFollowing(me, snap, map, battle.zones)
       : null;
@@ -136,6 +143,9 @@ export function stepBattle(battle, orders) {
       moveToward(mover, detour, map, dt, tick, 0, objects);
     } else if (me.holdUntil > tick) {
       // 待ち伏せ中：その場で止まる（攻撃は resolveAttacks が届く相手にする）
+    } else if (guard) {
+      // 近衛兵：将のまわりの持ち場へ（攻撃は届く相手にする）
+      moveToward(mover, guard, map, dt, tick, 0, objects);
     } else if (target) {
       // 相手との間に敵の柵があるなら、柵の中心へ向かって（着いたら攻撃して）壊す
       const range = effectiveRange(me, target, map);
