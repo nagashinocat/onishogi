@@ -5,7 +5,7 @@ import { createRng } from './rng.js';
 import { validateArmy } from './army.js';
 import { FORTS, MAPS } from './maps.js';
 import { spawnArmy } from './formations.js';
-import { applyMoveOrder, desiredPoint, moveToward, separate, quantizePositions } from './movement.js';
+import { applyMoveOrder, desiredPoint, moveToward, separate, quantizePositions, snapPoint } from './movement.js';
 import { chooseTarget, effectiveRange, resolveAttacks } from './combat.js';
 import { resolveHealers, tickHealZones } from './healing.js';
 import { computeBonuses } from './bonuses.js';
@@ -60,7 +60,9 @@ function applyOrder(battle, team, order) {
   const ok = order && (order.kind === 'move' || order.kind === 'scheme')
     && Number.isFinite(order.x) && Number.isFinite(order.y);
   if (!ok) return 'bad-order';
-  const o = { ...order, x: clamp(order.x, 0, battle.map.width), y: clamp(order.y, 0, battle.map.length) };
+  // 戦場の中へ入れて、点対称な 1/256 m 格子へ丸める（赤と青の指示がぴったり鏡写しになるように）
+  const p = snapPoint(battle.map, clamp(order.x, 0, battle.map.width), clamp(order.y, 0, battle.map.length));
+  const o = { ...order, x: p.x, y: p.y };
   if (o.kind === 'move') return applyMoveOrder(battle.teams[team], o, battle.tick) ? 'ok' : 'cooldown';
   return applySchemeOrder(battle, team, o);
 }

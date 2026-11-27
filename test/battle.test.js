@@ -150,3 +150,85 @@ test('指示リストが配列でなくても stepBattle / runBattle は投げ�
   assert.doesNotThrow(() => stepBattle(b, null));
   assert.doesNotThrow(() => runBattle(mk({ redOrders: 'x', blueOrders: 5 })));
 });
+
+// ---- 点対称の公平さ：ランダム（シード付き）の軍・指示・壁ぎわ ----
+import { createRng } from '../src/sim/rng.js';
+import { FORMATION_PRESETS } from '../src/sim/formations.js';
+
+const ROLE_LIST = ['melee', 'balance', 'ranged', 'healer'];
+const mirrorOrders = (os) => os.map((o) => ({ ...o, x: 20 - o.x, y: 40 - o.y }));
+
+function randomArmy(rng, formationId) {
+  const slots = Array.from({ length: 10 }, () => ROLE_LIST[rng.int(4)]);
+  if (slots.every((r) => r === 'healer')) slots[rng.int(10)] = 'melee';
+  const nonHealer = slots.map((r, i) => i).filter((i) => slots[i] !== 'healer');
+  const general = nonHealer[rng.int(nonHealer.length)];
+  const others = slots.map((r, i) => i).filter((i) => i !== general);
+  const strategist = rng.int(3) === 0 ? null : others[rng.int(others.length)];
+  const schemes = [];
+  if (strategist !== null) {
+    const free = (role) => slots.map((r, i) => i).filter((i) => slots[i] === role && i !== strategist);
+    const r = free('ranged');
+    if (r.length >= 3) schemes.push({ id: 'kakei', slots: r.slice(0, 3) });
+    const m = free('melee');
+    if (m.length >= 2) schemes.push({ id: 'rakuseki', slots: m.slice(0, 2) });
+  }
+  return { slots, formation: presetFormation(formationId), general, strategist, schemes };
+}
+
+// 座標は 1/4 m 刻み（20 - x がぴったり出る）。壁ぎわ・戦場の端も混ぜる
+const EDGE_X = [0, 0.25, 6.75, 7, 7.25, 12.75, 13, 13.25, 19.75, 20];
+function randomOrders(rng, army) {
+  const coord = () => (rng.int(2) === 0 ? EDGE_X[rng.int(EDGE_X.length)] : rng.int(81) / 4);
+  const orders = [];
+  let t = rng.int(30);
+  for (let i = 0; i < 4; i++) {
+    orders.push({ tick: t, kind: 'move', x: coord(), y: rng.int(161) / 4 });
+    t += 200 + rng.int(250);
+  }
+  army.schemes.forEach((s, i) => {
+    orders.push({ tick: 100 + rng.int(500), kind: 'scheme', scheme: i, x: coord(), y: 12 + rng.int(65) / 4 });
+  });
+  return orders.sort((a, b) => a.tick - b.tick);
+}
+
+const forms = ['houen', 'chouda', 'kakuyoku', 'gyorin', 'hoshi', 'gankou', 'kouyaku', 'engetsu'];
+for (const mapId of Object.keys(MAPS)) {
+  test(`${mapId}: ランダムな同じ軍＋点対称の指示は毎刻み点対称で引き分け`, () => {
+    const rng = createRng(1000 + mapId.length * 17 + mapId.charCodeAt(0));
+    for (let n = 0; n < 24; n++) {
+      const army = randomArmy(rng, forms[n % forms.length]);
+      const redOrders = randomOrders(rng, army);
+      const blueOrders = mirrorOrders(redOrders);
+      const b = createBattle({ seed: 1, mapId, red: army, blue: army });
+      const tag = () => `${mapId} #${n} ${army.formation.name} ${JSON.stringify(army.slots)} g${army.general} tick ${b.tick}`;
+      while (!b.result) {
+        const t = b.tick;
+        stepBattle(b, { red: redOrders.filter((o) => o.tick === t), blue: blueOrders.filter((o) => o.tick === t) });
+        for (let k = 0; k < 10; k++) {
+          const r = byId(b, k), bl = byId(b, 10 + k);
+          if (bl.x !== 20 - r.x || bl.y !== 40 - r.y || bl.hp !== r.hp || bl.alive !== r.alive) {
+            assert.fail(`${tag()} slot ${k}: red ${[r.x, r.y, r.hp]} blue ${[bl.x, bl.y, bl.hp]}`);
+          }
+        }
+      }
+      assert.equal(b.result.winner, 'draw', `${tag()} ${JSON.stringify(b.result)}`);
+    }
+  });
+}
+
+test('色を入れ替えても結果は入れ替わるだけ（全戦場・ランダムな組）', () => {
+  const rng = createRng(4242);
+  const flip = { red: 'blue', blue: 'red', draw: 'draw' };
+  for (const mapId of Object.keys(MAPS)) {
+    for (let n = 0; n < 16; n++) {
+      const A = randomArmy(rng, forms[rng.int(forms.length)]);
+      const B = randomArmy(rng, forms[rng.int(forms.length)]);
+      const oA = randomOrders(rng, A);
+      const oB = mirrorOrders(randomOrders(rng, B));
+      const r1 = runBattle({ seed: 1, mapId, red: A, blue: B, redOrders: oA, blueOrders: oB });
+      const r2 = runBattle({ seed: 1, mapId, red: B, blue: A, redOrders: mirrorOrders(oB), blueOrders: mirrorOrders(oA) });
+      assert.deepEqual(r2, { ...r1, winner: flip[r1.winner] }, `${mapId} #${n}`);
+    }
+  }
+});

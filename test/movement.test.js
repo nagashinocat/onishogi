@@ -117,3 +117,33 @@ test('presetFormation と組み合わせて desiredPoint が使える', () => {
   const p = desiredPoint(mk({ slot: 3 }), ts, f, MAPS.heigen);
   assert.ok(Number.isFinite(p.x) && Number.isFinite(p.y));
 });
+
+import { quantizePositions } from '../src/sim/movement.js';
+
+test('点対称：重なった青の組は赤の組の鏡写しに押される（戦場の端でも）', () => {
+  const r1 = mk({ id: 6, x: 0, y: 19 }), r2 = mk({ id: 7, x: 0, y: 19 });
+  const b1 = mk({ id: 16, team: 'blue', x: 20, y: 21 }), b2 = mk({ id: 17, team: 'blue', x: 20, y: 21 });
+  separate([r1, r2, b1, b2], MAPS.kawa);
+  assert.deepEqual([b1.x, b1.y, b2.x, b2.y], [20 - r1.x, 40 - r1.y, 20 - r2.x, 40 - r2.y]);
+});
+
+test('点対称：壁の中の desiredPoint は赤青でぴったり鏡写し', () => {
+  const f = presetFormation('houen');
+  for (const wx of [3.25, 5, 6.5, 0, 1.75]) {
+    for (let slot = 0; slot < 10; slot++) {
+      const r = desiredPoint(mk({ slot }), { waypoint: { x: wx, y: 20 } }, f, MAPS.tanimichi);
+      const b = desiredPoint(mk({ slot, team: 'blue' }), { waypoint: { x: 20 - wx, y: 20 } }, f, MAPS.tanimichi);
+      assert.deepEqual([b.x, b.y], [20 - r.x, 40 - r.y], `${wx} ${slot}`);
+      assert.equal(terrainAt(MAPS.tanimichi, r.x, r.y).passable, true);
+    }
+  }
+});
+
+test('丸めた格子点が壁の中なら反対側の格子点へ（赤青で対称）', () => {
+  const r = mk({ x: 7.001, y: 20 });
+  const b = mk({ team: 'blue', x: 12.999, y: 20 });
+  quantizePositions([r, b], MAPS.tanimichi);
+  assert.equal(r.x, 7 + 1 / 256);
+  assert.equal(b.x, 13 - 1 / 256);
+  assert.equal(r.y, 20);
+});

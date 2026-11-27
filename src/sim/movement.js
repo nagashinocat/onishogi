@@ -14,20 +14,44 @@ export function applyMoveOrder(teamState, order, tick) {
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
+// 中心 c からのずれ d を 1/256 m の格子へ、符号について対称に丸める（赤と青で同じ丸めになる）
+const GRID = 256;
+const snapOffset = (d) => {
+  const q = Math.floor(Math.abs(d) * GRID + 0.5) / GRID;
+  return d < 0 ? -q : q;
+};
+const snap = (v, c) => c + snapOffset(v - c);
+
+// 指示の座標などを戦場の中心について点対称な格子へ丸める
+export function snapPoint(map, x, y) {
+  return { x: snap(x, map.width / 2), y: snap(y, map.length / 2) };
+}
+
+// 壁の中なら同じ y で横に探す刻み（2進で割り切れる数なので、赤と青でぴったり同じ点が出る）
+const WALL_SEARCH_STEP = 1 / 32;
+
+// 通れるかは、点対称な格子へ丸めた点で判定する。赤と青で座標が1ulpずれていても、
+// 壁や戦場の端（0 と 20 では浮動小数の細かさが違う）で判定が分かれないように。
+// 壁の端は格子の上にあるので、丸めた点が壁の外なら元の点も壁の外。戦場の外へのはみ出しは clamp で戻す。
+function passableSnapped(map, x, y) {
+  return terrainAt(map, snap(x, map.width / 2), snap(y, map.length / 2)).passable;
+}
+
 export function desiredPoint(unit, teamState, formation, map) {
   const o = formationOffset(unit.team, formation, unit.slot);
-  const x = clamp(teamState.waypoint.x + o.dx, 0, map.width);
-  const y = clamp(teamState.waypoint.y + o.dy, 0, map.length);
+  // 中心からのずれで計算する：青は赤のずれのちょうど符号反転になる
+  const cx = map.width / 2;
+  const cy = map.length / 2;
+  const x = cx + snapOffset(clamp((teamState.waypoint.x - cx) + o.dx, -cx, cx));
+  const y = cy + snapOffset(clamp((teamState.waypoint.y - cy) + o.dy, -cy, cy));
   if (terrainAt(map, x, y).passable) return { x, y };
-  // 同じ y で通れるいちばん近い x（同じ近さなら小さい x）
-  const STEP = 0.05;
-  const n = Math.floor(map.width / STEP) + 1;
+  // 同じ y で通れるいちばん近い x。同じ近さなら赤は小さい x、青は大きい x（点対称にするため）
+  const n = Math.floor(map.width / WALL_SEARCH_STEP) + 1;
   for (let i = 1; i <= n; i++) {
-    const l = x - i * STEP;
-    const r = x + i * STEP;
+    const l = x - i * WALL_SEARCH_STEP;
+    const r = x + i * WALL_SEARCH_STEP;
     const lok = l >= 0 && terrainAt(map, l, y).passable;
     const rok = r <= map.width && terrainAt(map, r, y).passable;
-    // 同じ近さなら赤は小さい x、青は大きい x（点対称にするため）
     if (unit.team === 'red') {
       if (lok) return { x: l, y };
       if (rok) return { x: r, y };
@@ -48,18 +72,19 @@ export function moveToward(unit, point, map, dt, tick, stopDist = 0) {
   const mul = terrainAt(map, unit.x, unit.y).speedMul * (unit.slowUntil > tick ? 0.5 : 1);
   const step = Math.min(unit.speed * mul * dt, dist - stopDist);
   if (step <= 0) return;
-  const ok = (x, y) => terrainAt(map, x, y).passable;
+  const ok = (x, y) => passableSnapped(map, x, y);
+  const put = (x, y) => { unit.x = clamp(x, 0, map.width); unit.y = clamp(y, 0, map.length); };
   // まず斜めにそのまま、だめなら y だけ、それもだめなら x だけ
   const nx = unit.x + (dx / dist) * step;
   const ny = unit.y + (dy / dist) * step;
-  if (ok(nx, ny)) { unit.x = nx; unit.y = ny; return; }
+  if (ok(nx, ny)) { put(nx, ny); return; }
   if (dy !== 0) {
     const sy = unit.y + (dy > 0 ? 1 : -1) * Math.min(step, Math.abs(dy));
-    if (ok(unit.x, sy)) { unit.y = sy; return; }
+    if (ok(unit.x, sy)) { put(unit.x, sy); return; }
   }
   if (dx !== 0) {
     const sx = unit.x + (dx > 0 ? 1 : -1) * Math.min(step, Math.abs(dx));
-    if (ok(sx, unit.y)) unit.x = sx;
+    if (ok(sx, unit.y)) put(sx, unit.y);
   }
 }
 
@@ -77,7 +102,8 @@ export function separate(units, map) {
       const d = Math.sqrt(dx * dx + dy * dy);
       if (d >= min) continue;
       const p = (min - d) / 2;
-      let ux = 1;
+      // ぴったり重なったら x 方向へ。赤の組は小さい id を -x、青の組は +x（点対称にするため）
+      let ux = a.team === 'blue' && b.team === 'blue' ? -1 : 1;
       let uy = 0;
       if (d > 0) { ux = dx / d; uy = dy / d; }
       push[i].x -= ux * p; push[i].y -= uy * p;
@@ -87,22 +113,36 @@ export function separate(units, map) {
   for (let i = 0; i < list.length; i++) {
     const u = list[i];
     if (push[i].x === 0 && push[i].y === 0) continue;
-    if (terrainAt(map, u.x + push[i].x, u.y + push[i].y).passable) {
-      u.x += push[i].x; u.y += push[i].y;
+    const x = u.x + push[i].x;
+    const y = u.y + push[i].y;
+    if (passableSnapped(map, x, y)) {
+      u.x = clamp(x, 0, map.width); u.y = clamp(y, 0, map.length);
     }
   }
 }
 
-// 戦場の中心 (10,20) について点対称に 1/256 m の格子へ丸める（浮動小数の誤差で赤青の対称が崩れないように）
-const quant = (v, c) => {
+// 戦場の中心について点対称に 1/256 m の格子へ丸める（浮動小数の誤差で赤青の対称が崩れないように）。
+// いちばん近い格子点が壁の中なら、中心からのずれの絶対値で決まる反対側の格子点を試す（赤青で同じ選び方になる）。
+const gridCandidates = (v, c) => {
   const d = v - c;
-  const q = Math.floor(Math.abs(d) * 256 + 0.5) / 256;
-  return d < 0 ? c - q : c + q;
+  const a = Math.abs(d) * GRID;
+  const lo = Math.floor(a);
+  const near = Math.floor(a + 0.5);
+  const s = d < 0 ? -1 : 1;
+  const out = [c + (s * near) / GRID];
+  if (a !== lo) out.push(c + (s * (near === lo ? lo + 1 : lo)) / GRID);
+  return out;
 };
 export function quantizePositions(units, map) {
+  const cx = map.width / 2;
+  const cy = map.length / 2;
   for (const u of units) {
-    const x = quant(u.x, 10);
-    const y = quant(u.y, 20);
-    if (terrainAt(map, x, y).passable) { u.x = x; u.y = y; }
+    const xs = gridCandidates(u.x, cx);
+    const ys = gridCandidates(u.y, cy);
+    const tries = [[xs[0], ys[0]], [xs[1], ys[0]], [xs[0], ys[1]], [xs[1], ys[1]]];
+    for (const [x, y] of tries) {
+      if (x === undefined || y === undefined) continue;
+      if (terrainAt(map, x, y).passable) { u.x = x; u.y = y; break; }
+    }
   }
 }
