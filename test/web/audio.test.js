@@ -108,7 +108,7 @@ test('偽の AudioContext で、すべての効果音と曲が例外なく組み
   for (const n of SFX_NAMES) { ctx.currentTime += 1; assert.equal(sfx.play(n), true, n); }
   ctx.currentTime += 5;
   let ok = 0;
-  for (let i = 0; i < 20; i++) { ctx.currentTime += 0.06; if (sfx.play('attack')) ok++; }
+  for (let i = 0; i < 12; i++) { ctx.currentTime += 0.06; if (sfx.play('explosion')) ok++; } // 1秒ほど鳴る音を連打
   assert.equal(ok, 4);
   ctx.currentTime += 0.01;
   assert.equal(sfx.play('ko'), true);
