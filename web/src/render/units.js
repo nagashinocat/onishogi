@@ -1,6 +1,7 @@
 // 鬼の表示：モデルの読みこみ、骨入り、位置の補間、向き、大きさ、動き、印、体力バー、倒れたとき。
 // シミュレーションの刻みごとに update(前の刻み, 今の刻み, 0..1, その刻みのイベント) を呼ぶ。
 import * as THREE from 'three';
+import { base64ToArrayBuffer } from './b64.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { terrainAt, FORTS } from '../../../src/sim/maps.js';
@@ -32,7 +33,16 @@ export async function loadOniModels(baseUrl = import.meta.env?.BASE_URL ?? './')
   const loader = new GLTFLoader();
   const entries = await Promise.all(MODEL_KEYS.map(async (key) => {
     try {
-      return [key, await loader.loadAsync(`${baseUrl}models/${key}.glb`)];
+      try {
+        return [key, await loader.loadAsync(`${baseUrl}models/${key}.glb`)];
+      } catch {
+        // .glb を出せないホスト：base64 の .glb.txt を読んで同じように parse する
+        const res = await fetch(`${baseUrl}models/${key}.glb.txt`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const buf = base64ToArrayBuffer(await res.text());
+        const gltf = await loader.parseAsync(buf, `${baseUrl}models/`);
+        return [key, gltf];
+      }
     } catch (e) {
       console.warn(`model ${key} failed, using fallback`, e);
       return [key, { fallback: true, scene: null }];
