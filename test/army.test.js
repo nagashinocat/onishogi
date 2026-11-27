@@ -175,3 +175,11 @@ test('slotsMatchReq：薬つきの必要条件とany', async () => {
   assert.ok(!slotsMatchReq({ heal: 1 }, [2], slots, ['bomb', 'bomb', 'bomb'])); // 薬の値が不正でも安全
   assert.ok(!slotsMatchReq({ melee: 1 }, [2], slots, ['x', 'x', 'melee']));
 });
+
+test('同じ計略を2つ入れるのは不可（duplicate-scheme）', () => {
+  const a = { ...ok, general: 4, strategist: 9, schemes: [{ id: 'rakuseki', slots: [0, 1] }, { id: 'rakuseki', slots: [2, 3] }] };
+  const r = validateArmy(a);
+  assert.equal(r.ok, false);
+  assert.deepEqual(r.errors, ['duplicate-scheme']);
+  assert.ok(validateArmy({ ...a, schemes: [{ id: 'rakuseki', slots: [0, 1] }, { id: 'kishuu', slots: [2, 3] }] }).ok);
+});
