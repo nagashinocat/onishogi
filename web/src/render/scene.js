@@ -85,16 +85,15 @@ export function createScene(canvas, { mapId, viewTeam = 'red' }) {
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 1.0;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   const camera = new THREE.PerspectiveCamera(38, 390 / 844, 0.5, 220);
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0xe6f4d4, 1.1));
   const sun = new THREE.DirectionalLight(0xfff1dc, 2.1);
   sun.position.set(-12, 24, 10);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 80 });
-  sun.shadow.radius = 4;
   sun.shadow.bias = -0.0005;
   scene.add(sun);
 
@@ -112,12 +111,11 @@ export function createScene(canvas, { mapId, viewTeam = 'red' }) {
   const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false });
   disposables.push(shadowMat);
   const shadowGeo = geo(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2));
+  const instanced = []; // dispose 用
+  const blobs = []; // 丸い影はあとで1つの InstancedMesh にまとめる（描画回数を減らす）
   function blob(parent, wx, wz, sx, sz) {
-    const m = new THREE.Mesh(shadowGeo, shadowMat);
-    m.position.set(wx, 0.04, wz);
-    m.scale.set(sx, 1, sz);
-    m.renderOrder = 1;
-    parent.add(m);
+    const o = parent.position; // parent は root か砦グループ(ワールド位置つき)
+    blobs.push({ x: wx + o.x, z: wz + o.z, sx, sz });
   }
 
   const root = new THREE.Group();
@@ -137,6 +135,8 @@ export function createScene(canvas, { mapId, viewTeam = 'red' }) {
   ground.receiveShadow = true;
   root.add(ground);
 
+  const rockMat = toon(COLORS.rock);
+  const rockTopMat = toon(COLORS.rockTop);
   const rnd = lcg(0x0a1c3 + mapId.length);
 
   // 地形
@@ -148,7 +148,7 @@ export function createScene(canvas, { mapId, viewTeam = 'red' }) {
     const cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
     const w = b.x - a.x, d = b.z - a.z;
     if (z.type === 'wall') {
-      const base = new THREE.Mesh(geo(new RoundedBoxGeometry(w - 0.2, WALL_HEIGHT, d - 0.2, 4, 0.7)), toon(COLORS.rock));
+      const base = new THREE.Mesh(geo(new RoundedBoxGeometry(w - 0.2, WALL_HEIGHT, d - 0.2, 4, 0.7)), rockMat);
       base.position.set(cx, WALL_HEIGHT / 2 - 0.05, cz);
       base.castShadow = true;
       root.add(base);
@@ -156,7 +156,7 @@ export function createScene(canvas, { mapId, viewTeam = 'red' }) {
       const n = Math.max(3, Math.round((w * d) / 14));
       for (let i = 0; i < n; i++) {
         const r = 0.8 + rnd() * 0.9;
-        const m = new THREE.Mesh(blobGeo, toon(i % 2 ? COLORS.rockTop : COLORS.rock));
+        const m = new THREE.Mesh(blobGeo, i % 2 ? rockTopMat : rockMat);
         m.scale.set(r * 1.2, r * 0.8, r);
         m.position.set(cx + (rnd() - 0.5) * (w - 2.4), WALL_HEIGHT - 0.1 + r * 0.3, cz + (rnd() - 0.5) * (d - 2.4));
         m.rotation.y = rnd() * 3;
@@ -230,6 +230,7 @@ export function createScene(canvas, { mapId, viewTeam = 'red' }) {
         i++;
       }
     }
+    instanced.push(trunks, lower, upper);
     for (const mesh of [trunks, lower, upper]) { mesh.castShadow = true; mesh.instanceMatrix.needsUpdate = true; root.add(mesh); }
     lower.instanceColor.needsUpdate = true;
     upper.instanceColor.needsUpdate = true;
@@ -271,6 +272,7 @@ export function createScene(canvas, { mapId, viewTeam = 'red' }) {
       m4.compose(p.set(o.px, 0, o.pz), q, one);
       fence.setMatrixAt(i, m4);
     });
+    instanced.push(fence);
     g.add(fence);
     // 門柱と横木
     const gateZ = facing * fenceR * 0.95;
@@ -299,14 +301,30 @@ export function createScene(canvas, { mapId, viewTeam = 'red' }) {
   buildFort(ownTeam, FORTS.red.y, -1);
   buildFort(enemyTeam, FORTS.blue.y, +1);
 
+  // 丸い影をまとめて1回で描く
+  if (blobs.length) {
+    const bm = new THREE.InstancedMesh(shadowGeo, shadowMat, blobs.length);
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), sc = new THREE.Vector3();
+    blobs.forEach((b, i) => {
+      m4.compose(p.set(b.x, 0.04, b.z), q, sc.set(b.sx, 1, b.sz));
+      bm.setMatrixAt(i, m4);
+    });
+    bm.renderOrder = 1;
+    instanced.push(bm);
+    root.add(bm);
+  }
+
+  const wide = [...FIELD_CORNERS,
+    { x: -10, y: 3.3, z: 20 }, { x: 10, y: 3.3, z: 20 }, { x: -10, y: 3.3, z: -20 }, { x: 10, y: 3.3, z: -20 }];
+
+  // キャンバスの大きさが 0 のとき（非表示など）は何もしない
   function resize() {
-    const w = canvas.clientWidth || 390;
-    const h = canvas.clientHeight || 844;
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    if (!w || !h) return;
+    renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
-    // 影の旗や木の背の高さまで画面に入れる
-    const pts = [...FIELD_CORNERS,
-      { x: -10, y: 3.3, z: 20 }, { x: 10, y: 3.3, z: 20 }, { x: -10, y: 3.3, z: -20 }, { x: 10, y: 3.3, z: -20 }];
-    fitCamera(camera, w / h, pts);
+    fitCamera(camera, w / h, wide); // 旗の高さまで画面に入れる
   }
 
   function render(t = 0) {
@@ -321,6 +339,10 @@ export function createScene(canvas, { mapId, viewTeam = 'red' }) {
     renderer.render(scene, camera);
   }
 
+  // 画面の座標(clientX/Y) -> 地面(y=0)との交点を「表示の座標」で返す。
+  // 戦場の外でも切り詰めない（呼び出し側で snapOrder すること）。青で操作するときは、
+  // 返った値を game/coords.js の toSim('blue', x, y) でシミュレーションの座標にしてから使う。
+  // 地面に当たらない（空）か、キャンバスの大きさが 0 のときは null。
   function pick(clientX, clientY) {
     const r = canvas.getBoundingClientRect();
     if (!r.width || !r.height) return null;
@@ -333,9 +355,13 @@ export function createScene(canvas, { mapId, viewTeam = 'red' }) {
   function dispose() {
     for (const d of disposables) d.dispose();
     for (const f of flags) f.cloth.geometry.dispose();
+    for (const m of instanced) m.dispose();
+    sun.shadow.dispose();
     renderer.dispose();
+    renderer.forceContextLoss();
   }
 
+  fitCamera(camera, 390 / 844, wide);
   resize();
   return { scene, camera, renderer, resize, render, pick, dispose, root };
 }

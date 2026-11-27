@@ -6,7 +6,7 @@ import puppeteer from 'puppeteer-core';
 import { createServer } from 'vite';
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = resolve(root, 'docs/screens');
@@ -16,7 +16,7 @@ export async function withBrowser(fn) {
   await server.listen();
   const url = server.resolvedUrls.local[0];
   const browser = await puppeteer.launch({
-    executablePath: '/usr/bin/google-chrome',
+    executablePath: process.env.CHROME_PATH || '/usr/bin/google-chrome',
     headless: true,
     args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
   });
@@ -42,17 +42,20 @@ export async function shoot(browser, url, query, file) {
   console.log('saved', file);
 }
 
-const [, , mode, out] = process.argv;
-if (mode === 'scene') {
-  await withBrowser(async ({ url, browser }) => {
-    for (const map of ['heigen', 'tanimichi', 'takadai', 'mori', 'kawa']) {
-      await shoot(browser, url, `view=scene&map=${map}&team=red`, resolve(outDir, `scene-${map}.png`));
-    }
-    await shoot(browser, url, 'view=scene&map=tanimichi&team=blue', resolve(outDir, 'scene-tanimichi-blue.png'));
-  });
-} else if (mode && out) {
-  await withBrowser(async ({ url, browser }) => shoot(browser, url, mode, resolve(root, out)));
-} else {
-  console.error('usage: node tools/screenshot.mjs scene | "<query>" <out.png>');
-  process.exit(1);
+if (import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [, , mode, out] = process.argv;
+  if (mode === 'scene') {
+    await withBrowser(async ({ url, browser }) => {
+      for (const map of ['heigen', 'tanimichi', 'takadai', 'mori', 'kawa']) {
+        await shoot(browser, url, `view=scene&map=${map}&team=red`, resolve(outDir, `scene-${map}.png`));
+      }
+      await shoot(browser, url, 'view=scene&map=tanimichi&team=blue', resolve(outDir, 'scene-tanimichi-blue.png'));
+    await shoot(browser, url, 'view=scene&map=takadai&team=blue', resolve(outDir, 'scene-takadai-blue.png'));
+    });
+  } else if (mode && out) {
+    await withBrowser(async ({ url, browser }) => shoot(browser, url, mode, resolve(root, out)));
+  } else {
+    console.error('usage: node tools/screenshot.mjs scene | "<query>" <out.png>');
+    process.exit(1);
+  }
 }
