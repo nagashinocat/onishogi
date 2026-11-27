@@ -60,6 +60,7 @@ export function createBattle(input) {
     objects: [],
     objectSeq: 0,
     pendingSchemes: [],
+    maneuvers: [],
     ultimateUsed: { red: false, blue: false },
     pendingVolleys: [],
     guards: { red: null, blue: null },

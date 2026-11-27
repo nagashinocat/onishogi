@@ -49,9 +49,9 @@ test('奇襲：端を回って敵の砦の4m手前へ。途中は hidden 3、着
   cast(b, 'red', 5, 10);
   run(b, 20);
   const u = red(b, 0);
-  assert.equal(u.route.length, 2);
-  assert.equal(u.route[0].x, 1);
-  assert.deepEqual(u.route[1], { x: 1, y: FORTS.blue.y - 4 });
+  assert.ok(u.route.length >= 2);
+  assert.ok(u.route.every((p) => p.x === 1));
+  assert.deepEqual(u.route.at(-1), { x: 1, y: FORTS.blue.y - 4 });
   run(b, 5);
   assert.equal(u.hiddenRadius, 3);
   let maxY = 0;
@@ -62,8 +62,9 @@ test('奇襲：端を回って敵の砦の4m手前へ。途中は hidden 3、着
     if (u.route.length === 0) arrivedAt = b.tick;
   }
   assert.ok(arrivedAt !== null, 'arrived');
-  assert.ok(maxY >= FORTS.blue.y - 4 - 0.3 - 1e-9, `y ${maxY}`);
-  assert.ok(FORTS.blue.y - u.y <= 4.3);
+  // 最後の点の 1m 以内に着いたら「着いた」
+  assert.ok(maxY >= FORTS.blue.y - 4 - 1 - 1e-9, `y ${maxY}`);
+  assert.ok(FORTS.blue.y - u.y <= 5);
   stepBattle(b, {});
   assert.equal(u.hiddenRadius, null);
   assert.equal(u.atkMul, 1.5);
@@ -87,7 +88,7 @@ test('奇襲：指示の x が10未満なら左の端(1)、10以上なら右の�
   const b = mk('kishuu', [0, 1]);
   cast(b, 'blue', 15, 30);
   run(b, 20);
-  assert.deepEqual(blue(b, 0).route[1], { x: 19, y: FORTS.red.y + 4 });
+  assert.deepEqual(blue(b, 0).route.at(-1), { x: 19, y: FORTS.red.y + 4 });
 });
 
 test('伏兵：指示の地点へ行って、隠れて待つ。3m先の敵からは見えず、最初の一撃は2倍', () => {
@@ -96,7 +97,7 @@ test('伏兵：指示の地点へ行って、隠れて待つ。3m先の敵から
   freezeOthers(b, [0, 1, 9]);
   cast(b, 'red', 10, 12);
   let t = 0;
-  while (red(b, 0).holdUntil === undefined && t++ < 600) stepBattle(b, {});
+  while (!(red(b, 0).holdUntil > 0) && t++ < 600) stepBattle(b, {});
   const u = red(b, 0);
   assert.ok(u.holdUntil > 0);
   assert.equal(u.holdUntil, b.tick - 1 + 600);
@@ -126,7 +127,7 @@ test('伏兵：森の中なら hidden 1。時間(600刻み)が来たら待ちは
   freezeOthers(b, [0, 1, 9]);
   cast(b, 'red', 10, 17);
   let t = 0;
-  while (red(b, 0).holdUntil === undefined && t++ < 600) stepBattle(b, {});
+  while (!(red(b, 0).holdUntil > 0) && t++ < 600) stepBattle(b, {});
   const u = red(b, 0);
   run(b, 3);
   assert.equal(u.hiddenRadius, 1);
@@ -136,15 +137,17 @@ test('伏兵：森の中なら hidden 1。時間(600刻み)が来たら待ちは
   assert.equal(u.hiddenRadius, null);
 });
 
-test('伏兵：通れない地点へ向かう route は、40刻み進めなければ飛ばされる', () => {
+test('伏兵：通れない地点へ向かう route は、40刻み進めなければ飛ばされる（待ち伏せはしない）', () => {
   const b = mk('fukuhei', [0, 1], 'tanimichi');
   freezeBlue(b);
   freezeOthers(b, [0, 1, 9]);
   cast(b, 'red', 3, 20);
+  run(b, 21);
+  assert.equal(red(b, 0).route.length, 1);
   let t = 0;
-  while (!(red(b, 0).holdUntil > 0) && t++ < 800) stepBattle(b, {});
-  assert.ok(red(b, 0).holdUntil > 0, 'gave up the unreachable point');
-  assert.equal(red(b, 0).route.length, 0);
+  while (red(b, 0).route.length > 0 && t++ < 800) stepBattle(b, {});
+  assert.equal(red(b, 0).route.length, 0, 'gave up the unreachable point');
+  assert.equal(red(b, 0).holdUntil, 0);
 });
 
 test('水攻め：川の中の敵すべてに40ダメージと root 40。赤は +x、青は −x へ4m', () => {
@@ -208,3 +211,94 @@ for (const [id, slots, mapId, x, y] of cases) {
     assert.ok(b.events.some((e) => e.type === 'scheme' && e.id === id && e.team === 'blue'));
   });
 }
+
+// ---- 最終レビューの修正（I1・I6） ----
+import { MAPS, terrainAt } from '../src/sim/maps.js';
+
+const maneuverOf = (b, unit) => (b.maneuvers ?? []).find((m) => m.unitId === unit.id);
+
+for (const team of ['red', 'blue']) {
+  test(`奇襲（谷道・${team}）：道はどこも通れて、壁を回って敵の砦の手前まで行き、着いてから atk 1.5`, () => {
+    const b = mk('kishuu', [0, 1], 'tanimichi');
+    for (const u of b.units) if (u.team !== team || ![0, 1, 9].includes(u.slot)) u.busyUntil = 1e9;
+    const x = team === 'red' ? 5 : 15;
+    const y = team === 'red' ? 10 : 30;
+    cast(b, team, x, y);
+    run(b, 21);
+    const u = (team === 'red' ? red : blue)(b, 0);
+    const endY = team === 'red' ? FORTS.blue.y - 4 : FORTS.red.y + 4;
+    assert.ok(u.route.length >= 3, `route ${JSON.stringify(u.route)}`);
+    for (const p of u.route) assert.ok(terrainAt(MAPS.tanimichi, p.x, p.y).passable, `passable ${p.x},${p.y}`);
+    assert.deepEqual(u.route.at(-1), { x: team === 'red' ? 1 : 19, y: endY });
+    let buffAt = null;
+    for (let i = 0; i < 900 && buffAt === null && !b.result; i++) {
+      stepBattle(b, {});
+      if (u.effects.some((e) => e.source === 'kishuu' && e.kind === 'atk')) buffAt = { x: u.x, y: u.y };
+    }
+    assert.ok(buffAt, 'got the buff');
+    const dx = buffAt.x - (team === 'red' ? 1 : 19);
+    const dy = buffAt.y - endY;
+    assert.ok(Math.sqrt(dx * dx + dy * dy) <= 1, `buff at ${buffAt.x},${buffAt.y}`);
+    assert.equal(maneuverOf(b, u), undefined);
+  });
+}
+
+test('奇襲：鏡写しの同時使用（谷道、左右の端）でも毎刻み点対称', () => {
+  for (const x of [5, 15]) {
+    const b = mk('kishuu', [0, 1], 'tanimichi');
+    for (let i = 0; i < 600 && !b.result; i++) {
+      const o = i === 0 ? { kind: 'scheme', scheme: 0, tick: 0 } : null;
+      stepBattle(b, o ? { red: [{ ...o, x, y: 10 }], blue: [{ ...o, x: 20 - x, y: 30 }] } : {});
+      for (let k = 0; k < 10; k++) {
+        const r = b.units[k];
+        const bl = b.units[10 + k];
+        if (bl.x !== 20 - r.x || bl.y !== 40 - r.y || bl.hp !== r.hp) assert.fail(`x ${x} tick ${b.tick} slot ${k}`);
+      }
+    }
+  }
+});
+
+test('奇襲：最後の点が飛ばされたら（たどり着けない）atk は付かず、奇襲は終わる', () => {
+  const b = mk('kishuu', [0, 1], 'tanimichi');
+  freezeBlue(b);
+  freezeOthers(b, [0, 1, 9]);
+  cast(b, 'red', 5, 10);
+  run(b, 21);
+  const u = red(b, 0);
+  // 試験用：最後の点を壁の奥にする
+  const m = maneuverOf(b, u);
+  m.end = { x: 3, y: 20 };
+  u.route = [{ x: 3, y: 20 }];
+  for (let i = 0; i < 200 && u.route.length > 0; i++) stepBattle(b, {});
+  assert.equal(u.route.length, 0, 'dropped');
+  run(b, 3);
+  assert.equal(u.effects.some((e) => e.source === 'kishuu'), false);
+  assert.equal(u.atkMul, 1);
+  assert.equal(u.hiddenRadius, null);
+  assert.equal(maneuverOf(b, u), undefined);
+});
+
+test('伏兵：指示の点が飛ばされたら（たどり着けない）待ち伏せしない', () => {
+  const b = mk('fukuhei', [0, 1], 'tanimichi');
+  freezeBlue(b);
+  freezeOthers(b, [0, 1, 9]);
+  cast(b, 'red', 3, 20);
+  const u = red(b, 0);
+  let t = 0;
+  while (t++ < 800 && (b.tick < 21 || u.route.length > 0)) stepBattle(b, {});
+  assert.equal(u.route.length, 0);
+  run(b, 3);
+  assert.equal(u.holdUntil, 0);
+  assert.equal(u.hiddenRadius, null);
+  assert.equal(u.firstHitMul, 1);
+  assert.equal(maneuverOf(b, u), undefined);
+});
+
+test('createBattle / spawnArmy：maneuvers・holdUntil・routeProg は最初から入っている', () => {
+  const b = mk('kishuu', [0, 1]);
+  assert.deepEqual(b.maneuvers, []);
+  for (const u of b.units) {
+    assert.equal(u.holdUntil, 0);
+    assert.equal(u.routeProg, null);
+  }
+});

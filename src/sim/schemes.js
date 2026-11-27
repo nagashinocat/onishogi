@@ -1,9 +1,9 @@
 // 計略のデータ表と振る舞い。
 
-import { deepFreeze, ROUTE_ARRIVE_DIST, TIME_LIMIT_TICKS } from './constants.js';
+import { deepFreeze, MANEUVER_ARRIVE_DIST, TIME_LIMIT_TICKS } from './constants.js';
 import { hurtUnit } from './combat.js';
 import { addEffect } from './modifiers.js';
-import { knockback } from './movement.js';
+import { knockback, nearestPassableX } from './movement.js';
 import { terrainAt, distanceToWall, inRiver, FORTS } from './maps.js';
 import { addZone, tickZones } from './zones.js';
 import { placeObject, tickObjects } from './objects.js';
@@ -54,9 +54,10 @@ export const SCHEMES = deepFreeze({
     id: 'kagemusha', name: '影武者', req: { any: 1 }, castTicks: 60, durationTicks: 300, chaseRadius: 10,
   },
   // 動きの計略。奇襲：端を回って敵の砦の endOffset 手前へ（途中は hidden）。伏兵：指示の点で待ち伏せ
+  // 奇襲の道は waypointStep m ごとの点で、どの点もその y で端にいちばん近い通れる x（谷道では壁の内側を通る）
   kishuu: {
     id: 'kishuu', name: '奇襲', req: { melee: 2 }, castTicks: 20, hiddenRadius: 3, atkMul: 1.5, atkTicks: 200,
-    edgeLeftX: 1, edgeRightX: 19, edgeSplitX: 10, endOffset: 4,
+    edgeLeftX: 1, edgeRightX: 19, edgeSplitX: 10, endOffset: 4, waypointStep: 4,
   },
   fukuhei: {
     id: 'fukuhei', name: '伏兵', req: { melee: 2 }, castTicks: 20, hiddenRadius: 2, forestHiddenRadius: 1,
@@ -175,9 +176,8 @@ export const SCHEME_HANDLERS = {
       const edgeX = (p.team === 'red') === left ? def.edgeLeftX : def.edgeRightX;
       const endY = p.team === 'red' ? FORTS.blue.y - def.endOffset : FORTS.red.y + def.endOffset;
       for (const u of casters(battle, p)) {
-        const end = { x: edgeX, y: endY };
-        u.route = [{ x: edgeX, y: u.y }, end];
-        startManeuver(battle, 'kishuu', u, end);
+        u.route = kishuuRoute(battle.map, p.team, edgeX, u.y, endY, def.waypointStep);
+        startManeuver(battle, 'kishuu', u, u.route.at(-1));
       }
     },
   },
@@ -209,7 +209,20 @@ export const SCHEME_HANDLERS = {
   },
 };
 
+// 奇襲の道：いまの y → step m ごとの y → endY。どの点も、その y で edgeX にいちばん近い通れる x。
+// y の刻みは赤の向きで step の倍数（青は戦場の長さから引く）なので、赤と青でぴったり点対称になる
+function kishuuRoute(map, team, edgeX, y0, endY, step) {
+  const red = team === 'red';
+  const frame = (y) => (red ? y : map.length - y);
+  const ys = [y0];
+  for (let fy = (Math.floor(frame(y0) / step) + 1) * step; fy < frame(endY); fy += step) ys.push(red ? fy : map.length - fy);
+  ys.push(endY);
+  return ys.map((y) => ({ x: nearestPassableX(map, edgeX, y, team), y }));
+}
+
 // 動きの計略の進行：battle.maneuvers = [{ id, unitId, end, startTick, phase: 'move'|'hold' }]
+// 最後の点の MANEUVER_ARRIVE_DIST 以内に着いたら「着いた」（奇襲は atk、伏兵は待ち伏せ）。
+// 着く前に道がなくなったら（たどり着けずに点が飛ばされた）、何も得ずに終わる
 const casters = (battle, p) => {
   const slots = battle.armies[p.team].schemes[p.scheme].slots;
   return slots.map((s) => findUnit(battle, p.team, s)).filter((u) => u && u.alive);
@@ -231,13 +244,18 @@ function tickManeuvers(battle) {
     if (m.phase === 'move') {
       const dx = m.end.x - u.x;
       const dy = m.end.y - u.y;
-      const arrived = Math.sqrt(dx * dx + dy * dy) <= ROUTE_ARRIVE_DIST;
-      if (!arrived && u.route.length > 0) {
-        if (m.id === 'kishuu') addEffect(u, 'hidden', def.hiddenRadius, tick + 2, 'kishuu');
-        rest.push(m);
+      const arrived = Math.sqrt(dx * dx + dy * dy) <= MANEUVER_ARRIVE_DIST;
+      if (!arrived) {
+        if (u.route.length > 0) {
+          if (m.id === 'kishuu') addEffect(u, 'hidden', def.hiddenRadius, tick + 2, 'kishuu');
+          rest.push(m);
+        } else {
+          u.effects = u.effects.filter((e) => !(e.kind === 'hidden' && e.source === m.id));
+        }
         continue;
       }
       u.route = [];
+      u.routeProg = null;
       if (m.id === 'kishuu') {
         addEffect(u, 'atk', def.atkMul, tick + def.atkTicks, 'kishuu');
         continue;

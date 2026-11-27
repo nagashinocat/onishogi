@@ -59,23 +59,28 @@ export function desiredPoint(unit, teamState, formation, map) {
   const cy = map.length / 2;
   const x = cx + snapOffset(clamp((teamState.waypoint.x - cx) + o.dx, -cx, cx));
   const y = cy + snapOffset(clamp((teamState.waypoint.y - cy) + o.dy, -cy, cy));
-  if (terrainAt(map, x, y).passable) return { x, y };
-  // 同じ y で通れるいちばん近い x。同じ近さなら赤は小さい x、青は大きい x（点対称にするため）
+  return { x: nearestPassableX(map, x, y, unit.team), y };
+}
+
+// 同じ y で通れるいちばん近い x（その点が通れるならそのまま）。同じ近さなら赤は小さい x、青は大きい x（点対称にするため）。
+// 見つからなければ x のまま
+export function nearestPassableX(map, x, y, team) {
+  if (terrainAt(map, x, y).passable) return x;
   const n = Math.floor(map.width / WALL_SEARCH_STEP) + 1;
   for (let i = 1; i <= n; i++) {
     const l = x - i * WALL_SEARCH_STEP;
     const r = x + i * WALL_SEARCH_STEP;
     const lok = l >= 0 && terrainAt(map, l, y).passable;
     const rok = r <= map.width && terrainAt(map, r, y).passable;
-    if (unit.team === 'red') {
-      if (lok) return { x: l, y };
-      if (rok) return { x: r, y };
+    if (team === 'red') {
+      if (lok) return l;
+      if (rok) return r;
     } else {
-      if (rok) return { x: r, y };
-      if (lok) return { x: l, y };
+      if (rok) return r;
+      if (lok) return l;
     }
   }
-  return { x, y };
+  return x;
 }
 
 // 寄り道（route）の先頭。0.3m 以内に着いたら外して次へ。なければ null
