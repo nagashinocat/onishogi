@@ -81,10 +81,10 @@ export const STAGES = deepFreeze([
       schemes: [{ id: 'rakuseki', slots: [0, 1] }],
     }),
     script: [
-      // 青の側の高台（x 12〜18、y 23〜27）へ
-      { tick: 0, kind: 'move', x: 15, y: 27.5 },
+      // 陣の中心を青の側の高台（x 12〜18、y 23〜27）の上へ。後ろの列の弓は高台の奥の縁に並ぶ
+      { tick: 0, kind: 'move', x: 15, y: 26 },
       // 高台のふもとに寄ってきた相手へ落石（詠唱 3 秒）
-      { tick: 80, kind: 'scheme', scheme: 0, x: 15, y: 22 },
+      { tick: 80, kind: 'scheme', scheme: 0, x: 16, y: 22 },
       { tick: 500, kind: 'move', x: 13, y: 25 },
       { tick: 1000, kind: 'move', x: 10, y: 2 },
     ],
@@ -95,27 +95,28 @@ export const STAGES = deepFreeze([
     mapId: 'mori',
     story: '深い森が戦場をおおう。木々のあいだに何かがひそんでいる……。森の中では、近づくまで敵の姿が見えない。',
     enemyTeam: 'blue',
+    // 奇襲の近接2体（slot 6・8）は魚鱗の後ろの列にいて、ぶつかり合いの外で出番を待つ
     enemy: army({
-      slots: [M, M, M, M, B, B, R, R, R, H],
+      slots: [M, M, R, R, B, B, M, R, M, H],
       formation: 'gyorin',
       general: 5,
       strategist: 9,
       schemes: [
-        { id: 'fukuhei', slots: [1, 2] },
-        { id: 'kakei', slots: [6, 7, 8] },
-        { id: 'kishuu', slots: [0, 3] },
+        { id: 'fukuhei', slots: [0, 1] },
+        { id: 'kakei', slots: [2, 3, 7] },
+        { id: 'kishuu', slots: [6, 8] },
       ],
     }),
     script: [
-      { tick: 0, kind: 'move', x: 10, y: 26 },
+      { tick: 0, kind: 'move', x: 10, y: 25 },
       // 森の中ほどに伏兵をひそませる
-      { tick: 10, kind: 'scheme', scheme: 0, x: 10, y: 22 },
-      // 森に入ってきた相手を焼く（森では火が大きく広がる）
-      { tick: 60, kind: 'scheme', scheme: 1, x: 10, y: 18 },
-      // 森の端をまわって、砦へ奇襲
+      { tick: 10, kind: 'scheme', scheme: 0, x: 10, y: 21 },
+      // 森に入ってきた相手を焼く（森では火が大きく広がる。詠唱 3 秒）
+      { tick: 30, kind: 'scheme', scheme: 1, x: 10, y: 19 },
+      // ぶつかり合いのすきに、後ろの2体が森の端をまわって砦へ奇襲
       { tick: 160, kind: 'scheme', scheme: 2, x: 4, y: 24 },
-      { tick: 240, kind: 'move', x: 10, y: 2 },
-      { tick: 540, kind: 'move', x: 10, y: 2 },
+      { tick: 200, kind: 'move', x: 10, y: 2 },
+      { tick: 500, kind: 'move', x: 10, y: 2 },
     ],
   },
   {
@@ -142,11 +143,9 @@ export const STAGES = deepFreeze([
       { tick: 20, kind: 'scheme', scheme: 0, x: 10, y: 20 },
       // 手前の岸に毒煙
       { tick: 60, kind: 'scheme', scheme: 1, x: 10, y: 17.5 },
-      // 近接がそろっているうちに必殺技（使えなければ少し待ってもう一度）
+      // 水攻めのあと、近接がそろっているうちに必殺技
       { tick: 160, kind: 'ultimate', role: 'melee' },
-      { tick: 200, kind: 'ultimate', role: 'melee' },
       { tick: 200, kind: 'move', x: 10, y: 2 },
-      { tick: 240, kind: 'ultimate', role: 'melee' },
       { tick: 500, kind: 'move', x: 10, y: 2 },
     ],
   },

@@ -1,25 +1,20 @@
 // ステージの手ごたえ：ふつうの軍 × 動き × 乱数の種 で、プレイヤー（赤）の勝ち負けを数える。
-// 使い方：node tools/stages.mjs [seeds=3] [--orders]（--orders は CPU の指示の受け付け結果も出す）
+// 使い方：node tools/stages.mjs [seeds=3] [--orders] [--brief]（--orders は CPU の指示の受け付け結果も出す）
 import { STAGES } from '../web/src/game/stages.js';
-import { PLAYER_TRIALS } from '../web/src/game/stageTrials.js';
-import { createBattle, stepBattle } from '../src/sim/battle.js';
-import { createCpu } from '../web/src/game/cpu.js';
+import { PLAYER_TRIALS, runStageTrial } from '../web/src/game/stageTrials.js';
 
 const seeds = Number(process.argv[2]) || 3;
 const showOrders = process.argv.includes('--orders');
 const brief = process.argv.includes('--brief');
 
 function run(stage, trial, seed) {
-  const battle = createBattle({ seed, mapId: stage.mapId, red: trial.army, blue: stage.enemy });
-  const mine = createCpu(trial.orders);
-  const cpu = createCpu(stage.script);
   const statuses = [];
-  while (!battle.result) {
-    const t = battle.tick;
-    const { accepted } = stepBattle(battle, { red: mine.ordersAt(t), blue: cpu.ordersAt(t) });
-    for (const a of accepted) if (a.team === 'blue') statuses.push(`${t}:${a.order.kind}${a.order.scheme ?? ''}=${a.status}`);
-  }
-  return { ...battle.result, statuses };
+  const result = runStageTrial(stage, trial, seed, {
+    onAccepted: (t, accepted) => {
+      for (const a of accepted) if (a.team === 'blue') statuses.push(`${t}:${a.order.kind}${a.order.scheme ?? ''}=${a.status}`);
+    },
+  });
+  return { ...result, statuses };
 }
 
 for (const stage of STAGES) {

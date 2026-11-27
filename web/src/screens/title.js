@@ -88,17 +88,25 @@ function mountIllustration(canvas, onDone) {
     const frame = (now) => {
       if (disposed) return;
       raf = requestAnimationFrame(frame);
-      const t = (now - t0) / 1000;
-      for (const o of oni) {
-        let action = null;
-        if (o.every) {
-          const k = (t + o.phase) % o.every;
-          const len = ACTION_SECONDS[o.role];
-          if (k < len) action = { role: o.role, p: k / len };
+      try {
+        const t = (now - t0) / 1000;
+        for (const o of oni) {
+          let action = null;
+          if (o.every) {
+            const k = (t + o.phase) % o.every;
+            const len = ACTION_SECONDS[o.role];
+            if (k < len) action = { role: o.role, p: k / len };
+          }
+          applyPose(o.inst, computePose({ t, phase: o.phase, action }), o.side);
         }
-        applyPose(o.inst, computePose({ t, phase: o.phase, action }), o.side);
+        renderer.render(scene, camera);
+      } catch (e) {
+        // 描けなくなったら止めて、絵を隠す（毎フレーム投げ続けないように）
+        cancelAnimationFrame(raf);
+        disposed = true;
+        console.warn('title illustration stopped', e);
+        canvas.classList.add('failed');
       }
-      renderer.render(scene, camera);
     };
     frame(t0);
     finish();

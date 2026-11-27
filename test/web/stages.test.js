@@ -130,3 +130,27 @@ test('クリアの印：ふだんの保存先（localStorage）にも書きこ�
     else delete globalThis.localStorage;
   }
 });
+
+// 台本の計略と必殺技が、ただ書いてあるだけでなく、実際の戦闘で受け付けられる（最初の軍・指示なしの相手に対して）
+test('台本の計略と必殺技は、最初の軍を相手にした戦闘で受け付けられる', () => {
+  const trial = PLAYER_TRIALS.find((t) => t.id === 'default/none');
+  for (const stage of STAGES) {
+    const got = [];
+    runStageTrial(stage, trial, 1, {
+      onAccepted: (tick, accepted) => {
+        for (const a of accepted) if (a.team === 'blue' && a.order.kind !== 'move') got.push({ tick, kind: a.order.kind, scheme: a.order.scheme, status: a.status });
+      },
+    });
+    const planned = stage.script.filter((o) => o.kind !== 'move');
+    // 戦闘が台本より先に終わることはある。そのときも、最初の計略と必殺技は必ず受け付けられている
+    const firstScheme = planned.find((o) => o.kind === 'scheme');
+    if (firstScheme) {
+      const a = got.find((g) => g.kind === 'scheme' && g.scheme === firstScheme.scheme);
+      assert.equal(a?.status, 'ok', `${stage.id}: first scheme`);
+    }
+    for (const g of got) assert.equal(g.status, 'ok', `${stage.id}: t${g.tick} ${g.kind}${g.scheme ?? ''}`);
+    if (planned.some((o) => o.kind === 'ultimate')) {
+      assert.equal(got.find((g) => g.kind === 'ultimate')?.status, 'ok', `${stage.id}: ultimate`);
+    }
+  }
+});
