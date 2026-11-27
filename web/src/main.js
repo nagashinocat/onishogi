@@ -23,4 +23,10 @@ export function showScreen(name, params = {}) {
   unmountCurrent = SCREENS[name].mount(root, params) || null;
 }
 
-showScreen('title');
+const query = new URLSearchParams(globalThis.location?.search ?? '');
+if (import.meta.env.DEV && query.get('view') === 'scene') {
+  // 開発用の場面だけ表示するルート（本番ビルドには入らない）
+  import('./dev/sceneView.js').then((m) => m.mount(document.getElementById('app'), query));
+} else {
+  showScreen('title');
+}

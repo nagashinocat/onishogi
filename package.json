@@ -8,13 +8,15 @@
     "dev": "vite web",
     "build": "vite build web",
     "preview": "vite preview web",
-    "assets": "node tools/build-assets.mjs"
+    "assets": "node tools/build-assets.mjs",
+    "shots": "node tools/screenshot.mjs scene"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.5.1",
     "@gltf-transform/extensions": "^4.5.1",
     "@gltf-transform/functions": "^4.5.1",
     "meshoptimizer": "^1.3.0",
+    "puppeteer-core": "^25.19.0",
     "sharp": "^0.35.5",
     "vite": "^8.4.0"
   },
