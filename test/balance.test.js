@@ -52,3 +52,8 @@ test('1つの型だけを指定しても動く（以前の表と同じ数の試�
   const rows = roundRobin(comps, 'heigen', [1], [DEFAULT_VARIANTS[0]]);
   for (const r of rows) assert.equal(r.wins + r.losses + r.draws, valid.length * 2);
 });
+
+test('armyFor：ヒーラーの slot は heal、ほかは null', () => {
+  const a = armyFor({ melee: 3, balance: 3, ranged: 2, healer: 2 });
+  assert.deepEqual(a.potions, [null, null, null, null, null, null, null, null, 'heal', 'heal']);
+});

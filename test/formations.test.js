@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { FORMATION_PRESETS, FORMATION_AREA, presetFormation, formationOffset, spawnArmy, ANCHOR_FORWARD } from '../src/sim/formations.js';
 import { validateArmy } from '../src/sim/army.js';
 import { ROLE_STATS, STRATEGIST_STATS } from '../src/sim/constants.js';
+import { withPotions } from './helpers.js';
 
 test('名前つき陣形は8つ、どれも validateArmy を通る形', () => {
   assert.equal(Object.keys(FORMATION_PRESETS).length, 8);
@@ -14,7 +15,7 @@ test('名前つき陣形は8つ、どれも validateArmy を通る形', () => {
 });
 test('どの名前つき陣形も validateArmy を通る', () => {
   for (const id of Object.keys(FORMATION_PRESETS)) {
-    const army = { slots: Array(10).fill('melee'), formation: presetFormation(id), general: 0, strategist: null, schemes: [] };
+    const army = withPotions({ slots: Array(10).fill('melee'), formation: presetFormation(id), general: 0, strategist: null, schemes: [] });
     assert.deepEqual(validateArmy(army), { ok: true, errors: [] }, id);
   }
 });
@@ -42,7 +43,7 @@ test('軍師は攻撃力0、将の印が立つ', () => {
 });
 test('ユニットの形と陣の中心', () => {
   assert.equal(ANCHOR_FORWARD, 6);
-  const army = { slots: ['ranged', ...Array(9).fill('melee')], formation: presetFormation('gyorin'), general: 1, strategist: 0, schemes: [] };
+  const army = withPotions({ slots: ['ranged', ...Array(9).fill('melee')], formation: presetFormation('gyorin'), general: 1, strategist: 0, schemes: [] });
   const r = spawnArmy('red', army, 5);
   assert.deepEqual(formationOffset('red', army.formation, 0), { dx: 0, dy: 4 });
   assert.deepEqual(formationOffset('blue', army.formation, 0), { dx: -0, dy: -4 });
@@ -57,7 +58,7 @@ test('ユニットの形と陣の中心', () => {
     kills: 0, scale: 1, isGeneral: false, isStrategist: false, alive: true,
     busyUntil: 0, attackReadyAt: 0, lastDamageDealtAt: -Infinity, diedAt: null, bonuses: [], effects: [], route: [],
     atkMul: 1, takenMul: 1, speedMul: 1, rangeMul: 1, attackRateMul: 1, healMul: 1, rangedTakenMul: 1, firstHitMul: 1,
-    rooted: false, noHeal: false, hiddenRadius: null,
+    rooted: false, noHeal: false, hiddenRadius: null, potion: null,
   });
   assert.equal(r[1].isGeneral, true);
 });

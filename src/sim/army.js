@@ -1,5 +1,5 @@
 // 軍の形のルール確認。
-import { ROLES } from './constants.js';
+import { ROLES, POTIONS } from './constants.js';
 import { FORMATION_AREA } from './formations.js';
 import { SCHEMES } from './schemes.js';
 
@@ -83,6 +83,24 @@ function check(army) {
     for (const i of mine) used.add(i);
   }
   if (schemes.length > 0 && strategistNone) add('schemes-without-strategist');
+
+  // 薬：ヒーラー（軍師を除く）の slot だけ薬、ほかは null。毒・火薬は各1体まで
+  const potions = army.potions;
+  if (!Array.isArray(potions) || potions.length !== 10) {
+    add('bad-potions');
+  } else {
+    let poison = 0;
+    let bomb = 0;
+    for (let i = 0; i < 10; i++) {
+      const p = potions[i];
+      const apothecary = slotList[i] === 'healer' && army.strategist !== i;
+      if (apothecary ? typeof p !== 'string' || !Object.hasOwn(POTIONS, p) : p !== null) add('bad-potions');
+      if (p === 'poison') poison++;
+      if (p === 'bomb') bomb++;
+    }
+    if (poison > 1) add('too-many-poison');
+    if (bomb > 1) add('too-many-bomb');
+  }
 
   return { ok: errors.length === 0, errors };
 }

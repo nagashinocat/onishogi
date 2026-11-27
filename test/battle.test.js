@@ -4,8 +4,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createBattle, stepBattle, runBattle } from '../src/sim/battle.js';
 import { presetFormation } from '../src/sim/formations.js';
 import { MAPS, FORTS } from '../src/sim/maps.js';
+import { withPotions } from './helpers.js';
 
-const mixed = (over = {}) => ({
+const mixed = (over = {}) => withPotions({
   slots: ['melee', 'melee', 'balance', 'balance', 'ranged', 'ranged', 'ranged', 'healer', 'melee', 'balance'],
   formation: presetFormation('gyorin'),
   general: 2,
@@ -173,7 +174,7 @@ function randomArmy(rng, formationId) {
     const m = free('melee');
     if (m.length >= 2) schemes.push({ id: 'rakuseki', slots: m.slice(0, 2) });
   }
-  return { slots, formation: presetFormation(formationId), general, strategist, schemes };
+  return withPotions({ slots, formation: presetFormation(formationId), general, strategist, schemes });
 }
 
 // 座標は 1/4 m 刻み（20 - x がぴったり出る）。壁ぎわ・戦場の端も混ぜる
@@ -230,5 +231,25 @@ test('色を入れ替えても結果は入れ替わるだけ（全戦場・ラ�
       const r2 = runBattle({ seed: 1, mapId, red: B, blue: A, redOrders: mirrorOrders(oB), blueOrders: mirrorOrders(oA) });
       assert.deepEqual(r2, { ...r1, winner: flip[r1.winner] }, `${mapId} #${n}`);
     }
+  }
+});
+
+test('毒・火薬・回復の薬師が混ざっても毎刻み点対称で引き分け', () => {
+  const slots = ['melee', 'melee', 'balance', 'ranged', 'ranged', 'healer', 'healer', 'healer', 'melee', 'balance'];
+  const army = { slots, formation: presetFormation('gyorin'), general: 2, strategist: null, schemes: [],
+    potions: [null, null, null, null, null, 'poison', 'bomb', 'heal', null, null] };
+  for (const mapId of Object.keys(MAPS)) {
+    const b = createBattle({ seed: 1, mapId, red: army, blue: army });
+    let potions = 0;
+    while (!b.result) {
+      stepBattle(b, {});
+      potions += b.events.filter((e) => e.type === 'potion' && e.tick === b.tick - 1).length;
+      for (let k = 0; k < 10; k++) {
+        const r = byId(b, k), bl = byId(b, 10 + k);
+        if (bl.x !== 20 - r.x || bl.y !== 40 - r.y || bl.hp !== r.hp || bl.alive !== r.alive) assert.fail(`${mapId} tick ${b.tick} slot ${k}`);
+      }
+    }
+    assert.equal(b.result.winner, 'draw', mapId);
+    assert.ok(potions > 0, `${mapId}: 薬が使われた`);
   }
 });

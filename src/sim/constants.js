@@ -36,8 +36,13 @@ export const UNIT_RADIUS = 0.4;
 
 export const GROWTH = deepFreeze({ perKill: 0.1, scalePerKill: 0.08, maxKills: 5 });
 
-// ヒーラーの薬エリア。perSec は1秒あたりの回復量
-export const HEAL = deepFreeze({ castRange: 6, radius: 3, perSec: 6, durationTicks: 80, cooldownTicks: 120 });
+// 薬師の薬。heal の perSec は1秒あたりの回復量、poison の dps は1秒あたりの継続ダメージ
+export const POTIONS = deepFreeze({
+  heal: { castRange: 6, radius: 3, perSec: 6, durationTicks: 80, cooldownTicks: 120 },
+  poison: { castRange: 6, radius: 2.5, dps: 4, durationTicks: 80, cooldownTicks: 140 },
+  bomb: { castRange: 7, radius: 1.5, damage: 20, cooldownTicks: 120 },
+});
+export const HEAL = POTIONS.heal;
 
 // 将のボーナスの条件。距離は中心間（m）
 export const BONUS_RULES = deepFreeze({ loneRadius: 5, nearEnemyRadius: 3, ambushIdleTicks: 100, assassinRedY: 30, assassinBlueY: 10 });

@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { withPotions } from './helpers.js';
 import { validateArmy } from '../src/sim/army.js';
 import { presetFormation } from '../src/sim/formations.js';
 import { ROLES, ROLE_STATS, STRATEGIST_STATS, COUNTER, COUNTER_MUL, COUNTERED_MUL, TICKS_PER_SEC, TIME_LIMIT_TICKS, MOVE_ORDER_COOLDOWN, AGGRO_RADIUS, FORT_HP, UNIT_RADIUS, GROWTH } from '../src/sim/constants.js';
 
-const ok = { slots: Array(10).fill('melee'), formation: presetFormation('gyorin'), general: 0, strategist: null, schemes: [] };
+const ok = withPotions({ slots: Array(10).fill('melee'), formation: presetFormation('gyorin'), general: 0, strategist: null, schemes: [] });
 test('正しい軍は ok', () => assert.deepEqual(validateArmy(ok), { ok: true, errors: [] }));
 test('9体は不可', () => assert.ok(validateArmy({ ...ok, slots: Array(9).fill('melee') }).errors.includes('slots-not-10')));
 test('未知の役職は不可', () => assert.ok(validateArmy({ ...ok, slots: ['cat', ...Array(9).fill('melee')] }).errors.includes('unknown-role')));
@@ -114,4 +115,44 @@ test('同じ計略の中で同じ鬼を2回使うのは slot-repeated-in-scheme'
   const r = validateArmy(a);
   assert.ok(r.errors.includes('slot-repeated-in-scheme'), String(r.errors));
   assert.ok(!r.errors.includes('slot-in-two-schemes'), String(r.errors));
+});
+
+const healers = (n) => [...Array(10 - n).fill('melee'), ...Array(n).fill('healer')];
+const potionsFor = (list) => list.map((r) => (r === 'healer' ? 'heal' : null));
+
+test('毒の薬師2体は too-many-poison、火薬2体は too-many-bomb', () => {
+  const slots = healers(3);
+  const base = { ...ok, slots, potions: potionsFor(slots) };
+  assert.deepEqual(validateArmy(base), { ok: true, errors: [] });
+  const two = (name) => ({ ...base, potions: base.potions.map((p, i) => (i >= 7 && i < 9 ? name : p)) });
+  assert.ok(validateArmy(two('poison')).errors.includes('too-many-poison'));
+  assert.ok(validateArmy(two('bomb')).errors.includes('too-many-bomb'));
+  const one = { ...base, potions: base.potions.map((p, i) => (i === 7 ? 'poison' : i === 8 ? 'bomb' : p)) };
+  assert.deepEqual(validateArmy(one), { ok: true, errors: [] });
+});
+
+test('ヒーラー以外に薬があると bad-potions', () => {
+  assert.ok(validateArmy({ ...ok, potions: ['heal', ...Array(9).fill(null)] }).errors.includes('bad-potions'));
+});
+
+test('ヒーラーの slot に薬がない・知らない薬は bad-potions', () => {
+  const slots = healers(2);
+  const base = { ...ok, slots, potions: potionsFor(slots) };
+  assert.ok(validateArmy({ ...base, potions: base.potions.map((p, i) => (i === 8 ? null : p)) }).errors.includes('bad-potions'));
+  assert.ok(validateArmy({ ...base, potions: base.potions.map((p, i) => (i === 8 ? 'cat' : p)) }).errors.includes('bad-potions'));
+  assert.ok(validateArmy({ ...base, potions: base.potions.map((p, i) => (i === 8 ? 'toString' : p)) }).errors.includes('bad-potions'));
+});
+
+test('軍師のヒーラーは薬が null でなければならない', () => {
+  const slots = healers(2);
+  const base = { ...ok, slots, strategist: 9, potions: slots.map((r, i) => (r === 'healer' && i !== 9 ? 'heal' : null)) };
+  assert.deepEqual(validateArmy(base), { ok: true, errors: [] });
+  assert.ok(validateArmy({ ...base, potions: potionsFor(slots) }).errors.includes('bad-potions'));
+});
+
+test('potions がない軍・10個でない軍は bad-potions（投げない）', () => {
+  const { potions, ...none } = ok;
+  assert.deepEqual(validateArmy(none).errors, ['bad-potions']);
+  assert.ok(validateArmy({ ...ok, potions: Array(9).fill(null) }).errors.includes('bad-potions'));
+  assert.ok(validateArmy({ ...ok, potions: 'x' }).errors.includes('bad-potions'));
 });

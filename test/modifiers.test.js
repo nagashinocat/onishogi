@@ -5,10 +5,11 @@ import { MAPS } from '../src/sim/maps.js';
 import { addEffect, recomputeModifiers } from '../src/sim/modifiers.js';
 import { moveToward, currentRouteTarget } from '../src/sim/movement.js';
 import { damage, canSee, effectiveRange, resolveAttacks } from '../src/sim/combat.js';
+import { withPotions } from './helpers.js';
 import { spawnArmy, presetFormation } from '../src/sim/formations.js';
 
 const DT = 1 / 20;
-const army = () => ({
+const army = () => withPotions({
   slots: ['melee', 'melee', 'ranged', 'ranged', 'balance', 'balance', 'healer', 'melee', 'ranged', 'melee'],
   formation: presetFormation('gyorin'), general: 0, strategist: null, schemes: [],
 });

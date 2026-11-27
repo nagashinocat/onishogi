@@ -36,6 +36,7 @@ export function armyFor(comp, variant = DEFAULT_VARIANTS[0]) {
     general: variant.general === 'last' ? nonHealer[nonHealer.length - 1] : nonHealer[0],
     strategist: null,
     schemes: [],
+    potions: slots.map((r) => (r === 'healer' ? 'heal' : null)),
   };
 }
 

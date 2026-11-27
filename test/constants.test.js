@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { withPotions } from './helpers.js';
 import * as C from '../src/sim/constants.js';
 import { MAPS, FORTS } from '../src/sim/maps.js';
 import { FORMATION_PRESETS, FORMATION_AREA } from '../src/sim/formations.js';
@@ -31,9 +32,9 @@ test('地形の倍率は TERRAIN_RULES にある', () => {
 });
 
 test('戦闘を走らせても凍った表のまま（変更されない）', () => {
-  const army = { slots: ['melee', 'melee', 'balance', 'balance', 'ranged', 'ranged', 'ranged', 'healer', 'melee', 'balance'],
+  const army = withPotions({ slots: ['melee', 'melee', 'balance', 'balance', 'ranged', 'ranged', 'ranged', 'healer', 'melee', 'balance'],
     formation: presetFormation('gyorin'), general: 2, strategist: 9,
-    schemes: [{ id: 'kakei', slots: [4, 5, 6] }, { id: 'rakuseki', slots: [0, 1] }] };
+    schemes: [{ id: 'kakei', slots: [4, 5, 6] }, { id: 'rakuseki', slots: [0, 1] }] });
   const before = JSON.stringify([C.ROLE_STATS, MAPS, FORMATION_PRESETS, SCHEMES, BONUSES]);
   for (const mapId of Object.keys(MAPS)) {
     runBattle({ seed: 1, mapId, red: army, blue: army,

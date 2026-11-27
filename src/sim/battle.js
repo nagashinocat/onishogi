@@ -7,7 +7,7 @@ import { FORTS, MAPS } from './maps.js';
 import { spawnArmy } from './formations.js';
 import { applyMoveOrder, currentRouteTarget, desiredPoint, moveToward, separate, quantizePositions, snapPoint } from './movement.js';
 import { chooseTarget, effectiveRange, resolveAttacks } from './combat.js';
-import { resolveHealers } from './healing.js';
+import { resolveApothecaries } from './healing.js';
 import { recomputeModifiers } from './modifiers.js';
 import { applySchemeOrder, tickSchemes } from './schemes.js';
 
@@ -20,6 +20,7 @@ const copyArmy = (a) => ({
   formation: { name: a.formation.name, offsets: a.formation.offsets.map((o) => ({ dx: o.dx, dy: o.dy })) },
   general: a.general,
   strategist: a.strategist,
+  potions: [...a.potions],
   schemes: a.schemes.map((s) => ({ id: s.id, slots: [...s.slots] })),
 });
 
@@ -131,9 +132,9 @@ export function stepBattle(battle, orders) {
   separate(units, map);
   quantizePositions(units.filter((u) => u.alive), map);
 
-  // 4〜7. 攻撃・ヒーラー・計略とゾーン（回復エリア・火）
+  // 4〜7. 攻撃・薬師・計略とゾーン（回復エリア・火）
   resolveAttacks(battle);
-  resolveHealers(battle);
+  resolveApothecaries(battle);
   tickSchemes(battle);
 
   // 8. 勝敗
