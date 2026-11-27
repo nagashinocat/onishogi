@@ -1,8 +1,437 @@
-// 仮の画面。のちのタスクで中身を作る。
+// 作戦画面：陣形（指で動かす）、陣形の型と名前、鬼ごとの役職・薬・将・軍師、計略の割り振り。
+// params: { mapId?, stage?, challenge?, myTeam?, army?, opponent?, cpu?, cpuScript?, seed?, onReady? }
+//   army     … 編集する軍（なければ state.army、それもなければ newArmy()）
+//   opponent … 相手の軍（なければ defaultOpponent()。Task 8 でステージの軍が来る）
+// 「出陣」で showScreen('battle', { setup, myTeam, cpu, cpuScript, stage, challenge })。
+import '../ui/strategy.css';
+import { showScreen } from '../router.js';
+import { state } from '../state.js';
+import {
+  newArmy, defaultOpponent, setRole, setPotion, moveSlot, applyPreset, setFormationName, setGeneral, setStrategist,
+  toggleSchemeSlot, removeScheme, availableSchemes, schemeMissing, summary, PRESET_IDS, NAME_MAX,
+} from '../game/strategyModel.js';
+import { fromSim } from '../game/coords.js';
+import { roleName, potionName, schemeName, formationName } from '../game/text.js';
+import { FORMATION_AREA, ANCHOR_FORWARD } from '../../../src/sim/formations.js';
+import { MAPS, FORTS } from '../../../src/sim/maps.js';
+import { SCHEMES } from '../../../src/sim/schemes.js';
+import { ROLES } from '../../../src/sim/constants.js';
+
+const ROLE_GLYPH = { melee: '近', balance: '盾', ranged: '弓', healer: '薬' };
+const POTION_IDS = ['heal', 'poison', 'bomb'];
+const KEY_NAMES = { melee: '近接', balance: 'バランス', ranged: '遠距離', heal: '回復', poison: '毒', bomb: '火薬', any: 'だれでも' };
+const DRAG_SLOP_PX = 6;
+const MARGIN_M = 0.7; // 配置エリアのまわりの余白（駒がはみ出さないように）
+
+const CROWN_SVG = '<svg viewBox="0 0 24 16" aria-hidden="true"><path d="M2 14 L4 4 L9 9 L12 2 L15 9 L20 4 L22 14 Z" fill="#ffd23f" stroke="#a8741a" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+const FAN_SVG = '<svg viewBox="0 0 24 16" aria-hidden="true"><path d="M12 15 L2 5 A12 12 0 0 1 22 5 Z" fill="#fff4f8" stroke="#7a5aa8" stroke-width="1.6" stroke-linejoin="round"/><path d="M12 15 L7 2 M12 15 L12 1 M12 15 L17 2" stroke="#7a5aa8" stroke-width="1.2"/></svg>';
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;
+  return e;
+}
+
+const reqText = (id) => {
+  const t = Object.entries(SCHEMES[id].req).map(([k, n]) => `${KEY_NAMES[k]}${n}`).join('・');
+  const maps = SCHEMES[id].maps;
+  return maps ? `${t}（${maps.map((m) => MAPS[m].name).join('・')}だけ）` : t;
+};
+
+// 戦場の小さな地図（自分の砦が下）。自軍の配置エリアを点線で示す
+function miniMap(mapId, myTeam) {
+  const map = MAPS[mapId];
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '-0.5 -0.5 21 41');
+  svg.setAttribute('class', 'st-minimap');
+  const add = (tag, attrs) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    svg.appendChild(e);
+    return e;
+  };
+  // シミュレーションの長方形 → 画面（表示の y は上が 0）
+  const rect = (x0, y0, x1, y1, attrs) => {
+    const a = fromSim(myTeam, x0, y0);
+    const b = fromSim(myTeam, x1, y1);
+    return add('rect', {
+      x: Math.min(a.x, b.x), y: 40 - Math.max(a.y, b.y), width: Math.abs(a.x - b.x), height: Math.abs(a.y - b.y), ...attrs,
+    });
+  };
+  add('rect', { x: 0, y: 0, width: 20, height: 40, rx: 1.2, fill: '#a8f08a' });
+  const fill = { wall: '#b8b3c4', high: '#e2c79a', forest: '#4fb86a', river: '#6ec6ff' };
+  for (const z of map.zones) rect(z.x0, z.y0, z.x1, z.y1, { fill: fill[z.type] ?? '#ccc' });
+  const enemy = myTeam === 'red' ? 'blue' : 'red';
+  for (const t of [myTeam, enemy]) {
+    const p = fromSim(myTeam, FORTS[t].x, FORTS[t].y);
+    add('circle', { cx: p.x, cy: 40 - p.y, r: 1.6, fill: t === 'red' ? '#ff6b6b' : '#5a9bff', stroke: '#fff', 'stroke-width': 0.5 });
+  }
+  // 自軍の配置エリア（赤なら砦の前 6m を中心に）
+  const { maxAbsDx, minDy, maxDy } = FORMATION_AREA;
+  const cy = FORTS.red.y + ANCHOR_FORWARD;
+  const area = myTeam === 'red'
+    ? [10 - maxAbsDx, cy + minDy, 10 + maxAbsDx, cy + maxDy]
+    : [10 - maxAbsDx, 40 - cy - maxDy, 10 + maxAbsDx, 40 - cy - minDy];
+  rect(...area, { fill: '#ffffff55', stroke: myTeam === 'red' ? '#e04848' : '#3a7be0', 'stroke-width': 0.5, 'stroke-dasharray': '1 0.6' });
+  return svg;
+}
+
 export function mount(root, params = {}) {
-  const el = document.createElement('div');
-  el.className = 'screen';
-  el.innerHTML = '<h1>作戦</h1>';
-  root.appendChild(el);
-  return () => el.remove();
+  const mapId = params.mapId ?? params.stage?.mapId ?? 'heigen';
+  const map = Object.hasOwn(MAPS, mapId) ? MAPS[mapId] : MAPS.heigen;
+  const myTeam = params.myTeam === 'blue' ? 'blue' : 'red';
+  let army = params.army ?? state.army ?? newArmy();
+  let sheetSlot = null; // 下から出る設定の対象
+  let assignId = null; // 計略の割り振り中の計略 id
+
+  const screen = el('div', `strategy-screen team-${myTeam}`);
+  root.appendChild(screen);
+
+  // ---- 上：もどる・題・戦場 ----
+  const head = el('div', 'st-head');
+  const back = el('button', 'st-back', 'もどる');
+  back.addEventListener('click', () => showScreen('stageSelect', { myTeam }));
+  const titleBox = el('div', 'st-title');
+  titleBox.append(el('div', 'st-title-main', '作戦'), el('div', 'st-title-sub', '陣形と計略を決めよう'));
+  const mapBox = el('div', 'st-map');
+  const mapText = el('div', 'st-map-text');
+  mapText.append(el('div', 'st-map-label', '戦場'), el('div', 'st-map-name', map.name));
+  mapBox.append(mapText, miniMap(map.id, myTeam));
+  head.append(back, titleBox, mapBox);
+
+  // ---- 陣形の編集 ----
+  const field = el('div', 'st-field');
+  const area = el('div', 'st-area');
+  const front = el('div', 'st-dir st-dir-front', '▲ 敵陣のほう');
+  const fort = el('div', 'st-dir st-dir-fort', '自軍の砦 ▼');
+  field.append(front, area, fort);
+  const pieces = [];
+  for (let slot = 0; slot < 10; slot++) {
+    const p = el('div', 'st-piece');
+    p.dataset.slot = String(slot);
+    const glyph = el('span', 'st-glyph');
+    const mark = el('span', 'st-mark');
+    const potion = el('span', 'st-potion');
+    const tag = el('span', 'st-tag');
+    p.append(glyph, mark, potion, tag);
+    area.appendChild(p);
+    pieces.push({ p, glyph, mark, potion, tag });
+  }
+
+  // ---- 陣形の型・名前（割り振り中はここに案内が出る） ----
+  const tools = el('div', 'st-tools');
+  const presetRow = el('div', 'st-presets');
+  for (const id of PRESET_IDS) {
+    const b = el('button', 'st-preset', formationName(id));
+    b.dataset.preset = id;
+    b.addEventListener('click', () => {
+      army = applyPreset(army, id);
+      nameInput.value = army.formation.name;
+      render();
+    });
+    presetRow.appendChild(b);
+  }
+  const nameRow = el('label', 'st-name');
+  const nameInput = el('input', 'st-name-input');
+  nameInput.type = 'text';
+  nameInput.maxLength = NAME_MAX;
+  nameInput.value = army.formation.name;
+  nameInput.placeholder = '陣形の名前';
+  const nameCount = el('span', 'st-name-count');
+  nameInput.addEventListener('input', () => {
+    army = setFormationName(army, nameInput.value);
+    if (nameInput.value !== army.formation.name) nameInput.value = army.formation.name;
+    render();
+  });
+  nameRow.append(el('span', 'st-name-label', '陣形の名前'), nameInput, nameCount);
+  const assignBar = el('div', 'st-assign');
+  tools.append(presetRow, nameRow, assignBar);
+
+  // ---- 下：ボーナス・必殺技・計略 ----
+  const scroll = el('div', 'st-scroll');
+  const bonusCard = el('section', 'st-card st-bonus');
+  const schemeCard = el('section', 'st-card st-schemes');
+  scroll.append(bonusCard, schemeCard);
+
+  const foot = el('div', 'st-foot');
+  const errorBox = el('div', 'st-errors');
+  const go = el('button', 'st-go', '出陣');
+  foot.append(errorBox, go);
+
+  // ---- 鬼の設定（下から出る） ----
+  const backdrop = el('div', 'st-backdrop');
+  const sheet = el('div', 'st-sheet');
+  backdrop.addEventListener('click', () => { sheetSlot = null; render(); });
+
+  screen.append(head, field, tools, scroll, foot, backdrop, sheet);
+
+  // ---- 配置エリアの大きさ（m → px） ----
+  const { maxAbsDx, minDy, maxDy } = FORMATION_AREA;
+  const W_M = maxAbsDx * 2 + MARGIN_M * 2;
+  const H_M = maxDy - minDy + MARGIN_M * 2;
+  let scale = 24;
+  function layout() {
+    const r = field.getBoundingClientRect();
+    const labels = 34;
+    scale = Math.max(8, Math.min((r.width - 12) / W_M, (r.height - labels) / H_M));
+    area.style.width = `${W_M * scale}px`;
+    area.style.height = `${H_M * scale}px`;
+    area.style.setProperty('--m', `${scale}px`);
+    placePieces();
+  }
+  const toPx = (o) => ({ x: (o.dx + maxAbsDx + MARGIN_M) * scale, y: (maxDy - o.dy + MARGIN_M) * scale });
+  const toOffset = (x, y) => ({ dx: x / scale - MARGIN_M - maxAbsDx, dy: maxDy + MARGIN_M - y / scale });
+  function placePieces() {
+    army.formation.offsets.forEach((o, i) => {
+      const { x, y } = toPx(o);
+      pieces[i].p.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+    });
+  }
+
+  // ---- 駒の操作：ドラッグで移動、タップで設定（割り振り中は計略に出し入れ） ----
+  let drag = null;
+  area.addEventListener('pointerdown', (e) => {
+    const p = e.target.closest('.st-piece');
+    if (!p) return;
+    e.preventDefault();
+    drag = { slot: Number(p.dataset.slot), id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false };
+    area.setPointerCapture(e.pointerId);
+    p.classList.add('dragging');
+  });
+  area.addEventListener('pointermove', (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < DRAG_SLOP_PX) return;
+    drag.moved = true;
+    const r = area.getBoundingClientRect();
+    const o = toOffset(e.clientX - r.left, e.clientY - r.top);
+    const next = moveSlot(army, drag.slot, o.dx, o.dy);
+    if (next !== army) {
+      army = next;
+      render();
+    }
+  });
+  const endDrag = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const { slot, moved } = drag;
+    pieces[slot].p.classList.remove('dragging');
+    drag = null;
+    if (moved || e.type === 'pointercancel') return;
+    if (assignId) army = toggleSchemeSlot(army, assignId, slot);
+    else sheetSlot = slot;
+    render();
+  };
+  area.addEventListener('pointerup', endDrag);
+  area.addEventListener('pointercancel', endDrag);
+
+  go.addEventListener('click', () => {
+    if (summary(army, map.id).errors.length > 0) return;
+    state.army = army;
+    const enemy = myTeam === 'red' ? 'blue' : 'red';
+    const seed = params.seed ?? Math.floor(Math.random() * 0x7fffffff);
+    const setup = { seed, mapId: map.id, [myTeam]: army, [enemy]: params.opponent ?? defaultOpponent() };
+    showScreen('battle', {
+      setup, myTeam, cpu: params.cpu, cpuScript: params.cpuScript ?? [], stage: params.stage, challenge: params.challenge,
+    });
+  });
+
+  // ---- 描きなおし ----
+  function renderPieces(sum) {
+    const assigned = new Map();
+    for (const s of army.schemes) for (const i of s.slots) assigned.set(i, s.id);
+    const cur = assignId ? army.schemes.find((s) => s.id === assignId) : null;
+    const lit = new Set();
+    for (const fb of sum.formationBonuses) if (!fb.id.startsWith('preset:')) for (const i of fb.slots) lit.add(i);
+    pieces.forEach(({ p, glyph, mark, potion, tag }, i) => {
+      const role = army.slots[i];
+      p.className = `st-piece role-${role}`;
+      if (drag && drag.slot === i) p.classList.add('dragging');
+      if (sheetSlot === i) p.classList.add('selected');
+      if (lit.has(i)) p.classList.add('lit');
+      glyph.textContent = ROLE_GLYPH[role] ?? '?';
+      const isGen = army.general === i;
+      const isStr = army.strategist === i;
+      mark.innerHTML = isGen ? CROWN_SVG : isStr ? FAN_SVG : '';
+      mark.className = `st-mark${isGen ? ' crown' : isStr ? ' fan' : ''}`;
+      const pot = army.potions[i];
+      potion.className = pot ? `st-potion potion-${pot}` : 'st-potion';
+      tag.textContent = '';
+      tag.className = 'st-tag';
+      if (assignId) {
+        const member = cur && cur.slots.includes(i);
+        if (member) {
+          p.classList.add('member');
+          tag.textContent = schemeName(assignId);
+          tag.className = 'st-tag on';
+        } else if (toggleSchemeSlot(army, assignId, i) === army) {
+          p.classList.add('dim');
+        } else {
+          p.classList.add('can');
+        }
+      } else if (assigned.has(i)) {
+        tag.textContent = schemeName(assigned.get(i));
+        tag.className = 'st-tag';
+      }
+      p.setAttribute('aria-label', `${roleName(role)}${isGen ? '（将）' : ''}${isStr ? '（軍師）' : ''}`);
+    });
+    placePieces();
+  }
+
+  function renderTools(sum) {
+    // 型どおりに並んでいる陣形のボタンを光らせる
+    const shaped = new Set(sum.formationBonuses.filter((fb) => fb.id.startsWith('preset:')).map((fb) => fb.id.slice(7)));
+    for (const b of presetRow.children) b.classList.toggle('on', shaped.has(b.dataset.preset));
+    nameCount.textContent = `${[...army.formation.name].length}/${NAME_MAX}`;
+    tools.classList.toggle('assigning', !!assignId);
+    assignBar.replaceChildren();
+    if (!assignId) return;
+    const missing = schemeMissing(army, assignId);
+    const info = el('div', 'st-assign-info');
+    info.append(el('div', 'st-assign-name', `${schemeName(assignId)}：鬼をタップして割り振る`));
+    info.append(el('div', `st-assign-need${missing.length ? '' : ' done'}`, missing.length ? `あと ${missing.join('・')}` : 'そろいました！'));
+    const remove = el('button', 'st-assign-remove', '外す');
+    remove.addEventListener('click', () => { army = removeScheme(army, assignId); assignId = null; render(); });
+    const done = el('button', 'st-assign-done', '完了');
+    done.addEventListener('click', () => {
+      const s = army.schemes.find((x) => x.id === assignId);
+      if (s && s.slots.length === 0) army = removeScheme(army, assignId);
+      assignId = null;
+      render();
+    });
+    assignBar.append(info, remove, done);
+  }
+
+  function renderBonus(sum) {
+    bonusCard.replaceChildren();
+    bonusCard.append(el('h2', 'st-h', '陣形ボーナス'));
+    const list = el('div', 'st-chips');
+    const counts = new Map();
+    for (const fb of sum.formationBonuses) counts.set(fb.name, (counts.get(fb.name) || 0) + 1);
+    if (counts.size === 0) list.append(el('span', 'st-none', 'まだありません（並べかたで光ります）'));
+    for (const [name, n] of counts) list.append(el('span', 'st-chip lit', n > 1 ? `${name}×${n}` : name));
+    bonusCard.append(list);
+    const ult = el('div', `st-ult${sum.ultimate ? ' on' : ''}`);
+    ult.append(el('span', 'st-ult-label', '必殺技'));
+    ult.append(el('span', 'st-ult-name', sum.ultimate ? sum.ultimate.name : 'なし（同じ役職を将・軍師のほかに5体で使えます）'));
+    bonusCard.append(ult);
+  }
+
+  function renderSchemes() {
+    schemeCard.replaceChildren();
+    const h = el('h2', 'st-h', '計略');
+    if (army.strategist === null) h.append(el('span', 'st-h-note', '軍師を決めると組めます'));
+    schemeCard.append(h);
+    const avail = new Set(availableSchemes(army, map.id));
+    const grid = el('div', 'st-scheme-grid');
+    for (const id of Object.keys(SCHEMES)) {
+      const inArmy = army.schemes.some((s) => s.id === id);
+      const usable = army.strategist !== null && (avail.has(id) || inArmy);
+      const b = el('button', 'st-scheme');
+      b.dataset.scheme = id;
+      b.append(el('span', 'st-scheme-name', schemeName(id)), el('span', 'st-scheme-req', reqText(id)));
+      if (inArmy) {
+        const missing = schemeMissing(army, id);
+        b.classList.add(missing.length ? 'partial' : 'set');
+        b.append(el('span', 'st-scheme-state', missing.length ? `あと${missing.join('・')}` : 'そろった'));
+      }
+      if (assignId === id) b.classList.add('active');
+      if (!usable) b.disabled = true;
+      b.addEventListener('click', () => {
+        sheetSlot = null;
+        assignId = assignId === id ? null : id;
+        render();
+      });
+      grid.append(b);
+    }
+    schemeCard.append(grid);
+  }
+
+  function renderSheet() {
+    const open = sheetSlot !== null;
+    sheet.classList.toggle('open', open);
+    backdrop.classList.toggle('open', open);
+    if (!open) return;
+    const i = sheetSlot;
+    const role = army.slots[i];
+    const isGen = army.general === i;
+    const isStr = army.strategist === i;
+    sheet.replaceChildren();
+    const top = el('div', 'st-sheet-top');
+    const t = el('div', 'st-sheet-title', `${roleName(role)}の鬼`);
+    if (isGen) t.append(el('span', 'st-badge gen', '将'));
+    if (isStr) t.append(el('span', 'st-badge str', '軍師'));
+    const close = el('button', 'st-sheet-close', '閉じる');
+    close.addEventListener('click', () => { sheetSlot = null; render(); });
+    top.append(t, close);
+    sheet.append(top);
+
+    const row = (label, buttons) => {
+      const r = el('div', 'st-sheet-row');
+      r.append(el('div', 'st-sheet-label', label));
+      const g = el('div', 'st-seg');
+      g.append(...buttons);
+      r.append(g);
+      sheet.append(r);
+    };
+    row('役職', ROLES.map((r) => {
+      const b = el('button', `st-seg-btn st-role-btn role-${r}${r === role ? ' on' : ''}`);
+      b.append(el('span', 'st-seg-glyph', ROLE_GLYPH[r]), el('span', '', roleName(r)));
+      b.addEventListener('click', () => { army = setRole(army, i, r); render(); });
+      return b;
+    }));
+    if (role === 'healer' && !isStr) {
+      row('薬', POTION_IDS.map((p) => {
+        const b = el('button', `st-seg-btn${army.potions[i] === p ? ' on' : ''}`);
+        b.append(el('span', `st-dot potion-${p}`), el('span', '', potionName(p)));
+        b.addEventListener('click', () => { army = setPotion(army, i, p); render(); });
+        return b;
+      }));
+    } else if (role === 'healer') {
+      sheet.append(el('div', 'st-sheet-note', '軍師は薬を持ちません'));
+    }
+
+    const acts = el('div', 'st-sheet-acts');
+    const genBtn = el('button', `st-act gen${isGen ? ' on' : ''}`, isGen ? 'この鬼が将' : '将にする');
+    genBtn.disabled = isGen || role === 'healer';
+    genBtn.addEventListener('click', () => { army = setGeneral(army, i); render(); });
+    const strBtn = el('button', `st-act str${isStr ? ' on' : ''}`, isStr ? '軍師を外す' : '軍師にする');
+    strBtn.disabled = isGen;
+    strBtn.addEventListener('click', () => { army = setStrategist(army, isStr ? null : i); render(); });
+    acts.append(genBtn, strBtn);
+    sheet.append(acts);
+    const notes = [];
+    if (role === 'healer' && !isGen) notes.push('ヒーラーは将にできません');
+    if (isGen) notes.push('将は軍師にできません');
+    if (!isStr) notes.push('軍師は戦わず、計略を使います');
+    sheet.append(el('div', 'st-sheet-note', notes.join('　')));
+  }
+
+  function renderFoot(sum) {
+    errorBox.replaceChildren();
+    for (const e of sum.errors) errorBox.append(el('div', 'st-error', e));
+    foot.classList.toggle('has-errors', sum.errors.length > 0);
+    go.disabled = sum.errors.length > 0;
+  }
+
+  function render() {
+    const sum = summary(army, map.id);
+    renderPieces(sum);
+    renderTools(sum);
+    renderBonus(sum);
+    renderSchemes();
+    renderSheet();
+    renderFoot(sum);
+  }
+
+  const ro = new ResizeObserver(() => layout());
+  ro.observe(field);
+  render();
+  layout();
+  if (typeof params.onReady === 'function') params.onReady({ getArmy: () => army });
+
+  return () => {
+    ro.disconnect();
+    screen.remove();
+  };
 }

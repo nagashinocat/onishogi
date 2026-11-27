@@ -3,6 +3,7 @@
 //   node tools/screenshot.mjs scene            # 5つの戦場(赤視点)＋青視点1枚を docs/screens/scene-*.png に保存
 //   node tools/screenshot.mjs --rig            # 鬼の骨入り：rig-poses / rig-poses2 / rig-potions / rig-weights / rig-battle(赤・青) / rig-fallback
 //   node tools/screenshot.mjs --battle         # 戦闘画面（デモの軍）：battle-red / battle-blue / battle-start / battle-takadai-blue
+//   node tools/screenshot.mjs --strategy       # 作戦画面：strategy-default / -sheet / -assign / -error
 //   node tools/screenshot.mjs "<query>" out.png  # 任意のクエリ(例 "view=scene&map=kawa")を撮って保存
 import puppeteer from 'puppeteer-core';
 import { createServer } from 'vite';
@@ -92,6 +93,56 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     });
     for (const [, name] of shots) {
       const f = resolve(outDir, `${name}.png`);
+      await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
+      renameSync(`${f}.tmp`, f);
+    }
+  } else if (mode === '--strategy') {
+    // 作戦画面：strategy-default / strategy-sheet / strategy-assign / strategy-error
+    const names = ['default', 'sheet', 'assign', 'error'];
+    await withBrowser(async ({ url, browser }) => {
+      const open = async (query) => {
+        const page = await browser.newPage();
+        page.on('pageerror', (e) => console.error('pageerror:', e.message));
+        page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
+        await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
+        await page.goto(`${url}?${query}`, { waitUntil: 'load' });
+        await page.waitForFunction('window.__ready === true', { timeout: 30000 });
+        return page;
+      };
+      const tap = async (page, sel) => {
+        const box = await (await page.$(sel)).boundingBox();
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await new Promise((r) => setTimeout(r, 350));
+      };
+      const save = async (page, name) => {
+        await new Promise((r) => setTimeout(r, 300));
+        await page.screenshot({ path: resolve(outDir, `strategy-${name}.png`), type: 'png' });
+        console.log('saved', `strategy-${name}.png`);
+      };
+      let page = await open('view=strategy&map=tanimichi');
+      // 一番前の鬼をドラッグして少し右へ（指で動かせることの確認）
+      const b = await (await page.$('.st-piece[data-slot="0"]')).boundingBox();
+      await page.mouse.move(b.x + 15, b.y + 15);
+      await page.mouse.down();
+      for (let k = 1; k <= 6; k++) await page.mouse.move(b.x + 15 + k * 8, b.y + 15 + k * 2);
+      await page.mouse.up();
+      await save(page, 'default');
+      // ヒーラー（slot 8）をタップして下の設定を開く
+      await tap(page, '.st-piece[data-slot="8"]');
+      await save(page, 'sheet');
+      // 軍師にして閉じ、鬨の声を選んでバランス1体を割り振る
+      await page.evaluate(() => [...document.querySelectorAll('.st-act')].find((x) => x.textContent === '軍師にする').click());
+      await tap(page, '.st-sheet-close');
+      await tap(page, '.st-scheme[data-scheme="toki"]');
+      await tap(page, '.st-piece[data-slot="3"]');
+      await save(page, 'assign');
+      await page.close();
+      page = await open('view=strategy&map=kawa&team=blue&bad=1');
+      await save(page, 'error');
+      await page.close();
+    });
+    for (const name of names) {
+      const f = resolve(outDir, `strategy-${name}.png`);
       await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
       renameSync(`${f}.tmp`, f);
     }

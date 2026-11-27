@@ -23,6 +23,9 @@ if (import.meta.env.DEV && query.get('view') === 'scene') {
 } else if (import.meta.env.DEV && query.get('view') === 'battle') {
   // 開発用：戦闘画面をデモの軍ですぐ開く（&team=blue&map=...&tick=N&pause=1）
   import('./dev/battleView.js').then((m) => m.mount(query));
+} else if (import.meta.env.DEV && query.get('view') === 'strategy') {
+  // 開発用：作戦画面をすぐ開く（&map=...&team=blue&bad=1）
+  import('./dev/strategyView.js').then((m) => m.mount(query));
 } else {
   showScreen('title');
 }
