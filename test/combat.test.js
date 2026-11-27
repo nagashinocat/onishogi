@@ -75,7 +75,7 @@ test('攻撃イベントと攻撃間隔', () => {
   const b = mk('balance', 10.5, 10, { team: 'blue' });
   const bt = mkBattle([a, b]);
   resolveAttacks(bt);
-  assert.equal(b.hp, 150 - 27);
+  assert.equal(b.hp, ROLE_STATS.balance.hp - 27);
   assert.equal(a.hp, 120 - 12 * 0.67);
   assert.deepEqual(bt.events[0], { tick: 0, type: 'attack', from: a.id, to: b.id, amount: 27 });
   const n = bt.events.length;

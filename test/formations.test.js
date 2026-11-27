@@ -53,7 +53,7 @@ test('ユニットの形と陣の中心', () => {
   assert.equal(r[2].hp, ROLE_STATS.melee.hp); assert.equal(r[2].baseAtk, ROLE_STATS.melee.atk);
   assert.deepEqual(r[2], {
     id: 7, team: 'red', slot: 2, role: 'melee', x: r[2].x, y: r[2].y,
-    hp: 120, maxHp: 120, baseMaxHp: 120, atk: 18, baseAtk: 18, range: 1.2, speed: 2.0, attackTicks: 20,
+    hp: 120, maxHp: 120, baseMaxHp: 120, atk: 18, baseAtk: 18, range: 1.2, speed: ROLE_STATS.melee.speed, attackTicks: 20,
     kills: 0, scale: 1, isGeneral: false, isStrategist: false, alive: true,
     busyUntil: 0, attackReadyAt: 0, lastDamageDealtAt: -Infinity, slowUntil: 0, bonuses: [], atkMul: 1, takenMul: 1,
   });
