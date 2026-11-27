@@ -158,20 +158,28 @@ export async function runFinal({ url, browser, outDir }) {
     return mem;
   }
 
+  // 残っているキャンバスの数とヒープ。ヒープのスナップショットを撮って数える
+  // （スナップショットは完全な GC のあとなので、ゴミになったキャンバスは数えない。queryObjects は回収前のゴミも数えてしまう）
   async function heapMB(page) {
+    await sleep(500);
     const cdp = await page.createCDPSession();
-    await cdp.send('HeapProfiler.collectGarbage');
-    await sleep(300);
-    await cdp.send('HeapProfiler.collectGarbage');
+    await cdp.send('HeapProfiler.enable');
+    const chunks = [];
+    cdp.on('HeapProfiler.addHeapSnapshotChunk', (e) => chunks.push(e.chunk));
+    await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });
+    const snap = JSON.parse(chunks.join(''));
+    const meta = snap.snapshot.meta;
+    const nf = meta.node_fields.length, typeI = meta.node_fields.indexOf('type'), nameI = meta.node_fields.indexOf('name');
+    const nativeType = meta.node_types[0].indexOf('native');
+    let canvases = 0;
+    for (let i = 0; i < snap.nodes.length; i += nf) {
+      if (snap.nodes[i + typeI] === nativeType && /^(Detached )?<canvas[ >]/.test(snap.strings[snap.nodes[i + nameI]])) canvases++;
+    }
     await cdp.send('Performance.enable');
     const { metrics } = await cdp.send('Performance.getMetrics');
-    const m = Object.fromEntries(metrics.map((x) => [x.name, x.value]));
-    // 残っているキャンバスの数（捨てた戦闘の WebGL キャンバスが残っていないか）
-    const { result: proto } = await cdp.send('Runtime.evaluate', { expression: 'HTMLCanvasElement.prototype' });
-    const { objects } = await cdp.send('Runtime.queryObjects', { prototypeObjectId: proto.objectId });
-    const { result: len } = await cdp.send('Runtime.callFunctionOn', { objectId: objects.objectId, functionDeclaration: 'function(){return this.length}', returnByValue: true });
     await cdp.detach();
-    return { canvases: len.value, heapMB: Math.round((m.JSHeapUsedSize / 1048576) * 10) / 10, nodes: m.Nodes, listeners: m.JSEventListeners };
+    const m = Object.fromEntries(metrics.map((x) => [x.name, x.value]));
+    return { canvases, heapMB: Math.round((m.JSHeapUsedSize / 1048576) * 10) / 10, nodes: m.Nodes, listeners: m.JSEventListeners };
   }
 
   // ---------- 1) ひとりで遊ぶ：ステージ1を3回 ----------
