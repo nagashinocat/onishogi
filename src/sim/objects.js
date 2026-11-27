@@ -18,7 +18,7 @@ export function placeObject(battle, obj) {
   battle.objectSeq = (battle.objectSeq ?? 0) + 1;
   const o = { ...obj, id: battle.objectSeq };
   battle.objects.push(o);
-  battle.events.push({ tick: battle.tick, type: 'object', action: 'place', kind: o.kind, team: o.team, x: o.x, y: o.y });
+  battle.events.push({ tick: battle.tick, type: 'object', action: 'place', kind: o.kind, team: o.team, id: o.id, x: o.x, y: o.y });
   return o;
 }
 
@@ -122,7 +122,7 @@ export function tickObjects(battle) {
   }
 
   for (const { o, victims } of traps) {
-    events.push({ tick, type: 'object', action: 'trigger', kind: 'trap', team: o.team, x: o.x, y: o.y });
+    events.push({ tick, type: 'object', action: 'trigger', kind: 'trap', team: o.team, id: o.id, x: o.x, y: o.y });
     for (const u of victims) {
       if (!u.alive) continue;
       hurtUnit(battle, u, o.damage * u.takenMul);
@@ -136,7 +136,7 @@ export function tickObjects(battle) {
     }
   }
   for (const { o, victims } of broken) {
-    events.push({ tick, type: 'object', action: 'destroy', kind: 'fence', team: o.team, x: o.x, y: o.y });
+    events.push({ tick, type: 'object', action: 'destroy', kind: 'fence', team: o.team, id: o.id, x: o.x, y: o.y });
     for (const u of victims) if (u.alive) hurtUnit(battle, u, o.explode.damage * u.takenMul);
   }
 

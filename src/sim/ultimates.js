@@ -122,7 +122,8 @@ const HANDLERS = {
     return 'ok';
   },
   healer(battle, team) {
-    const dead = battle.units.filter((x) => x.team === team && !x.alive && !x.isGeneral && x.diedAt !== null);
+    // 将と軍師はよみがえらせない（軍師が討たれたら、それ以降は計略が使えない）
+    const dead = battle.units.filter((x) => x.team === team && !x.alive && !x.isGeneral && !x.isStrategist && x.diedAt !== null);
     if (dead.length === 0) return 'no-target';
     const t = dead.reduce((a, x) => (x.diedAt > a.diedAt || (x.diedAt === a.diedAt && x.id < a.id) ? x : a));
     const map = battle.map;
@@ -139,7 +140,10 @@ const HANDLERS = {
     t.hp = t.maxHp * R.tenshi.hpRatio;
     t.x = p.x; t.y = p.y; t.prevX = p.x; t.prevY = p.y;
     t.effects = []; t.route = []; t.routeProg = null; t.holdUntil = 0; t.busyUntil = 0; t.attackReadyAt = battle.tick;
-    return 'ok';
+    t.hiddenRadius = null; t.firstHitMul = 1;
+    // 倒れる前の動きの計略（奇襲・伏兵）は続けない
+    battle.maneuvers = (battle.maneuvers ?? []).filter((m) => m.unitId !== t.id);
+    return { revived: t.id, x: t.x, y: t.y };
   },
 };
 
@@ -151,9 +155,10 @@ export function applyUltimateOrder(battle, team, order) {
   if (order.role !== role) return 'wrong-role';
   if (battle.ultimateUsed[team]) return 'used';
   if (fighters(battle, team, role).filter((x) => !x.isGeneral).length < R.minCount) return 'not-enough-alive';
+  // 処理は 'ok'・失敗の理由（文字列）・出来事に足す項目（オブジェクト、成功）のどれかを返す
   const status = HANDLERS[role](battle, team);
-  if (status !== 'ok') return status;
+  if (typeof status === 'string' && status !== 'ok') return status;
   battle.ultimateUsed[team] = true;
-  battle.events.push({ tick: battle.tick, type: 'ultimate', team, id: ULTIMATES[role].id });
+  battle.events.push({ tick: battle.tick, type: 'ultimate', team, id: ULTIMATES[role].id, ...(typeof status === 'object' ? status : {}) });
   return 'ok';
 }

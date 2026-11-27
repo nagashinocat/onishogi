@@ -26,7 +26,7 @@ test('傷ついた味方の足元にエリアを置く', () => {
   const far = mk('melee', 'red', 10, 30, { hp: 1 });
   const battle = mkBattle([healer, a, b, far], 5);
   resolveHealers(battle);
-  assert.deepEqual(battle.zones, [{ kind: 'heal', team: 'red', x: 10, y: 13, radius: HEAL.radius, untilTick: 5 + HEAL.durationTicks, source: 'healer' }]);
+  assert.deepEqual(battle.zones, [{ kind: 'heal', team: 'red', x: 10, y: 13, radius: HEAL.radius, untilTick: 5 + HEAL.durationTicks, source: 'healer', id: 1 }]);
   assert.deepEqual(battle.events, [{ tick: 5, type: 'heal-zone', from: healer.id, x: 10, y: 13 }]);
   assert.equal(healer.attackReadyAt, 5 + HEAL.cooldownTicks);
 });
@@ -112,7 +112,7 @@ test('毒の薬師は敵が密集した場所に毒を置く', () => {
   resolveHealers(battle);
   // a(14,10) は射程 4 以内で、半径2.5に3体入る。最初に最大になる a が選ばれる
   const P = POTIONS.poison;
-  assert.deepEqual(battle.zones, [{ kind: 'poison', team: 'red', x: 14, y: 10, radius: P.radius, untilTick: 3 + P.durationTicks, dps: P.dps, source: 'poison' }]);
+  assert.deepEqual(battle.zones, [{ kind: 'poison', team: 'red', x: 14, y: 10, radius: P.radius, untilTick: 3 + P.durationTicks, dps: P.dps, source: 'poison', id: 1 }]);
   assert.deepEqual(battle.events, [{ tick: 3, type: 'potion', from: healer.id, potion: 'poison', x: 14, y: 10 }]);
   assert.equal(healer.attackReadyAt, 3 + P.cooldownTicks);
 });

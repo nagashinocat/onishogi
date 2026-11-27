@@ -84,8 +84,15 @@ function check(army) {
   if (!Array.isArray(army.schemes)) add('scheme-requirement');
   const schemes = Array.isArray(army.schemes) ? army.schemes : [];
   const used = new Set();
+  const ids = new Set();
   for (const s of schemes) {
     if (!schemeOk(s, slotList, army.potions)) add('scheme-requirement');
+    // 1つの計略は1試合に1回：同じ計略を2つ入れられない
+    const id = s && typeof s === 'object' ? s.id : undefined;
+    if (typeof id === 'string') {
+      if (ids.has(id)) add('duplicate-scheme');
+      ids.add(id);
+    }
     const mine = new Set();
     for (const i of s && typeof s === 'object' && Array.isArray(s.slots) ? s.slots : []) {
       if (mine.has(i)) add('slot-repeated-in-scheme');

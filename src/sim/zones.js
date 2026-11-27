@@ -4,8 +4,12 @@ import { HEAL, POISON_NOHEAL_TICKS, TICKS_PER_SEC } from './constants.js';
 import { hurtUnit } from './combat.js';
 import { addEffect } from './modifiers.js';
 
+// ゾーンには id（1, 2, …）を付ける。描画がスナップショットをまたいで同じゾーンを見分けるため
 export function addZone(battle, zone) {
-  battle.zones.push(zone);
+  battle.zoneSeq = (battle.zoneSeq ?? 0) + 1;
+  const z = { ...zone, id: battle.zoneSeq };
+  battle.zones.push(z);
+  return z;
 }
 
 const within = (u, z) => {
@@ -33,7 +37,7 @@ export function tickZones(battle) {
     if (z.kind !== 'fire' && z.kind !== 'poison') continue;
     for (const u of units) {
       if (!u.alive || u.team === z.team || !within(u, z)) continue;
-      hurtUnit(battle, u, (z.dps / TICKS_PER_SEC) * u.takenMul);
+      hurtUnit(battle, u, ((z.dps ?? 0) / TICKS_PER_SEC) * u.takenMul);
       if (z.kind === 'poison' && u.alive) addEffect(u, 'noHeal', 1, tick + POISON_NOHEAL_TICKS, z.source);
     }
   }
