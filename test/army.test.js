@@ -58,3 +58,21 @@ test('数値表', () => {
   assert.deepEqual([COUNTER_MUL, COUNTERED_MUL, TICKS_PER_SEC, TIME_LIMIT_TICKS, MOVE_ORDER_COOLDOWN, AGGRO_RADIUS, FORT_HP, UNIT_RADIUS], [1.5, 0.67, 20, 3600, 200, 8, 600, 0.4]);
   assert.deepEqual(GROWTH, { perKill: 0.1, scalePerKill: 0.08, maxKills: 5 });
 });
+test('将の番号が範囲外・非整数・未指定は bad-general', () => {
+  for (const g of [-1, 10, 99, 1.5, undefined, null, '0']) {
+    assert.ok(validateArmy({ ...ok, general: g }).errors.includes('bad-general'), String(g));
+  }
+});
+test('軍師の番号が不正なら bad-strategist（null は軍師なし）', () => {
+  for (const s of [99, -1, 1.5, undefined]) {
+    assert.ok(validateArmy({ ...ok, strategist: s }).errors.includes('bad-strategist'), String(s));
+  }
+  assert.ok(!validateArmy({ ...ok, strategist: null }).errors.includes('bad-strategist'));
+});
+test('プロトタイプ名の計略idは throw せず scheme-requirement', () => {
+  const base = { ...ok, strategist: 5 };
+  for (const id of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) {
+    const r = validateArmy({ ...base, schemes: [{ id, slots: [0, 1] }] });
+    assert.ok(r.errors.includes('scheme-requirement'), id);
+  }
+});

@@ -25,8 +25,8 @@ function formationOk(f) {
 }
 
 function schemeOk(s, slots) {
-  const def = s && SCHEMES[s.id];
-  if (!def || !Array.isArray(s.slots)) return false;
+  if (!s || !Object.hasOwn(SCHEMES, s.id) || !Array.isArray(s.slots)) return false;
+  const def = SCHEMES[s.id];
   if (!s.slots.every(isSlot) || new Set(s.slots).size !== s.slots.length) return false;
   const counts = {};
   for (const i of s.slots) counts[slots[i]] = (counts[slots[i]] || 0) + 1;
@@ -49,8 +49,13 @@ export function validateArmy(army) {
   const nameLen = f && typeof f.name === 'string' ? [...f.name].length : 0;
   if (nameLen < 1 || nameLen > 12) add('bad-formation-name');
 
-  if (slotList[army.general] === 'healer') add('general-is-healer');
-  if (army.strategist !== null && army.strategist !== undefined && army.strategist === army.general) add('general-is-strategist');
+  const generalOk = isSlot(army.general);
+  const strategistNone = army.strategist === null;
+  const strategistOk = isSlot(army.strategist);
+  if (!generalOk) add('bad-general');
+  if (!strategistNone && !strategistOk) add('bad-strategist');
+  if (generalOk && slotList[army.general] === 'healer') add('general-is-healer');
+  if (generalOk && strategistOk && army.strategist === army.general) add('general-is-strategist');
 
   const schemes = army.schemes || [];
   const used = new Set();
@@ -59,10 +64,10 @@ export function validateArmy(army) {
     for (const i of Array.isArray(s && s.slots) ? s.slots : []) {
       if (used.has(i)) add('slot-in-two-schemes');
       used.add(i);
-      if (i === army.strategist) add('strategist-in-scheme');
+      if (strategistOk && i === army.strategist) add('strategist-in-scheme');
     }
   }
-  if (schemes.length > 0 && (army.strategist === null || army.strategist === undefined)) add('schemes-without-strategist');
+  if (schemes.length > 0 && strategistNone) add('schemes-without-strategist');
 
   return { ok: errors.length === 0, errors };
 }
