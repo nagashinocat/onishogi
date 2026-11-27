@@ -174,7 +174,7 @@
 .mk-label { font-size: 13px; font-weight: 900; white-space: nowrap; }
 .mk-name-input, .cd-input {
   flex: 1; min-width: 0; font: inherit; font-size: 16px; color: #3a3550; background: #fff;
-  border: 2px solid #d6cdef; border-radius: 12px; padding: 8px 10px; user-select: text; -webkit-user-select: text;
+  border: 2px solid #d6cdef; border-radius: 12px; padding: 8px 10px; min-height: 44px; user-select: text; -webkit-user-select: text;
 }
 .mk-name-count { font-size: 11px; opacity: 0.6; }
 .mk-maps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 6px; }

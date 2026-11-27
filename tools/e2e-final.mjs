@@ -85,7 +85,7 @@ export async function runFinal({ url, browser, outDir }) {
   async function playBattle(page, { shotPrefix = null, measure = null } = {}) {
     await page.waitForFunction(() => window.__battle && !document.querySelector('.bt-loading'), { timeout: 60000 });
     if (shotPrefix) await save(page, `${shotPrefix}-start`);
-    await click(page, '.bt-speed');
+    else await click(page, '.bt-speed'); // 撮る戦闘は ×1、ほかは ×2
     await tapAt(page, 195, 380); // 前へ
     if (measure) fps[measure] = await rafRate(page);
     let usedScheme = false, usedUlt = false, lastTap = Date.now();
@@ -100,14 +100,15 @@ export async function runFinal({ url, browser, outDir }) {
           ult: !!document.querySelector('.bt-ult.ready'),
         };
       });
+      if (process.env.E2E_DEBUG) log('battle', JSON.stringify(st));
       if (st.gone || st.result) break;
-      if (shotPrefix && st.tick >= 260 && !shots.includes(`final-${shotPrefix}-mid.png`)) await save(page, `${shotPrefix}-mid`);
-      if (!usedScheme && st.scheme && st.tick >= 120) {
+      if (shotPrefix && st.tick >= 150 && !shots.includes(`final-${shotPrefix}-mid.png`)) await save(page, `${shotPrefix}-mid`);
+      if (!usedScheme && st.scheme && st.tick >= 36) {
         await click(page, '.bt-scheme:not(.disabled)');
         await tapAt(page, 195, 330);
         usedScheme = true;
-        if (shotPrefix) { await waitTick(page, (await tick(page)) + 70); await save(page, `${shotPrefix}-scheme`); }
-      } else if (!usedUlt && st.ult && st.tick >= 200) {
+        if (shotPrefix) { await waitTick(page, (await tick(page)) + 62); await save(page, `${shotPrefix}-scheme`); }
+      } else if (!usedUlt && st.ult && st.tick >= 56) {
         await click(page, '.bt-ult.ready');
         usedUlt = true;
         if (shotPrefix) { await waitTick(page, (await tick(page)) + 16); await save(page, `${shotPrefix}-ultimate`); }
@@ -133,7 +134,8 @@ export async function runFinal({ url, browser, outDir }) {
     await cdp.send('HeapProfiler.collectGarbage');
     await sleep(300);
     await cdp.send('HeapProfiler.collectGarbage');
-    const { metrics } = await cdp.send('Performance.getMetrics').catch(async () => { await cdp.send('Performance.enable'); return cdp.send('Performance.getMetrics'); });
+    await cdp.send('Performance.enable');
+    const { metrics } = await cdp.send('Performance.getMetrics');
     await cdp.detach();
     const m = Object.fromEntries(metrics.map((x) => [x.name, x.value]));
     return { heapMB: Math.round((m.JSHeapUsedSize / 1048576) * 10) / 10, nodes: m.Nodes, listeners: m.JSEventListeners };
@@ -184,8 +186,11 @@ export async function runFinal({ url, browser, outDir }) {
   Object.assign(memory[0], await heapMB(page));
   await save(page, 'result');
   for (const n of [2, 3]) {
+    // 2回目は 1倍の解像度でもコマ数を測る
+    if (n === 2) await page.setViewport({ ...VIEW, deviceScaleFactor: 1 });
     await click(page, '.rs-buttons .menu-btn', 'もう一度');
-    memory.push({ battle: n, ...(await playBattle(page)) });
+    memory.push({ battle: n, ...(await playBattle(page, { measure: n === 2 ? 'battle-dpr1' : null })) });
+    if (n === 2) await page.setViewport(VIEW);
     Object.assign(memory[n - 1], await heapMB(page));
   }
   await click(page, '.menu-btn', 'ステージ選択');
