@@ -9,7 +9,7 @@ import { BONUSES } from '../../../src/sim/bonuses.js';
 import { FORMATION_BONUS_NAMES } from '../../../src/sim/formationBonuses.js';
 import { FORMATION_PRESETS } from '../../../src/sim/formations.js';
 import { ULTIMATES } from '../../../src/sim/ultimates.js';
-import { availableSchemes } from './strategyModel.js';
+import { availableSchemes, removeScheme } from './strategyModel.js';
 
 export const CARD_KINDS = Object.freeze(['scheme', 'generalBonus', 'formationBonus', 'ultimate', 'formation']);
 export const KIND_NAMES = Object.freeze({
@@ -20,14 +20,14 @@ export const KIND_NAMES = Object.freeze({
 const SCHEME_ROWS = [
   ['kakei', '弓の鬼3体', '指した場所を燃やし、中の敵に少しずつダメージ。森では燃え広がって、範囲が広くなる', null],
   ['rakuseki', '近接の鬼2体', '指した場所に岩を落とし、敵に大きなダメージ＋しばらく足が遅くなる。高台や岩壁の近くでは範囲が広い', null],
-  ['bakudan', '弓の鬼2体＋火薬の薬師1体', '少し遅れて爆発し、まわりの敵を吹き飛ばして陣形をくずす', '見下ろす弓の名手と黒い瓶が手を組めば、空から何かが降ってくる…'],
+  ['bakudan', '弓の鬼2体＋火薬の薬師1体', '少し遅れて爆発し、まわりの敵を吹き飛ばして陣形をくずす', '見下ろす丘を制した者に、空から降る黒いおくりもの…'],
   ['enmaku', '回復の薬師2体', '指した場所に煙を張る。煙の中には遠くからの攻撃が届かない', null],
-  ['dokuen', '回復の薬師2体＋毒の薬師1体', '煙に毒がまじる。煙の中の敵は遠くを撃てず、少しずつ弱っていく', 'もくもくの中に、みどりのしずくをひとたらし…'],
-  ['mahi', '弓の鬼2体＋毒の薬師1体', '範囲の敵がしびれて、しばらく動けない。毒で少しずつダメージも', '水の陣を破った者は、矢の先にしびれるみどりを…'],
+  ['dokuen', '回復の薬師2体＋毒の薬師1体', '煙に毒がまじる。煙の中の敵は遠くを撃てず、少しずつ弱っていく', 'もくもくの中で、せきこむのはだれ…？'],
+  ['mahi', '弓の鬼2体＋毒の薬師1体', '範囲の敵がしびれて、しばらく動けない。毒で少しずつダメージも', '水の陣を破った者に、ちくりとしびれる秘伝を…'],
   ['toki', 'バランスの鬼1体＋回復の薬師1体', '大きな声で味方をふるい立たせ、しばらく全員の攻撃が上がる', null],
-  ['otoshiana', 'バランスの鬼2体', '敵に見えない穴を掘る。最初に踏んだ敵たちが、しばらく動けない。谷道の出口で強い', null],
-  ['dokuana', 'バランスの鬼2体＋毒の薬師1体', '落とし穴の底に毒。はまった敵は動けないうえに、毒で弱っていく', '森のしげみの足もと、穴の底にみどりの水たまり…'],
-  ['sakamogi', 'バランスの鬼3体', '道をとげとげの柵でふさぐ。壊すまで敵は通れない。一本道で強い', '一本道に、だれも通さぬとげの壁…'],
+  ['otoshiana', 'バランスの鬼2体', '敵に見えない穴を掘る。最初に踏んだ敵たちが、しばらく動けない', null],
+  ['dokuana', 'バランスの鬼2体＋毒の薬師1体', '落とし穴の底に毒。はまった敵は動けないうえに、毒で弱っていく', '森にひそむ者を破れば、足もとの罠にもうひとさじ…'],
+  ['sakamogi', 'バランスの鬼3体', '道をとげとげの柵でふさぐ。壊すまで敵は通れない', '一本道に、だれも通さぬとげの壁…'],
   ['hazeru', 'バランスの鬼3体＋火薬の薬師1体', '道をふさぐ柵。壊されると、まわりの敵ごと爆発する', '一本道を守りぬいた先に、こわせばドカンの柵…'],
   ['kagemusha', 'どの鬼でも1体', 'にせものの将旗を立て、まわりの敵を引きつける', 'はじめての合戦をこえたら、にせものの旗をはためかせて…'],
   ['kishuu', '近接の鬼2体', '戦場の端をこっそり回りこんで敵のうしろへ出て、しばらく攻撃が上がる', '正面はおとり。ほんとうの狙いは、うしろから…'],
@@ -46,7 +46,7 @@ const GENERAL_ROWS = [
   ['shishi', '将が敵を3体倒す', '将の攻撃が速くなる', '手柄を重ねた将は、もう止まらない…'],
   ['hitonowa', '将の近くに味方が5体以上いる', '将が受けるダメージが減る', null],
   ['niou', 'バランスの将が、岩壁の近くで動かずにいる', '将が受けるダメージが大きく減る', '岩を背に、一歩も引かず…'],
-  ['chinori', '遠距離の将が高台にいる', '将の射程が伸びる', '高いところから見おろす弓は…'],
+  ['chinori', '遠距離の将が高台にいる', '将の射程が伸びる', '見晴らしのよい場所に立つ将は、遠くまで…'],
   ['kyuso', '将の体力が3割より少ない', '将の攻撃が大きく上がる', '追いつめられた将は、思わぬ牙をむく…'],
   ['haisui', '将のほかに生きている味方が3体以下', '将が受けるダメージが減る', '仲間が減っても、もうあとには引けない…'],
   ['toka', '将が川の中にいる', '将は川でも遅くならない', '水しぶきなど、ものともせず…'],
@@ -54,11 +54,11 @@ const GENERAL_ROWS = [
 
 const FBONUS_ROWS = [
   ['tatemusou', 'いちばん前の列にバランスの鬼が3体以上', '前に並んだバランスの鬼が受けるダメージが減る', null],
-  ['phalanx', '将・軍師・ヒーラーのだれかの前後左右を、バランスの鬼で囲む', '囲まれた鬼は、遠くからの攻撃をほとんど受けない', '大事なひとりを、四方の盾で…'],
+  ['phalanx', '将・軍師・ヒーラーのだれかの前後左右を、バランスの鬼で囲む', '囲まれた鬼は、遠くからの攻撃をほとんど受けない', '大事なひとりを、四方からがっちり…'],
   ['twoman', 'ヒーラーのほかの、同じ役職の2体が隣り合う', '2体で同じ敵を狙い、攻撃が上がる', null],
-  ['yarabusuma', '近接の鬼4体が、横一列に隣り合って並ぶ', 'ぶつかった最初の一撃が大きくなる', '横にずらりと並んだ金棒は…'],
-  ['yumishu', 'うしろの同じ列に、弓の鬼が3体以上', 'その弓の鬼の射程が伸びる', 'うしろの列で、弓が肩をならべると…'],
-  ['teppeki', 'ヒーラーのすぐ前にバランスの鬼', 'そのヒーラーの回復が増える', '盾のかげなら、薬師も安心して…'],
+  ['yarabusuma', '近接の鬼4体が、横一列に隣り合って並ぶ', 'ぶつかった最初の一撃が大きくなる', '肩をそろえた力自慢、ぶつかる瞬間がいちばんこわい…'],
+  ['yumishu', 'うしろの同じ列に、弓の鬼が3体以上', 'その弓の鬼の射程が伸びる', 'うしろに控えた者たちが、そろって遠くを見やると…'],
+  ['teppeki', 'ヒーラーのすぐ前にバランスの鬼', 'そのヒーラーの回復が増える', '守られた背中から、いやしの手がよく届く…'],
   ['ittoppa', '近接の鬼3体が、縦一列に並ぶ', 'その近接の鬼の足が速くなる', 'まっすぐ、まっすぐ、縦につらなって…'],
   ['yuugeki', '近接の鬼が1体だけ、横の端に離れている', 'その鬼の足が速くなる', '群れから離れた、一匹おおかみ…'],
 ];
@@ -80,8 +80,8 @@ const PRESET_SHAPE = {
 const ULT_ROWS = {
   berserker: ['近接の鬼が将・軍師のほかに5体以上（5体以上生きているとき）', 'しばらく全員の攻撃と足が大きく上がる。そのかわり守りが下がる'],
   konoe: ['バランスの鬼が将・軍師のほかに5体以上（5体以上生きているとき）', 'バランスの鬼が将のまわりに集まり、受けるダメージが半分になる'],
-  hyappatsu: ['遠距離の鬼が将・軍師のほかに5体以上（5体以上生きているとき）', 'いっせいに射撃。すべて必中で、そのあとしばらく攻撃が上がる'],
-  tenshi: ['ヒーラーが将・軍師のほかに5体以上（5体以上生きているとき）', '倒れた味方を1体、体力半分でよみがえらせる'],
+  hyappatsu: ['遠距離の鬼が将・軍師のほかに5体以上（5体以上生きているとき）', '一斉射撃で弓兵全員がその場で撃つ（射程1.5倍・煙や森も関係なし・ダメージ2倍）。さらにしばらく攻撃力アップ（すぐに効く）'],
+  tenshi: ['ヒーラーが将・軍師のほかに5体以上（5体以上生きているとき）', '最後に倒れた味方1体を、半分の体力でよみがえらせる（将と軍師はよみがえらない）'],
 };
 const ULT_NOTE = '。1試合に1回、ボタンで使う';
 
@@ -150,8 +150,16 @@ export function loadDiscovered() {
   return new Set(found);
 }
 
+// 保存するときは、保存先にある記録とあわせる（別のタブで見つけたものを消さない）
 export function saveDiscovered() {
   ensure();
+  try {
+    const raw = storage?.getItem(STORE_KEY);
+    const v = raw ? JSON.parse(raw) : [];
+    if (Array.isArray(v)) for (const k of v) if (typeof k === 'string' && BY_KEY.has(k)) found.add(k);
+  } catch {
+    // 読めなければ、いまの記録だけ書く
+  }
   try {
     storage?.setItem(STORE_KEY, JSON.stringify([...found]));
   } catch {
@@ -159,11 +167,11 @@ export function saveDiscovered() {
   }
 }
 
-// 開発・撮影用：見つけた記録を消す
+// 開発・撮影用：見つけた記録を消す（あわせずに書きなおす）
 export function forgetDiscovered() {
   ensure();
   found.clear();
-  saveDiscovered();
+  try { storage?.setItem(STORE_KEY, '[]'); } catch { /* 保存できなくてもよい */ }
 }
 
 export function isKnown(kind, id) {
@@ -197,6 +205,35 @@ export function strategySchemeCards(army, mapId) {
     return { id, card: cardOf('scheme', id), known, usable: known && army.strategist !== null && (avail.has(id) || inArmy) };
   });
 }
+
+// 見つけていない計略を軍から外す（前の記録の軍・挑戦状を作りなおすときの軍など）。{ army, removed: 計略の名前[] }
+export function withoutLockedSchemes(army) {
+  let out = army;
+  const removed = [];
+  for (const s of army?.schemes ?? []) {
+    if (isKnown('scheme', s.id)) continue;
+    out = removeScheme(out, s.id);
+    removed.push(cardOf('scheme', s.id)?.name ?? String(s.id));
+  }
+  return { army: out, removed };
+}
+// 挑戦状を作るとき：見つけていない計略を軍から外し、指示の計略の番号もつけなおす（外した計略の指示は捨てる）
+export function challengeArmyForSending(army, orders = []) {
+  const { army: kept, removed } = withoutLockedSchemes(army);
+  if (removed.length === 0) return { army, orders, removed };
+  const newIndex = new Map();
+  army.schemes.forEach((s, i) => {
+    const j = kept.schemes.findIndex((k) => k.id === s.id);
+    if (j >= 0) newIndex.set(i, j);
+  });
+  const out = [];
+  for (const o of orders) {
+    if (o.kind !== 'scheme') out.push(o);
+    else if (newIndex.has(o.scheme)) out.push({ ...o, scheme: newIndex.get(o.scheme) });
+  }
+  return { army: kept, orders: out, removed };
+}
+export const lockedNotice = (removed) => `まだ見つけていない計略（${removed.join('・')}）を外しました`;
 
 // team の陣形ボーナスで、いま効果が出ているもの（自軍の鬼の効果の source 'fb:<id>' から）
 export function activeFormationBonusIds(battle, team) {

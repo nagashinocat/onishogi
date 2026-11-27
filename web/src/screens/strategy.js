@@ -14,7 +14,7 @@ import {
   newArmy, defaultOpponent, setRole, setPotion, moveSlot, applyPreset, setFormationName, setGeneral, setStrategist,
   toggleSchemeSlot, removeScheme, schemeMissing, summary, PRESET_IDS, NAME_MAX,
 } from '../game/strategyModel.js';
-import { strategySchemeCards, isKnown, cardOf } from '../game/discovery.js';
+import { strategySchemeCards, isKnown, cardOf, withoutLockedSchemes, lockedNotice } from '../game/discovery.js';
 import { cardIconSvg, cardArtSvg, cardBackSvg, KIND_COLORS } from '../ui/cardArt.js';
 import { openCardDetail } from '../ui/cards.js';
 import { miniMap } from '../ui/miniMap.js';
@@ -52,7 +52,9 @@ export function mount(root, params = {}) {
   const mapId = params.mapId ?? params.stage?.mapId ?? 'heigen';
   const map = Object.hasOwn(MAPS, mapId) ? MAPS[mapId] : MAPS.heigen;
   const myTeam = params.myTeam === 'blue' ? 'blue' : 'red';
-  let army = params.army ?? state.army ?? newArmy();
+  // 見つけていない計略が入っていたら外す（前の記録の軍や、挑戦状を作りなおすときの軍）
+  const unlocked = withoutLockedSchemes(params.army ?? state.army ?? newArmy());
+  let army = unlocked.army;
   let sheetSlot = null; // 下から出る設定の対象
   let assignId = null; // 計略の割り振り中の計略 id
 
@@ -129,6 +131,11 @@ export function mount(root, params = {}) {
   const bonusCard = el('section', 'st-card st-bonus');
   const schemeCard = el('section', 'st-card st-schemes');
   scroll.append(bonusCard, schemeCard);
+  if (unlocked.removed.length) {
+    const notice = el('div', 'st-notice', lockedNotice(unlocked.removed));
+    notice.setAttribute('role', 'status');
+    scroll.prepend(notice);
+  }
 
   const foot = el('div', 'st-foot');
   const errorBox = el('div', 'st-errors');
@@ -227,7 +234,8 @@ export function mount(root, params = {}) {
   area.addEventListener('pointercancel', endDrag);
 
   go.addEventListener('click', () => {
-    if (summary(army, map.id).errors.length > 0) return;
+    army = withoutLockedSchemes(army).army; // 念のため、出陣の前にもう一度
+    if (summary(army, map.id).errors.length > 0) { render(); return; }
     state.army = army;
     const enemy = myTeam === 'red' ? 'blue' : 'red';
     const seed = params.seed ?? Math.floor(Math.random() * 0x7fffffff);

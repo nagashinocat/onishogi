@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import {
   CARD_CATALOG, CARD_KINDS, cardOf, isKnown, discover, unlockedSchemes, loadDiscovered, saveDiscovered,
   discoveriesFromTick, discoveriesFromStageClear, strategySchemeCards, activeFormationBonusIds, knownCount,
-  useDiscoveryStorage, STAGE_REWARDS, isStageReward,
+  useDiscoveryStorage, STAGE_REWARDS, isStageReward, withoutLockedSchemes, challengeArmyForSending,
 } from '../../web/src/game/discovery.js';
+import { validateArmy } from '../../src/sim/army.js';
+import { encodeChallenge, decodeChallenge } from '../../web/src/game/share.js';
 import { readFileSync } from 'node:fs';
 import { createMemoryStorage } from '../../web/src/game/clears.js';
 import { SCHEMES } from '../../src/sim/schemes.js';
@@ -100,18 +102,108 @@ test('自軍の陣形ボーナスの初成立で見つかる（敵のもので�
   assert.deepEqual(discoveriesFromTick({ events: [], battle: { tick: 1, units: [] }, myTeam: 'red', formationBonusesActive: ['yarabusuma'] }), []);
 });
 
-test('本物の戦いで、自軍の陣形ボーナスが成立中と読める', () => {
-  const army = (formation) => ({
-    slots: ['melee', 'melee', 'melee', 'melee', 'balance', 'balance', 'balance', 'ranged', 'ranged', 'ranged'],
-    formation: presetFormation(formation), general: 4, strategist: null, schemes: [], potions: Array(10).fill(null),
+// 槍衾（近接4体が横一列）と弓衆（うしろの列に弓3体）がそろう軍。将はまん中のバランス
+const LINE_ARMY = {
+  slots: ['melee', 'melee', 'melee', 'melee', 'balance', 'balance', 'balance', 'ranged', 'ranged', 'ranged'],
+  formation: {
+    name: '横陣',
+    offsets: [
+      { dx: -2.25, dy: 2 }, { dx: -0.75, dy: 2 }, { dx: 0.75, dy: 2 }, { dx: 2.25, dy: 2 },
+      { dx: -3, dy: 0 }, { dx: 0, dy: 0 }, { dx: 3, dy: 0 },
+      { dx: -3, dy: -3 }, { dx: 0, dy: -3 }, { dx: 3, dy: -3 },
+    ],
+  },
+  general: 5, strategist: null, schemes: [], potions: Array(10).fill(null),
+};
+const OTHER = {
+  slots: ['melee', 'melee', 'melee', 'balance', 'balance', 'balance', 'ranged', 'ranged', 'ranged', 'ranged'],
+  formation: presetFormation('houen'), general: 4, strategist: null, schemes: [], potions: Array(10).fill(null),
+}; // 方円：隠れた陣形ボーナスは成立しない（型どおりの方円だけ）
+
+for (const myTeam of ['red', 'blue']) {
+  test(`本物の戦いで、自軍（${myTeam}）の隠れた陣形ボーナスが初成立で見つかる`, () => {
+    assert.equal(validateArmy(LINE_ARMY).ok, true, JSON.stringify(validateArmy(LINE_ARMY).errors));
+    const enemy = myTeam === 'red' ? 'blue' : 'red';
+    const battle = createBattle({ seed: 3, mapId: 'heigen', [myTeam]: LINE_ARMY, [enemy]: OTHER });
+    stepBattle(battle, {});
+    const active = activeFormationBonusIds(battle, myTeam);
+    assert.ok(active.includes('yarabusuma') && active.includes('yumishu'), active.join(','));
+    const found = discoveriesFromTick({ events: battle.events, battle, myTeam });
+    const fb = found.filter((c) => c.kind === 'formationBonus').map((c) => c.id).sort();
+    assert.deepEqual(fb, ['yarabusuma', 'yumishu']); // ツーマンセル（基本）や相手の陣形のものは入らない
+    assert.ok(isKnown('formationBonus', 'yarabusuma'));
+    stepBattle(battle, {});
+    assert.deepEqual(discoveriesFromTick({ events: [], battle, myTeam }).filter((c) => c.kind === 'formationBonus'), []);
   });
-  const battle = createBattle({ seed: 3, mapId: 'heigen', red: army('gyorin'), blue: army('kakuyoku') });
+}
+
+test('相手の陣形ボーナスでは見つからない', () => {
+  const battle = createBattle({ seed: 3, mapId: 'heigen', red: OTHER, blue: LINE_ARMY });
   stepBattle(battle, {});
-  const red = activeFormationBonusIds(battle, 'red');
-  assert.ok(red.includes('preset:gyorin'), red.join(','));
-  assert.ok(!red.includes('preset:kakuyoku'));
-  const found = discoveriesFromTick({ events: battle.events, battle, myTeam: 'red' });
-  assert.ok(Array.isArray(found));
+  assert.ok(activeFormationBonusIds(battle, 'blue').includes('yarabusuma'));
+  assert.deepEqual(activeFormationBonusIds(battle, 'red'), ['preset:houen']);
+  const found = discoveriesFromTick({ events: [], battle, myTeam: 'red' });
+  assert.ok(!found.some((c) => c.id === 'yarabusuma' || c.id === 'yumishu'));
+  assert.equal(isKnown('formationBonus', 'yarabusuma'), false);
+});
+
+test('見つけていない計略は作戦の軍から外す（前の記録の軍）', () => {
+  let army = setStrategist(newArmy(), 9);
+  army = { ...army, schemes: [{ id: 'kishuu', slots: [0, 1] }, { id: 'otoshiana', slots: [3, 4] }] };
+  const r = withoutLockedSchemes(army);
+  assert.deepEqual(r.army.schemes.map((s) => s.id), ['otoshiana']);
+  assert.deepEqual(r.removed, ['奇襲']);
+  assert.equal(validateArmy(r.army).ok, true);
+  assert.equal(withoutLockedSchemes(r.army).army, r.army); // 何も外さなければ同じ軍
+  discover('scheme', 'kishuu');
+  assert.deepEqual(withoutLockedSchemes(army).removed, []);
+});
+
+test('挑戦状を作るとき、見つけていない計略と、その指示は入らない', () => {
+  let army = setStrategist(newArmy(), 9);
+  army = { ...army, schemes: [{ id: 'kishuu', slots: [0, 1] }, { id: 'otoshiana', slots: [3, 4] }] };
+  const orders = [
+    { tick: 0, kind: 'move', x: 10, y: 18 },
+    { tick: 10, kind: 'scheme', scheme: 0, x: 10, y: 20 },
+    { tick: 20, kind: 'scheme', scheme: 1, x: 10, y: 22 },
+  ];
+  const sent = challengeArmyForSending(army, orders);
+  assert.deepEqual(sent.army.schemes.map((s) => s.id), ['otoshiana']);
+  assert.deepEqual(sent.orders, [orders[0], { ...orders[2], scheme: 0 }]);
+  const d = decodeChallenge(encodeChallenge({ army: sent.army, mapId: 'heigen', orders: sent.orders, name: 'テスト' }));
+  assert.ok(d.ok);
+  assert.ok(d.challenge.army.schemes.every((s) => isKnown('scheme', s.id)));
+  // 全部見つけていれば、そのまま
+  const same = challengeArmyForSending({ ...army, schemes: [army.schemes[1]] }, orders.slice(0, 2));
+  assert.equal(same.orders.length, 2);
+});
+
+test('ヒントは条件をそのまま書かない（役職の言葉と、場所・並びの言葉をいっしょに使わない）', () => {
+  const ROLE = ['弓', '近接', '盾', '薬', '金棒', 'バランス', 'ヒーラー', '毒', '火薬', '将'];
+  const PLACE = ['森', '高台', '高い', '列', '並', '川', '谷', '岩', 'うしろ', '後ろ', '前', '端'];
+  for (const c of CARD_CATALOG.filter((x) => !x.basic)) {
+    const role = ROLE.filter((w) => c.hint.includes(w));
+    const place = PLACE.filter((w) => c.hint.includes(w));
+    assert.ok(!(role.length && place.length), `${c.name}: ${c.hint}（${role}＋${place}）`);
+    assert.ok(!/[0-9０-９]/.test(c.hint), `${c.name} のヒントに数`);
+  }
+});
+
+test('百発万中と戦場の天使のカードは、シミュレーションどおりに書く', () => {
+  assert.ok(!cardOf('ultimate', 'hyappatsu').text.includes('必中'));
+  assert.match(cardOf('ultimate', 'hyappatsu').text, /射程1\.5倍/);
+  assert.match(cardOf('ultimate', 'tenshi').text, /最後に倒れた/);
+  assert.match(cardOf('ultimate', 'tenshi').text, /将と軍師はよみがえらない/);
+});
+
+test('保存するとき、別のタブで見つけた記録を消さない', () => {
+  discover('scheme', 'kishuu');
+  // 別のタブが書いた記録
+  const other = JSON.parse(storage.getItem('oni-gassen.discovered'));
+  storage.setItem('oni-gassen.discovered', JSON.stringify([...other, 'scheme:mizuzeme']));
+  discover('scheme', 'fukuhei');
+  const saved = JSON.parse(storage.getItem('oni-gassen.discovered'));
+  assert.ok(saved.includes('scheme:mizuzeme') && saved.includes('scheme:kishuu') && saved.includes('scheme:fukuhei'));
 });
 
 test('敵の計略を見たら覚える（名前だけの出来事でも）', () => {

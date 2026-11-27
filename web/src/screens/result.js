@@ -15,7 +15,7 @@ import {
 import { el, button, copyField, shareLink } from '../ui/sheet.js';
 import { shareBaseUrl } from '../config.js';
 import { openStage } from './stageSelect.js';
-import { discoveriesFromStageClear, isStageReward } from '../game/discovery.js';
+import { discoveriesFromStageClear, isStageReward, challengeArmyForSending } from '../game/discovery.js';
 import { cardEl, openCardDetail } from '../ui/cards.js';
 import { openMakeChallenge, openChallengeStrategy, openSenderStrategy } from './challenge.js';
 
@@ -113,7 +113,9 @@ export function mount(root, params = {}) {
   if (sender && setup) {
     const box = el('div', 'rs-share');
     try {
-      const payload = encodeChallenge({ army: setup[myTeam], mapId: setup.mapId, orders: params.recordedOrders ?? [], name: sender.name });
+      // 見つけていない計略は挑戦状に入れない（ふつうは作戦画面で外れている）
+      const sent = challengeArmyForSending(setup[myTeam], params.recordedOrders ?? []);
+      const payload = encodeChallenge({ army: sent.army, mapId: setup.mapId, orders: sent.orders, name: sender.name });
       const link = challengeLink(shareBaseUrl(), payload);
       box.append(
         el('div', 'rs-share-title', '挑戦状ができました'),

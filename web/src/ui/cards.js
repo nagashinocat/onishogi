@@ -51,7 +51,7 @@ export function openCardDetail(container, card, known) {
     } else {
       body.append(el('div', 'kd-label', 'ヒント'), el('div', 'kd-text kd-hint-text', card.hint));
       body.append(el('div', 'kd-note', card.kind === 'scheme'
-        ? '敵が使うのを見るか、この計略を使う敵のステージをクリアすると、使えるようになります'
+        ? '敵が使うのを見るか、ステージをクリアすると（ほうびでもらえることも）、使えるようになります'
         : '条件を満たすと、まだ見つけていなくても効果は出ます。自軍で初めて起きたときに表になります'));
     }
     row.append(body);
