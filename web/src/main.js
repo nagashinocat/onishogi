@@ -9,9 +9,12 @@ import * as howto from './screens/howto.js';
 import * as zukan from './screens/zukan.js';
 import { decodeChallenge, payloadFromHash } from './game/share.js';
 import { state } from './state.js';
+import './ui/pop.css'; // 他の css より後に読んで、文字だけポップに上書きする
+import { loadPopFont } from './ui/popFont.js';
 
 import { registerScreens, showScreen, currentScreen } from './router.js';
 
+loadPopFont();
 registerScreens({ title, stageSelect, strategy, battle, result, challenge, howto, zukan });
 export { showScreen, currentScreen };
 
@@ -25,6 +28,9 @@ if (import.meta.env.DEV && query.get('view') === 'scene') {
 } else if (import.meta.env.DEV && query.get('view') === 'fx') {
   // 開発用：エフェクトの確認
   import('./dev/fxView.js').then((m) => m.mount(document.getElementById('app'), query));
+} else if (import.meta.env.DEV && query.get('view') === 'pop') {
+  // 開発用：ポップな字ですべての名前を並べて、足りない字がないか調べる
+  import('./dev/popView.js').then((m) => m.mount(query));
 } else if (import.meta.env.DEV && query.get('view') === 'battle') {
   // 開発用：戦闘画面をデモの軍ですぐ開く（&team=blue&map=...&tick=N&pause=1）
   import('./dev/battleView.js').then((m) => m.mount(query));

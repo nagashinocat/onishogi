@@ -42,7 +42,6 @@
 .kd-pop-title {
   font-size: 38px; font-weight: 900; color: #ffd23f; letter-spacing: 0.04em;
   -webkit-text-stroke: 7px #e8455a; paint-order: stroke fill; text-shadow: 0 4px 0 #a82a3a;
-  animation: kd-bounce 0.6s cubic-bezier(.3,1.8,.5,1) both;
 }
 .kd-pop-kind { margin-top: 6px; font-size: 13px; font-weight: 900; color: #fff; background: #3a3550cc; border-radius: 12px; padding: 2px 12px; }
 .kd-flip { width: 118px; perspective: 600px; margin-top: 6px; }

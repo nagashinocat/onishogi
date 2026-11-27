@@ -7,11 +7,12 @@
 //   node tools/screenshot.mjs --menu           # タイトルとステージ選択：title / stages（其の一・二をクリア済みで）
 //   node tools/screenshot.mjs --result         # 結果と挑戦状：result-win / -lose / -challenge / -sender、challenge-intro / -broken / -code / -make
 //   node tools/screenshot.mjs --cards          # カード・図鑑・見つける楽しみ：cards-*.png
+//   node tools/screenshot.mjs --pop            # ポップな文字：pop-glyphs / pop-title / pop-banner-scheme / pop-ultimate / pop-discovery
 //   node tools/screenshot.mjs --final          # 通しの確認：本物の流れで遊んで final-*.png を撮り、エラー・コマ数・メモリ・小さいボタンを調べる
 //   node tools/screenshot.mjs "<query>" out.png  # 任意のクエリ(例 "view=scene&map=kawa")を撮って保存
 import puppeteer from 'puppeteer-core';
 import { createServer } from 'vite';
-import { mkdirSync, renameSync, unlinkSync } from 'node:fs';
+import { mkdirSync, renameSync, unlinkSync, existsSync, readFileSync } from 'node:fs';
 import sharp from 'sharp';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -28,6 +29,26 @@ export async function withBrowser(fn) {
     headless: true,
     args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
   });
+  // この環境から fonts.googleapis.com / fonts.gstatic.com には出られないので、ポップな字だけ手元のファイルで代わりに答える。
+  // 手元のファイル（google/fonts の MochiyPopOne-Regular.ttf）は POP_FONT_FILE で指す。なければ何もしない（代わりの字で撮れる）
+  const popFont = process.env.POP_FONT_FILE || '/tmp/fonts/MochiyPopOne-Regular.ttf';
+  if (existsSync(popFont)) {
+    const bytes = readFileSync(popFont);
+    const open = browser.newPage.bind(browser);
+    browser.newPage = async (...a) => {
+      const page = await open(...a);
+      await page.setRequestInterception(true);
+      page.on('request', (req) => {
+        const u = req.url();
+        if (u.startsWith('https://fonts.googleapis.com/')) {
+          req.respond({ status: 200, contentType: 'text/css', headers: { 'access-control-allow-origin': '*' }, body: "@font-face{font-family:'Mochiy Pop One';font-style:normal;font-weight:400;font-display:swap;src:url(https://fonts.gstatic.com/s/mochiypopone/local.ttf) format('truetype');}" });
+        } else if (u.startsWith('https://fonts.gstatic.com/')) {
+          req.respond({ status: 200, contentType: 'font/ttf', headers: { 'access-control-allow-origin': '*' }, body: bytes });
+        } else req.continue();
+      });
+      return page;
+    };
+  }
   try {
     return await fn({ url, browser });
   } finally {
@@ -209,6 +230,38 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
       renameSync(`${f}.tmp`, f);
     }
+  } else if (mode === '--pop') {
+    // ポップな文字：pop-glyphs（全部の名前）/ pop-title / pop-banner-scheme / pop-ultimate / pop-discovery
+    const FX = 'view=fx&mode=gallery&dom=950';
+    const shots = [
+      ['view=pop', 'pop-glyphs', { width: 390, height: 1250, deviceScaleFactor: 2 }],
+      ['view=title&clear=s1', 'pop-title'],
+      [`${FX}&shot=schemes&t=0.5`, 'pop-banner-scheme'],
+      [`${FX}&shot=ultimate&id=hyappatsu&t=0.5`, 'pop-ultimate'],
+    ];
+    await withBrowser(async ({ url, browser }) => {
+      for (const [q, name, vp] of shots) {
+        const f = resolve(outDir, `${name}.png`);
+        await shoot(browser, url, q, f, vp);
+        await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
+        renameSync(`${f}.tmp`, f);
+      }
+      // 「新発見！」：戦いは止めたまま、ポップだけ動かして、はずんで出きったところを撮る
+      const page = await browser.newPage();
+      page.on('pageerror', (e) => console.error('pageerror:', e.message));
+      await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
+      await page.goto(`${url}?view=battle&fresh=1&tick=612&pause=1`, { waitUntil: 'load' });
+      await page.waitForFunction('window.__ready === true', { timeout: 60000 });
+      await page.waitForSelector('.kd-pop');
+      await page.evaluate(() => document.querySelector('.kd-pop').classList.remove('paused'));
+      await new Promise((r) => setTimeout(r, 1500));
+      const f = resolve(outDir, 'pop-discovery.png');
+      await page.screenshot({ path: f, type: 'png' });
+      await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
+      renameSync(`${f}.tmp`, f);
+      console.log('saved', f);
+      await page.close();
+    });
   } else if (mode === '--menu') {
     const shots = [['view=title', 'title'], ['view=stages&clear=s1,s2', 'stages']];
     await withBrowser(async ({ url, browser }) => {

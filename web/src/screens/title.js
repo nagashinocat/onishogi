@@ -3,6 +3,7 @@
 // params: { onReady?（絵が描けたら、または描けなかったら呼ぶ）, notice?（上に出すお知らせ）, sheet?: 'code'（開発・撮影用） }
 import * as THREE from 'three';
 import '../ui/menu.css';
+import { popChars } from '../ui/popFont.js';
 import { showScreen } from '../router.js';
 import { getOniModels, releaseOniModelsGpu } from '../render/modelCache.js';
 import { riggedTemplate, instantiate } from '../render/units.js';
@@ -155,7 +156,7 @@ export function mount(root, params = {}) {
   const screen = el('div', 'menu-screen tt-screen');
 
   const logo = el('div', 'tt-logo');
-  logo.append(el('div', 'tt-kana', 'おにがっせん'), el('h1', 'tt-name', '鬼合戦'), el('div', 'tt-tag', '10体の鬼と、陣形と、計略と。'));
+  logo.append(el('div', 'tt-kana', 'おにがっせん'), popChars(el('h1', 'tt-name'), '鬼合戦', 0.12), el('div', 'tt-tag', '10体の鬼と、陣形と、計略と。'));
 
   const art = el('div', 'tt-art');
   const canvas = el('canvas', 'tt-canvas');

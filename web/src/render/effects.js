@@ -5,6 +5,7 @@
 // 見せてよいもの／いけないもの：相手の落とし穴・相手の将のボーナス名・相手が受けたダメージの数字は出さない。
 // 相手の伏兵・奇襲・落とし穴の計略は、場所がわかる絵（土煙・魔法陣）を出さない（帯の名前だけ）。
 // 軽く保つため、形・マテリアル・スプライトは使い回し（プール）、粒の数には上限をつける。
+import { popChars, prefersReducedMotion } from '../ui/popFont.js';
 import * as THREE from 'three';
 import { terrainAt, FORTS } from '../../../src/sim/maps.js';
 import { SCHEMES } from '../../../src/sim/schemes.js';
@@ -249,24 +250,30 @@ export function createEffects(target, viewTeam = 'red') {
     return { obj, mat };
   });
   function textTexture(text) {
-    let t = labelTex.get(text);
+    // ポップな字が読めていればそれで（読めていなければ代わりの字。あとで読めたら作りなおす）
+    let popReady = false;
+    try { popReady = [...document.fonts].some((f) => f.family.replace(/"/g, '') === 'Mochiy Pop One' && f.status === 'loaded'); } catch { /* 代わりの字 */ }
+    const key = `${popReady ? 'p' : 's'}:${text}`;
+    let t = labelTex.get(key);
     if (t) return t;
+    const font = `${popReady ? 400 : 700} 34px ${popReady ? '"Mochiy Pop One", ' : ''}system-ui, "Hiragino Sans", "Noto Sans CJK JP", sans-serif`;
     const c = document.createElement('canvas');
     const g0 = c.getContext('2d');
-    g0.font = '700 34px system-ui, "Hiragino Sans", "Noto Sans CJK JP", sans-serif';
+    g0.font = font;
     const w = Math.ceil(g0.measureText(text).width) + 28;
     c.width = w; c.height = 52;
     const g = c.getContext('2d');
-    g.font = '700 34px system-ui, "Hiragino Sans", "Noto Sans CJK JP", sans-serif';
+    g.font = font;
     g.textBaseline = 'middle';
     g.fillStyle = 'rgba(30,30,50,0.62)';
     g.beginPath(); g.roundRect(0, 4, w, 44, 22); g.fill();
-    g.fillStyle = '#ffe9a0'; g.strokeStyle = 'rgba(20,20,40,0.9)'; g.lineWidth = 3;
+    g.lineJoin = 'round';
+    g.fillStyle = '#ffe14a'; g.strokeStyle = '#e8455a'; g.lineWidth = 6;
     g.strokeText(text, 14, 27); g.fillText(text, 14, 27);
     const tx = new THREE.CanvasTexture(c);
     tx.colorSpace = THREE.SRGBColorSpace;
     t = { tex: tx, aspect: w / 52 };
-    labelTex.set(text, t);
+    labelTex.set(key, t);
     return t;
   }
 
@@ -693,23 +700,29 @@ export function createEffects(target, viewTeam = 'red') {
     const ov = ensureOverlay();
     const mine = team === own;
     const el = document.createElement('div');
-    const edge = mine ? '#ffd23f' : '#ff5a5a';
-    el.style.cssText = `position:absolute;left:0;right:0;top:${100 + activeBanners * 58}px;height:50px;display:flex;align-items:center;justify-content:center;gap:10px;`
-      + `background:linear-gradient(90deg,rgba(20,20,40,0),rgba(20,20,40,0.82) 14%,rgba(20,20,40,0.82) 86%,rgba(20,20,40,0));`
-      + `border-top:2px solid ${edge};border-bottom:2px solid ${edge};color:#fff;font:800 28px/1 system-ui,"Hiragino Sans","Noto Sans CJK JP",sans-serif;`
-      + 'letter-spacing:0.08em;text-shadow:0 2px 6px rgba(0,0,0,0.7);';
+    el.className = 'fx-banner';
+    el.style.top = `${100 + activeBanners * 64}px`;
+    // 自軍は黄色い字に赤い縁、敵は薄い桃色の字に紫の縁
+    el.style.setProperty('--edge', mine ? '#ffd23f' : '#ff5a5a');
+    el.style.setProperty('--fill', mine ? '#ffe14a' : '#ffd6e0');
+    el.style.setProperty('--stroke', mine ? '#e8455a' : '#5a2a9a');
+    el.style.setProperty('--shade', mine ? '#a82a3a' : '#2e1060');
     if (!mine) {
       const tag = document.createElement('span');
+      tag.className = 'fx-banner-tag';
       tag.textContent = '敵';
-      tag.style.cssText = 'font-size:15px;background:#ff5a5a;border-radius:10px;padding:3px 9px;letter-spacing:0;';
       el.appendChild(tag);
     }
     const t = document.createElement('span');
-    t.textContent = text;
+    t.className = 'fx-banner-text';
+    popChars(t, text, 0.05);
     el.appendChild(t);
     ov.appendChild(el);
     activeBanners++;
-    const anim = el.animate([
+    const calm = prefersReducedMotion();
+    const anim = el.animate(calm ? [
+      { opacity: 0 }, { opacity: 1, offset: 0.14 }, { opacity: 1, offset: 0.82 }, { opacity: 0 },
+    ] : [
       { transform: 'translateX(-60%)', opacity: 0 },
       { transform: 'translateX(0)', opacity: 1, offset: 0.14 },
       { transform: 'translateX(0)', opacity: 1, offset: 0.82 },
@@ -731,18 +744,23 @@ export function createEffects(target, viewTeam = 'red') {
     fa.onfinish = fa.oncancel = () => flash.remove();
     const name = ULTIMATE_BY_ID[id]?.name ?? id;
     const big = document.createElement('div');
-    big.textContent = `${name}！`;
-    big.style.cssText = 'position:absolute;left:0;right:0;top:34%;text-align:center;color:#fff;'
-      + `font:900 44px/1.1 system-ui,"Hiragino Sans","Noto Sans CJK JP",sans-serif;letter-spacing:0.06em;-webkit-text-stroke:2px ${team === own ? '#b8590a' : '#a01818'};`
-      + 'text-shadow:0 4px 14px rgba(0,0,0,0.6),0 0 24px rgba(255,255,255,0.9);';
-    if (team !== own) {
-      const sub = document.createElement('div');
+    big.className = 'fx-ult-name';
+    const mine = team === own;
+    big.style.setProperty('--fill', mine ? '#fff35a' : '#ffe0e8');
+    big.style.setProperty('--stroke', mine ? '#ff5a1f' : '#7a1a9a');
+    big.style.setProperty('--shade', mine ? '#a8300a' : '#3a0a5a');
+    if (!mine) {
+      const sub = document.createElement('span');
+      sub.className = 'fx-ult-sub';
       sub.textContent = '敵の必殺技';
-      sub.style.cssText = 'font-size:16px;-webkit-text-stroke:0;margin-bottom:6px;color:#ffd0d0;';
-      big.prepend(sub);
+      big.appendChild(sub);
     }
+    popChars(big, `${name}！`, 0.06);
     ov.appendChild(big);
-    const ba = big.animate([
+    const calm = prefersReducedMotion();
+    const ba = big.animate(calm ? [
+      { opacity: 0 }, { opacity: 1, offset: 0.18 }, { opacity: 1, offset: 0.8 }, { opacity: 0 },
+    ] : [
       { transform: 'scale(2.2)', opacity: 0 },
       { transform: 'scale(1)', opacity: 1, offset: 0.18 },
       { transform: 'scale(1.04)', opacity: 1, offset: 0.8 },

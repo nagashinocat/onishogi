@@ -4,6 +4,7 @@
 //   createDiscoveryPop(container) … 「新発見！」とカードがくるっと表になる演出。push(cards) で順に出す
 import './cards.css';
 import { el } from './dom.js';
+import { popChars } from './popFont.js';
 import { openSheet } from './sheet.js';
 import { cardArtSvg, cardBackSvg, KIND_COLORS } from './cardArt.js';
 import { KIND_NAMES } from '../game/discovery.js';
@@ -84,7 +85,7 @@ export function createDiscoveryPop(container) {
     if (disposed || queue.length === 0) return;
     const card = queue.shift();
     const box = el('div', 'kd-pop');
-    const title = el('div', 'kd-pop-title', '新発見！');
+    const title = popChars(el('div', 'kd-pop-title'), '新発見！', 0.07);
     const flip = el('div', 'kd-flip');
     const inner = el('div', 'kd-flip-inner');
     const back = cardEl(card, { known: false, size: 'm' });

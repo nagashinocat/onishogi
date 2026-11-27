@@ -1,0 +1,73 @@
+/* ポップな文字：丸く太い字（Mochiy Pop One は 400 だけ。太字にすると作り太字でつぶれるので font-weight は 400 に固定）
+   ＋ 色の縁取り（paint-order で外側に出す）＋ ずらした影 ＋ はずむ登場。読めないときは丸ゴシック → ゴシックの順。 */
+:root {
+  --pop-font: "Mochiy Pop One", "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic", sans-serif;
+  --sys-font: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+}
+.pop, .pop-ch, .tt-name, .kd-pop-title, .rs-reward-title, .rs-big, .menu-btn, .bt-ult, .bt-scheme, .fx-banner-text, .fx-ult-name {
+  font-family: var(--pop-font);
+}
+.menu-btn, .bt-ult, .bt-scheme, .rs-big, .tt-name, .kd-pop-title, .rs-reward-title, .fx-banner-text, .fx-ult-name { font-weight: 400; }
+.menu-btn-sub, .fx-ult-sub { font-family: var(--sys-font); font-weight: 700; }
+
+/* 1文字ずつ、はずんで出てくる */
+.pop-ch {
+  display: inline-block; white-space: pre; transform-origin: 50% 80%;
+  animation: pop-ch-in 0.55s var(--d, 0s) cubic-bezier(.3, 1.9, .5, 1) both;
+}
+.pop-ch:nth-child(odd) { --tilt: -7deg; }
+.pop-ch:nth-child(even) { --tilt: 6deg; }
+@keyframes pop-ch-in { from { transform: translateY(-0.5em) scale(0.2) rotate(var(--tilt, 0deg)); opacity: 0; } 60% { opacity: 1; } to { transform: none; opacity: 1; } }
+
+/* タイトルのロゴ：黄色い字に濃い縁取り、赤と青のずらし影 */
+.tt-name {
+  color: #ffd84a; -webkit-text-stroke: 8px #3a3550; paint-order: stroke fill; letter-spacing: 0.1em; padding-left: 0.1em;
+  text-shadow: -2px 6px 0 #3a3550, 4px 8px 0 #5a9bff;
+}
+.tt-name .pop-ch:nth-child(1) { color: #ff8a5a; }
+.tt-name .pop-ch:nth-child(3) { color: #7fd4ff; }
+@keyframes pop-logo { from { transform: scale(0.3) rotate(-10deg); opacity: 0; } to { transform: none; opacity: 1; } }
+.tt-tag { margin-top: 12px; }
+.tt-kana { font-family: var(--pop-font); font-weight: 400; }
+
+/* ボタン：丸く太い字。押すとぷにっと縮む */
+.menu-btn { letter-spacing: 0.05em; transition: transform 0.12s cubic-bezier(.3, 1.8, .5, 1); }
+.menu-btn.primary { -webkit-text-stroke: 4px #b93a4a; paint-order: stroke fill; text-shadow: 0 2px 0 #b93a4a; }
+.menu-btn.primary .menu-btn-sub { -webkit-text-stroke: 0; text-shadow: none; }
+.menu-btn:active { transform: translateY(2px) scale(0.97); }
+.bt-ult.ready { -webkit-text-stroke: 4px #a82a3a; paint-order: stroke fill; letter-spacing: 0.04em; }
+.bt-scheme { letter-spacing: 0.03em; }
+
+/* 新発見！・ごほうび */
+.kd-pop-title {
+  color: #ffe14a; font-size: 40px; -webkit-text-stroke: 9px #e8455a; paint-order: stroke fill; letter-spacing: 0.04em;
+  text-shadow: 0 5px 0 #a82a3a, 0 0 18px #fff8;
+}
+.rs-reward-title { -webkit-text-stroke: 7px #e8455a; font-size: 24px; letter-spacing: 0.04em; }
+.rs-big { -webkit-text-stroke: 7px #fff; paint-order: stroke fill; text-shadow: 0 4px 0 #3a355033; animation: pop-logo 0.6s cubic-bezier(.3, 1.8, .5, 1) both; }
+
+/* 戦闘中の計略の帯・必殺技（effects.js が作る） */
+.fx-banner {
+  position: absolute; left: 0; right: 0; height: 56px; display: flex; align-items: center; justify-content: center; gap: 10px;
+  background: linear-gradient(90deg, rgba(20, 20, 40, 0), rgba(20, 20, 40, 0.8) 14%, rgba(20, 20, 40, 0.8) 86%, rgba(20, 20, 40, 0));
+  border-top: 3px solid var(--edge); border-bottom: 3px solid var(--edge);
+}
+.fx-banner-text {
+  font-size: 32px; line-height: 1.1; letter-spacing: 0.06em; color: var(--fill); -webkit-text-stroke: 8px var(--stroke); paint-order: stroke fill;
+  text-shadow: 0 4px 0 var(--shade);
+}
+.fx-banner-tag { font-family: var(--pop-font); font-size: 15px; background: #ff5a5a; border-radius: 10px; padding: 3px 9px; letter-spacing: 0; }
+.fx-ult-name {
+  position: absolute; left: 0; right: 0; top: 33%; text-align: center; line-height: 1.1; letter-spacing: 0.05em;
+  font-size: 54px; color: var(--fill); -webkit-text-stroke: 12px var(--stroke); paint-order: stroke fill;
+  text-shadow: 0 6px 0 var(--shade), 0 0 28px #fff;
+}
+.fx-ult-name .pop-ch { padding: 0 0.01em; }
+.fx-ult-sub { display: block; font-size: 16px; color: #ffd0d0; -webkit-text-stroke: 0; margin-bottom: 8px; text-shadow: 0 2px 6px #000a; letter-spacing: 0.1em; }
+
+/* 動きを減らす設定では、はずまず、その場で出す */
+@media (prefers-reduced-motion: reduce) {
+  .pop-ch, .rs-big, .kd-pop-title, .rs-reward { animation: none !important; }
+  .menu-btn { transition: none; }
+  .bt-ult.ready { animation: none; }
+}
