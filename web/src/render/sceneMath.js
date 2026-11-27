@@ -86,14 +86,41 @@ export function fitCamera(camera, aspect, points, { top = FRAME.top, bottom = FR
   return best.dist;
 }
 
-// NDC (-1〜1) の点から出る光線が地面(y=0)に当たる場所を表示座標で返す。当たらなければ null。
-export function rayToDisplay(camera, ndcX, ndcY) {
+// 光線(origin, direction)が、高さ heightAt(表示x, 表示y) の地面に当たる場所を表示座標で返す（高台・壁の上に触れたときのずれを直す）。
+// まず y=0 の面との交点を出し、その場所の高さの面でもう一度当てる、を数回くり返す。当たらなければ null。
+export function intersectTerrain(origin, direction, heightAt = null, iterations = 4) {
+  if (direction.y >= -1e-6) return null;
+  let h = 0;
+  let hit = null;
+  for (let i = 0; i < (heightAt ? iterations : 1); i++) {
+    const t = (h - origin.y) / direction.y;
+    if (t < 0) return hit;
+    hit = worldToDisplay(origin.x + direction.x * t, origin.z + direction.z * t);
+    if (!heightAt) break;
+    const nh = heightAt(hit.x, hit.y) || 0;
+    if (Math.abs(nh - h) < 1e-6) break;
+    h = nh;
+  }
+  return hit;
+}
+
+// 表示座標の地形(zones は zoneToDisplay 済み)から、その場所の高さを返す関数を作る。壁 > 高台 > 平地。
+export function makeHeightAt(zones, { high, wall }) {
+  return (x, y) => {
+    let h = 0;
+    for (const z of zones) {
+      if (!(z.x0 <= x && x <= z.x1 && z.y0 <= y && y <= z.y1)) continue;
+      if (z.type === 'wall') h = Math.max(h, wall);
+      else if (z.type === 'high') h = Math.max(h, high);
+    }
+    return h;
+  };
+}
+
+// NDC (-1〜1) の点から出る光線が地面に当たる場所を表示座標で返す。当たらなければ null。
+export function rayToDisplay(camera, ndcX, ndcY, heightAt = null) {
   camera.updateMatrixWorld(true);
   const ray = new THREE.Raycaster();
   ray.setFromCamera({ x: ndcX, y: ndcY }, camera);
-  const { origin, direction } = ray.ray;
-  if (direction.y >= -1e-6) return null;
-  const t = -origin.y / direction.y;
-  if (t < 0) return null;
-  return worldToDisplay(origin.x + direction.x * t, origin.z + direction.z * t);
+  return intersectTerrain(ray.ray.origin, ray.ray.direction, heightAt);
 }

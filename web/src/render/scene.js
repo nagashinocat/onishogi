@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { MAPS, FORTS, FORT_RADIUS } from '../../../src/sim/maps.js';
-import { displayToWorld, zoneToDisplay, fitCamera, rayToDisplay, FIELD_CORNERS, FIELD } from './sceneMath.js';
+import { displayToWorld, zoneToDisplay, fitCamera, rayToDisplay, makeHeightAt, FIELD_CORNERS, FIELD } from './sceneMath.js';
 
 const FOREST_LEAF_OPACITY = 0.55;
 
@@ -349,12 +349,13 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
   // 戦場の外でも切り詰めない（呼び出し側で snapOrder すること）。青で操作するときは、
   // 返った値を game/coords.js の toSim('blue', x, y) でシミュレーションの座標にしてから使う。
   // 地面に当たらない（空）か、キャンバスの大きさが 0 のときは null。
+  const heightAt = makeHeightAt(map.zones.map((z) => zoneToDisplay(viewTeam, z)), { high: HIGH_HEIGHT, wall: WALL_HEIGHT });
   function pick(clientX, clientY) {
     const r = canvas.getBoundingClientRect();
     if (!r.width || !r.height) return null;
     const nx = ((clientX - r.left) / r.width) * 2 - 1;
     const ny = -(((clientY - r.top) / r.height) * 2 - 1);
-    const hit = rayToDisplay(camera, nx, ny);
+    const hit = rayToDisplay(camera, nx, ny, heightAt);
     return hit ? { x: hit.x, y: hit.y } : null;
   }
 

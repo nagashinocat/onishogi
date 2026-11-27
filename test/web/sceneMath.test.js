@@ -93,3 +93,24 @@ test('戦闘画面の低い見下ろし角（BATTLE_PITCH）でも、戦場が�
     }
   }
 });
+
+test('高台・壁の上に触れたときは、その高さの面で当てる（地面(y=0)で当てると手前にずれる）', async () => {
+  const { intersectTerrain, makeHeightAt } = await import('../../web/src/render/sceneMath.js');
+  const origin = { x: 0, y: 20, z: 20 };
+  const dir = new THREE.Vector3(0, -Math.sin(Math.PI / 4), -Math.cos(Math.PI / 4)).normalize();
+  const flat = intersectTerrain(origin, dir);
+  const zones = [{ type: 'high', x0: 0, y0: 0, x1: 20, y1: 40 }];
+  const hAt = makeHeightAt(zones, { high: 1.2, wall: 2.4 });
+  const high = intersectTerrain(origin, dir, hAt);
+  // 高さ 1.2 の面に当たる点は、光線の上でその高さにある点
+  const t = (1.2 - origin.y) / dir.y;
+  const expect = worldToDisplay(origin.x + dir.x * t, origin.z + dir.z * t);
+  assert.ok(Math.abs(high.y - expect.y) < 1e-9);
+  assert.ok(Math.abs(high.y - flat.y) > 0.5); // 実際にずれる
+  // 平地なら今まで通り
+  const same = intersectTerrain(origin, dir, makeHeightAt([], { high: 1.2, wall: 2.4 }));
+  assert.ok(Math.abs(same.y - flat.y) < 1e-9);
+  // 壁は高さ 2.4
+  assert.equal(makeHeightAt([{ type: 'wall', x0: 1, y0: 1, x1: 2, y1: 2 }], { high: 1.2, wall: 2.4 })(1.5, 1.5), 2.4);
+  assert.equal(makeHeightAt([{ type: 'wall', x0: 1, y0: 1, x1: 2, y1: 2 }], { high: 1.2, wall: 2.4 })(5, 5), 0);
+});
