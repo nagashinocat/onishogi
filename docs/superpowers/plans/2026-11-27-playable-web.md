@@ -212,7 +212,7 @@ tools/screenshot.mjs          puppeteer-core で各画面を撮る
 
 **Files:** Create `web/src/game/discovery.js`, `web/src/ui/cards.js`, `web/src/ui/cardArt.js`, `web/src/screens/zukan.js`, `test/web/discovery.test.js`。Modify 作戦画面・戦闘画面・結果画面・タイトル
 - `discovery.js`（DOM なし）：
-  - `CARD_CATALOG`：全カード `{ kind: 'scheme'|'generalBonus'|'formationBonus'|'ultimate'|'formation', id, name, text, condition, basic: boolean }`。基本は14章のとおり
+  - `CARD_CATALOG`：全カード `{ kind: 'scheme'|'generalBonus'|'formationBonus'|'ultimate'|'formation', id, name, text, condition, hint, basic: boolean }`。`hint` は裏向きのときに見せる、なぞなぞ風に少しぼかした日本語のヒント（隠れたカードには必ずつける）。基本は14章のとおり
   - `loadDiscovered() / saveDiscovered()`：localStorage（try/catch。失敗したらその場だけの記憶）
   - `isKnown(kind, id)`、`discover(kind, id) -> boolean（新しく見つけたら true）`、`unlockedSchemes()`
   - `discoveriesFromTick({ events, battle, myTeam, formationBonusesActive })`：自軍の将ボーナスの初発動・自軍の陣形ボーナスの初成立・敵の計略の発動（名前だけのイベントも含む）・自軍の必殺技、から新しい発見のリストを返す
@@ -220,7 +220,7 @@ tools/screenshot.mjs          puppeteer-core で各画面を撮る
 - 作戦画面：計略は見つけたものだけ選べる。見つけていない計略は裏向きのカードで、押せない。陣形ボーナスと将ボーナスは、見つけたものだけ名前を出し、見つけていないものは出さない（効果は出る）
 - 戦闘中：初めて見つけたら「新発見！」のポップな演出（カードがくるっと表になる）。結果画面に、その試合で見つけたカードを並べる
 - カードの絵：`cardArt.js` にカードごとの小さな SVG を作る（炎・岩・背中合わせの2体・盾の列・薬瓶・旗・波・煙・穴・柵、など）。かわいい丸い形、カードの種類ごとに枠の色を変える
-- 図鑑：タイトルから入れる。種類ごとのタブ、見つけた枚数／全部
+- 図鑑：タイトルから入れる。種類ごとのタブ、見つけた枚数／全部。裏向きのカードは「？？？」とヒントを見せる（作戦画面の裏向きの計略カードも同じ）
 - テスト：「基本のカードは最初から見える」「隠れた計略は作戦画面で選べない」「自軍の将ボーナスの初発動で見つかる、2回目は新発見にならない」「敵の計略を見たら覚える」「ステージをクリアすると、そのステージの敵の計略を覚える」「保存できなくても例外を出さない」
 - [ ] テスト → 実装 → 撮って確認 → コミット `feat: cards, zukan and discovery`
 
