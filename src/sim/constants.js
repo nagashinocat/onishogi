@@ -26,3 +26,6 @@ export const FORT_HP = 600;
 export const UNIT_RADIUS = 0.4;
 
 export const GROWTH = { perKill: 0.1, scalePerKill: 0.08, maxKills: 5 };
+
+// ヒーラーの薬エリア。perSec は1秒あたりの回復量
+export const HEAL = { castRange: 6, radius: 3, perSec: 6, durationTicks: 80, cooldownTicks: 120 };
