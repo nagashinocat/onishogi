@@ -44,3 +44,8 @@ export const BONUS_RULES = deepFreeze({ loneRadius: 5, nearEnemyRadius: 3, ambus
 
 // 地形と遠距離：高台で射程が伸び、森では縮む。森の中の敵はこの距離より遠いと見えない
 export const TERRAIN_RULES = deepFreeze({ highRangeMul: 1.4, forestRangeMul: 0.6, forestSightRange: 4 });
+
+// 毒ゾーンが中の敵につける noHeal の長さ（tick）
+export const POISON_NOHEAL_TICKS = 20;
+// 寄り道（route）の先頭に着いたとみなす距離（m）
+export const ROUTE_ARRIVE_DIST = 0.3;

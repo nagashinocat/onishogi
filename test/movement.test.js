@@ -33,7 +33,7 @@ test('川では遅い', () => {
 
 test('スロー中は半分の速さ', () => {
   const a = mk({ y: 5 });
-  const b = mk({ y: 5, slowUntil: 100 });
+  const b = mk({ y: 5, speedMul: 0.5 });
   for (let t = 0; t < 20; t++) {
     moveToward(a, { x: 10, y: 38 }, MAPS.heigen, DT, t);
     moveToward(b, { x: 10, y: 38 }, MAPS.heigen, DT, t);

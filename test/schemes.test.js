@@ -37,7 +37,7 @@ function setup() {
     forts: { red: { hp: 600 }, blue: { hp: 600 } },
     armies: { red: army, blue: { schemes: [], strategist: null } },
     schemeUsed: { red: [false, false], blue: [] },
-    pendingSchemes: [], fireZones: [],
+    pendingSchemes: [], zones: [],
   };
 }
 const cast = (b, scheme, x, y) => ({ tick: b.tick, kind: 'scheme', scheme, x, y });
@@ -88,18 +88,18 @@ test('火計：60刻み後に発動し、味方は燃えない', () => {
   b.tick = 59;
   tickSchemes(b);
   assert.equal(b.units[6].hp, ROLE_STATS.melee.hp);
-  assert.equal(b.fireZones.length, 0);
+  assert.equal(b.zones.length, 0);
   b.tick = 60;
   tickSchemes(b);
   assert.deepEqual(b.events.at(-1), { tick: 60, type: 'scheme', team: 'red', id: 'kakei', x: 10, y: 20 });
-  assert.deepEqual(b.fireZones, [{ team: 'red', x: 10, y: 20, untilTick: 160 }]);
+  assert.deepEqual(b.zones, [{ kind: 'fire', team: 'red', x: 10, y: 20, radius: 4, untilTick: 160, dps: 8, source: 'kakei' }]);
   assert.equal(b.units[6].hp, ROLE_STATS.melee.hp - 8 / 20);
   assert.equal(b.units[7].hp, ROLE_STATS.melee.hp - 8 / 20);
   assert.equal(b.units[8].hp, ROLE_STATS.melee.hp); // 半径4の外
   assert.equal(ally.hp, ROLE_STATS.melee.hp);
   b.tick = 160;
   tickSchemes(b);
-  assert.equal(b.fireZones.length, 0);
+  assert.equal(b.zones.length, 0);
   assert.ok(Math.abs(b.units[6].hp - (ROLE_STATS.melee.hp - 16 / 20)) < 1e-9); // 160 の刻みまで燃えて、その後に消える
   b.tick = 161;
   tickSchemes(b);
@@ -141,8 +141,8 @@ test('落石は遅くする（slowUntil）', () => {
   applySchemeOrder(b, 'red', cast(b, 1, 10, 20));
   b.tick = 60;
   tickSchemes(b);
-  assert.equal(b.units[6].slowUntil, 120);
-  assert.equal(b.units[8].slowUntil, 0);
+  assert.deepEqual(b.units[6].effects, [{ kind: 'speed', value: 0.5, untilTick: 120, source: 'rakuseki' }]);
+  assert.deepEqual(b.units[8].effects ?? [], []);
 });
 
 test('計略で倒しても kill は from null で、誰も成長しない', () => {

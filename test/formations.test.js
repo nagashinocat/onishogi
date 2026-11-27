@@ -55,7 +55,9 @@ test('ユニットの形と陣の中心', () => {
     id: 7, team: 'red', slot: 2, role: 'melee', x: r[2].x, y: r[2].y,
     hp: ROLE_STATS.melee.hp, maxHp: ROLE_STATS.melee.hp, baseMaxHp: ROLE_STATS.melee.hp, atk: 18, baseAtk: 18, range: 1.2, speed: ROLE_STATS.melee.speed, attackTicks: 20,
     kills: 0, scale: 1, isGeneral: false, isStrategist: false, alive: true,
-    busyUntil: 0, attackReadyAt: 0, lastDamageDealtAt: -Infinity, slowUntil: 0, bonuses: [], atkMul: 1, takenMul: 1,
+    busyUntil: 0, attackReadyAt: 0, lastDamageDealtAt: -Infinity, diedAt: null, bonuses: [], effects: [], route: [],
+    atkMul: 1, takenMul: 1, speedMul: 1, rangeMul: 1, attackRateMul: 1, healMul: 1, rangedTakenMul: 1, firstHitMul: 1,
+    rooted: false, noHeal: false, hiddenRadius: null,
   });
   assert.equal(r[1].isGeneral, true);
 });

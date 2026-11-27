@@ -1,6 +1,7 @@
-// ヒーラーの薬エリア。置く（resolveHealers）と、中の味方を回復する（tickHealZones）。
+// ヒーラーの薬エリアを置く（回復は zones.js の tickZones）。
 
-import { HEAL, TICKS_PER_SEC } from './constants.js';
+import { HEAL } from './constants.js';
+import { addZone } from './zones.js';
 
 const dist = (a, b) => {
   const dx = a.x - b.x;
@@ -21,21 +22,10 @@ export function resolveHealers(battle) {
       if (best === null || u.hp * best.maxHp < best.hp * u.maxHp) best = u;
     }
     if (best === null) continue;
-    battle.healZones.push({ team: healer.team, x: best.x, y: best.y, untilTick: tick + HEAL.durationTicks });
+    addZone(battle, {
+      kind: 'heal', team: healer.team, x: best.x, y: best.y, radius: HEAL.radius, untilTick: tick + HEAL.durationTicks, source: 'healer',
+    });
     battle.events.push({ tick, type: 'heal-zone', from: healer.id, x: best.x, y: best.y });
     healer.attackReadyAt = tick + HEAL.cooldownTicks;
   }
-}
-
-export function tickHealZones(battle) {
-  const { tick, units } = battle;
-  const amount = HEAL.perSec / TICKS_PER_SEC;
-  for (const zone of battle.healZones) {
-    for (const u of units) {
-      if (!u.alive || u.team !== zone.team) continue;
-      if (dist(u, zone) > HEAL.radius) continue;
-      u.hp = Math.min(u.maxHp, u.hp + amount);
-    }
-  }
-  battle.healZones = battle.healZones.filter((z) => z.untilTick > tick);
 }

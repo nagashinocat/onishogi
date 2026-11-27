@@ -1,6 +1,6 @@
 // 移動・移動指示・壁の回避。決定性のため + - * / と Math.sqrt/min/max/abs/floor だけを使う。
 
-import { MOVE_ORDER_COOLDOWN, UNIT_RADIUS } from './constants.js';
+import { MOVE_ORDER_COOLDOWN, ROUTE_ARRIVE_DIST, UNIT_RADIUS } from './constants.js';
 import { terrainAt } from './maps.js';
 import { formationOffset } from './formations.js';
 
@@ -63,13 +63,25 @@ export function desiredPoint(unit, teamState, formation, map) {
   return { x, y };
 }
 
+// 寄り道（route）の先頭。0.3m 以内に着いたら外して次へ。なければ null
+export function currentRouteTarget(unit) {
+  const route = unit.route;
+  while (route && route.length > 0) {
+    const dx = route[0].x - unit.x;
+    const dy = route[0].y - unit.y;
+    if (Math.sqrt(dx * dx + dy * dy) > ROUTE_ARRIVE_DIST) return route[0];
+    route.shift();
+  }
+  return null;
+}
+
 export function moveToward(unit, point, map, dt, tick, stopDist = 0) {
-  if (!unit.alive || unit.busyUntil > tick) return;
+  if (!unit.alive || unit.busyUntil > tick || unit.rooted) return;
   const dx = point.x - unit.x;
   const dy = point.y - unit.y;
   const dist = Math.sqrt(dx * dx + dy * dy);
   if (dist <= stopDist) return;
-  const mul = terrainAt(map, unit.x, unit.y).speedMul * (unit.slowUntil > tick ? 0.5 : 1);
+  const mul = terrainAt(map, unit.x, unit.y).speedMul * (unit.speedMul ?? 1);
   const step = Math.min(unit.speed * mul * dt, dist - stopDist);
   if (step <= 0) return;
   const ok = (x, y) => passableSnapped(map, x, y);

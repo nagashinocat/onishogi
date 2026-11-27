@@ -5,10 +5,10 @@ import { createRng } from './rng.js';
 import { validateArmy } from './army.js';
 import { FORTS, MAPS } from './maps.js';
 import { spawnArmy } from './formations.js';
-import { applyMoveOrder, desiredPoint, moveToward, separate, quantizePositions, snapPoint } from './movement.js';
+import { applyMoveOrder, currentRouteTarget, desiredPoint, moveToward, separate, quantizePositions, snapPoint } from './movement.js';
 import { chooseTarget, effectiveRange, resolveAttacks } from './combat.js';
-import { resolveHealers, tickHealZones } from './healing.js';
-import { computeBonuses } from './bonuses.js';
+import { resolveHealers } from './healing.js';
+import { recomputeModifiers } from './modifiers.js';
 import { applySchemeOrder, tickSchemes } from './schemes.js';
 
 const TEAMS = ['red', 'blue'];
@@ -47,8 +47,7 @@ export function createBattle(input) {
       red: armies.red.schemes.map(() => false),
       blue: armies.blue.schemes.map(() => false),
     },
-    healZones: [],
-    fireZones: [],
+    zones: [],
     pendingSchemes: [],
     events: [],
     result: null,
@@ -107,23 +106,21 @@ export function stepBattle(battle, orders) {
     }
   }
 
-  // 2. 将ボーナス
-  for (const team of TEAMS) {
-    const general = units.find((u) => u.team === team && u.isGeneral);
-    const allies = units.filter((u) => u.team === team && u.alive && u !== general);
-    const enemies = units.filter((u) => u.team !== team && u.alive);
-    computeBonuses(general, allies, enemies, map, tick);
-  }
+  // 2. 修正値（将ボーナス → 陣形ボーナス → 効果）
+  recomputeModifiers(battle);
 
   // 3. 移動（全員同時：移動前の位置から全員の移動先を出して、まとめて当てる）
   const snap = units.map((u) => ({ ...u }));
-  const moved = snap.map((me) => {
+  const moved = snap.map((me, i) => {
     if (!me.alive) return null;
     const mover = { ...me };
-    const target = me.atk > 0
+    const detour = currentRouteTarget(units[i]);
+    const target = !detour && me.atk > 0
       ? chooseTarget(me, snap.filter((e) => e.alive && e.team === other(me.team)), map)
       : null;
-    if (target) {
+    if (detour) {
+      moveToward(mover, detour, map, dt, tick, 0);
+    } else if (target) {
       moveToward(mover, target, map, dt, tick, effectiveRange(me, target, map) * 0.9);
     } else {
       moveToward(mover, desiredPoint(me, battle.teams[me.team], battle.armies[me.team].formation, map), map, dt, tick, 0);
@@ -134,10 +131,9 @@ export function stepBattle(battle, orders) {
   separate(units, map);
   quantizePositions(units.filter((u) => u.alive), map);
 
-  // 4〜7. 攻撃・ヒーラー・回復エリアと火・計略
+  // 4〜7. 攻撃・ヒーラー・計略とゾーン（回復エリア・火）
   resolveAttacks(battle);
   resolveHealers(battle);
-  tickHealZones(battle);
   tickSchemes(battle);
 
   // 8. 勝敗

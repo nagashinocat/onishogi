@@ -1,6 +1,9 @@
 // 計略のデータ表と振る舞い。
 
-import { TICKS_PER_SEC, deepFreeze } from './constants.js';
+import { deepFreeze } from './constants.js';
+import { hurtUnit } from './combat.js';
+import { addEffect } from './modifiers.js';
+import { addZone, tickZones } from './zones.js';
 
 export const SCHEMES = deepFreeze({
   kakei: { id: 'kakei', name: '火計', req: { ranged: 3 }, castTicks: 60, radius: 4, durationTicks: 100, dps: 8 },
@@ -34,15 +37,6 @@ const inRadius = (u, x, y, r) => {
   return Math.sqrt(dx * dx + dy * dy) <= r;
 };
 
-function hurt(battle, u, amount) {
-  u.hp -= amount;
-  if (u.hp <= 0) {
-    u.hp = 0;
-    u.alive = false;
-    battle.events.push({ tick: battle.tick, type: 'kill', from: null, to: u.id });
-  }
-}
-
 export function tickSchemes(battle) {
   const tick = battle.tick;
   const rest = [];
@@ -51,22 +45,17 @@ export function tickSchemes(battle) {
     const def = SCHEMES[p.id];
     battle.events.push({ tick, type: 'scheme', team: p.team, id: p.id, x: p.x, y: p.y });
     if (p.id === 'kakei') {
-      battle.fireZones.push({ team: p.team, x: p.x, y: p.y, untilTick: tick + def.durationTicks });
+      addZone(battle, {
+        kind: 'fire', team: p.team, x: p.x, y: p.y, radius: def.radius, untilTick: tick + def.durationTicks, dps: def.dps, source: 'kakei',
+      });
     } else if (p.id === 'rakuseki') {
       for (const u of battle.units) {
         if (!u.alive || u.team === p.team || !inRadius(u, p.x, p.y, def.radius)) continue;
-        u.slowUntil = tick + def.slowTicks;
-        hurt(battle, u, def.damage * u.takenMul);
+        addEffect(u, 'speed', 0.5, tick + def.slowTicks, 'rakuseki');
+        hurtUnit(battle, u, def.damage * u.takenMul);
       }
     }
   }
   battle.pendingSchemes = rest;
-  for (const z of battle.fireZones) {
-    const def = SCHEMES.kakei;
-    for (const u of battle.units) {
-      if (!u.alive || u.team === z.team || !inRadius(u, z.x, z.y, def.radius)) continue;
-      hurt(battle, u, (def.dps / TICKS_PER_SEC) * u.takenMul);
-    }
-  }
-  battle.fireZones = battle.fireZones.filter((z) => z.untilTick > tick);
+  tickZones(battle);
 }

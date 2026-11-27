@@ -11,14 +11,16 @@ const dist = (a, b) => {
 
 // 遠距離だけ地形の影響を受ける
 export function effectiveRange(unit, target, map) {
-  if (unit.role !== 'ranged') return unit.range;
-  let r = unit.range;
+  const base = unit.range * (unit.rangeMul ?? 1);
+  if (unit.role !== 'ranged') return base;
+  let r = base;
   if (terrainAt(map, unit.x, unit.y).high) r *= TERRAIN_RULES.highRangeMul;
   if (terrainAt(map, unit.x, unit.y).forest || terrainAt(map, target.x, target.y).forest) r *= TERRAIN_RULES.forestRangeMul;
   return r;
 }
 
 export function canSee(unit, target, map) {
+  if (target.hiddenRadius != null && dist(unit, target) > target.hiddenRadius) return false;
   if (terrainAt(map, target.x, target.y).forest) return dist(unit, target) <= TERRAIN_RULES.forestSightRange;
   return true;
 }
@@ -43,7 +45,20 @@ export function damage(attacker, target) {
   let mul = 1;
   if (COUNTER[attacker.role] === target.role) mul = COUNTER_MUL;
   else if (COUNTER[target.role] === attacker.role) mul = COUNTERED_MUL;
-  return attacker.atk * attacker.atkMul * mul * target.takenMul;
+  let amount = attacker.atk * attacker.atkMul * mul * target.takenMul * (attacker.firstHitMul ?? 1);
+  if (attacker.role === 'ranged') amount *= target.rangedTakenMul ?? 1;
+  return amount;
+}
+
+// 計略・ゾーンなど、攻撃以外のダメージ。倒れたら kill（from は null）
+export function hurtUnit(battle, u, amount) {
+  u.hp -= amount;
+  if (u.hp <= 0) {
+    u.hp = 0;
+    u.alive = false;
+    u.diedAt = battle.tick;
+    battle.events.push({ tick: battle.tick, type: 'kill', from: null, to: u.id });
+  }
 }
 
 export function applyKill(killer) {
@@ -71,7 +86,7 @@ export function resolveAttacks(battle) {
       continue;
     }
     const enemyTeam = u.team === 'red' ? 'blue' : 'red';
-    if (battle.forts[enemyTeam].hp > 0 && dist(u, FORTS[enemyTeam]) <= u.range + FORT_RADIUS) {
+    if (battle.forts[enemyTeam].hp > 0 && dist(u, FORTS[enemyTeam]) <= u.range * (u.rangeMul ?? 1) + FORT_RADIUS) {
       fortHits.push({ from: u, team: enemyTeam, amount: u.atk * u.atkMul });
     }
   }
@@ -92,8 +107,13 @@ export function resolveAttacks(battle) {
     attackers.add(f.from);
   }
   for (const a of attackers) {
-    a.attackReadyAt = tick + a.attackTicks;
+    a.attackReadyAt = tick + Math.floor(a.attackTicks / (a.attackRateMul ?? 1));
     a.lastDamageDealtAt = tick;
+  }
+  // 最初の一撃を当てたら firstHit は消える
+  for (const h of hits) {
+    if (h.from.effects) h.from.effects = h.from.effects.filter((e) => e.kind !== 'firstHit');
+    h.from.firstHitMul = 1;
   }
 
   const byId = new Map(units.map((u) => [u.id, u]));
@@ -115,6 +135,7 @@ export function resolveAttacks(battle) {
     if (t.hp <= 0) {
       t.hp = 0;
       t.alive = false;
+      t.diedAt = tick;
       killed.push({ t, killer: byId.get(killerId) });
     }
   }
