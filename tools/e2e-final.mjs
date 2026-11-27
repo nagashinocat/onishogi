@@ -63,7 +63,7 @@ export async function runFinal({ url, browser, outDir }) {
   // 文字で探して、その場所を本物のマウスでクリックする
   async function click(page, selector, text) {
     const handle = await page.waitForFunction((sel, t) => [...document.querySelectorAll(sel)]
-      .find((e) => (!t || e.textContent.includes(t)) && e.getBoundingClientRect().width > 0), { timeout: 30000 }, selector, text ?? null);
+      .find((e) => (!t || e.textContent.includes(t)) && e.getBoundingClientRect().width > 0), { timeout: 30000, polling: 50 }, selector, text ?? null);
     const box = await handle.asElement().boundingBox();
     await handle.dispose();
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -80,11 +80,13 @@ export async function runFinal({ url, browser, outDir }) {
     }), ms);
   }
   const tick = (page) => page.evaluate(() => window.__battle?.battle.tick ?? -1);
-  const waitTick = (page, t, timeout = 120000) => page.waitForFunction((t) => (window.__battle?.battle.tick ?? -1) >= t || !!window.__battle?.battle.result, { timeout }, t);
+  const waitTick = (page, t, timeout = 120000) => page.waitForFunction((t) => (window.__battle?.battle.tick ?? -1) >= t || !!window.__battle?.battle.result, { timeout, polling: 50 }, t);
 
   // 戦闘を最後まで：×2、ときどき前へタップ、計略は敵の多いあたりへ、必殺技は光ったら。shotPrefix があれば撮る
   async function playBattle(page, { shotPrefix = null, measure = null } = {}) {
-    await page.waitForFunction(() => window.__battle && !document.querySelector('.bt-loading'), { timeout: 60000 });
+    await page.waitForFunction(() => window.__battle && !document.querySelector('.bt-loading'), { timeout: 60000, polling: 50 });
+    // 撮る戦闘は、操作と撮影が間に合うように開発用のつまみで 1/5 の速さにする（swiftshader は遅い）
+    if (shotPrefix) await page.evaluate(() => { window.__battle.timeScale = 0.2; });
     if (shotPrefix) await save(page, `${shotPrefix}-start`);
     else await click(page, '.bt-speed'); // 撮る戦闘は ×1、ほかは ×2
     await tapAt(page, 195, 380); // 前へ
@@ -104,18 +106,22 @@ export async function runFinal({ url, browser, outDir }) {
       if (process.env.E2E_DEBUG) log('battle', JSON.stringify(st));
       if (st.gone || st.result) break;
       if (shotPrefix && st.tick >= 150 && !shots.includes(`final-${shotPrefix}-mid.png`)) await save(page, `${shotPrefix}-mid`);
-      if (!usedScheme && st.scheme && st.tick >= 36) {
-        // 計略（場所をタップ）と、光っていれば必殺技も続けて
+      if (!usedScheme && st.scheme && st.tick >= 10) {
+        // 計略（場所をタップ）、続けて光っていれば必殺技（必殺技のあとは計略の鬼が使えなくなることがあるので、この順）
         await click(page, '.bt-scheme:not(.disabled)');
         await tapAt(page, 195, 330);
         usedScheme = true;
         const t0 = await tick(page);
-        if (!usedUlt && (await page.$('.bt-ult.ready'))) {
+        let ultShotAt = null;
+        if (!usedUlt && (await page.$eval('.bt-ult', (b) => b.classList.contains('ready')))) {
           await click(page, '.bt-ult.ready');
           usedUlt = true;
-          if (shotPrefix) { await waitTick(page, (await tick(page)) + 16); await save(page, `${shotPrefix}-ultimate`); }
+          ultShotAt = (await tick(page)) + 16;
         }
+        if (process.env.E2E_DEBUG) log('after ultimate+scheme', t0, ultShotAt);
+        if (shotPrefix && ultShotAt !== null) { await waitTick(page, ultShotAt); await save(page, `${shotPrefix}-ultimate`); }
         if (shotPrefix) { await waitTick(page, t0 + 62); await save(page, `${shotPrefix}-scheme`); }
+        if (shotPrefix) await page.evaluate(() => { if (window.__battle) window.__battle.timeScale = 1; });
       } else if (!usedUlt && st.ult && st.tick >= 36) {
         await click(page, '.bt-ult.ready');
         usedUlt = true;

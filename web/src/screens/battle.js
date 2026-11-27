@@ -396,7 +396,9 @@ export function mount(root, params = {}) {
     last = now;
     const events = [];
     if (!paused && !battle.result) {
-      acc += dt * speed;
+      // 開発用：通しの確認で撮るあいだだけ遅くする（window.__battle.timeScale）
+      const devScale = import.meta.env.DEV ? (globalThis.__battle?.timeScale ?? 1) : 1;
+      acc += dt * speed * devScale;
       let n = 0;
       while (acc >= STEP && !battle.result) {
         stepOnce(events);
