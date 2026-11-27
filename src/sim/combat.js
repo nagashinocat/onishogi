@@ -1,0 +1,125 @@
+// 狙う相手の選び方・攻撃・相性・成長。
+
+import { AGGRO_RADIUS, COUNTER, COUNTER_MUL, COUNTERED_MUL, GROWTH } from './constants.js';
+import { FORTS, FORT_RADIUS, terrainAt } from './maps.js';
+
+const dist = (a, b) => {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  return Math.sqrt(dx * dx + dy * dy);
+};
+
+// 遠距離だけ地形の影響を受ける
+export function effectiveRange(unit, target, map) {
+  if (unit.role !== 'ranged') return unit.range;
+  let r = unit.range;
+  if (terrainAt(map, unit.x, unit.y).high) r *= 1.4;
+  if (terrainAt(map, unit.x, unit.y).forest || terrainAt(map, target.x, target.y).forest) r *= 0.6;
+  return r;
+}
+
+export function canSee(unit, target, map) {
+  if (terrainAt(map, target.x, target.y).forest) return dist(unit, target) <= 4;
+  return true;
+}
+
+export function chooseTarget(unit, enemies, map) {
+  let best = null;
+  let bestD = Infinity;
+  for (const e of enemies) {
+    if (!e.alive) continue;
+    const d = dist(unit, e);
+    if (d > Math.max(AGGRO_RADIUS, effectiveRange(unit, e, map))) continue;
+    if (!canSee(unit, e, map)) continue;
+    if (d < bestD || (d === bestD && e.id < best.id)) {
+      best = e;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
+export function damage(attacker, target) {
+  let mul = 1;
+  if (COUNTER[attacker.role] === target.role) mul = COUNTER_MUL;
+  else if (COUNTER[target.role] === attacker.role) mul = COUNTERED_MUL;
+  return attacker.atk * attacker.atkMul * mul * target.takenMul;
+}
+
+export function applyKill(killer) {
+  if (killer.kills >= GROWTH.maxKills) return;
+  killer.kills += 1;
+  killer.atk = killer.baseAtk * (1 + GROWTH.perKill * killer.kills);
+  const newMax = killer.baseMaxHp * (1 + GROWTH.perKill * killer.kills);
+  killer.hp += newMax - killer.maxHp;
+  killer.maxHp = newMax;
+  killer.scale = 1 + GROWTH.scalePerKill * killer.kills;
+}
+
+export function resolveAttacks(battle) {
+  const { tick, map, events } = battle;
+  const units = battle.units.slice().sort((a, b) => a.id - b.id);
+  const hits = []; // { from, to: Unit }
+  const fortHits = []; // { from, team, amount }
+
+  for (const u of units) {
+    if (!u.alive || !(u.atk > 0) || u.busyUntil > tick || u.attackReadyAt > tick) continue;
+    const enemies = units.filter((e) => e.alive && e.team !== u.team);
+    const target = chooseTarget(u, enemies, map);
+    if (target) {
+      if (dist(u, target) <= effectiveRange(u, target, map)) hits.push({ from: u, to: target });
+      continue;
+    }
+    const enemyTeam = u.team === 'red' ? 'blue' : 'red';
+    if (battle.forts[enemyTeam].hp > 0 && dist(u, FORTS[enemyTeam]) <= u.range + FORT_RADIUS) {
+      fortHits.push({ from: u, team: enemyTeam, amount: u.atk * u.atkMul });
+    }
+  }
+
+  // 先に全員分のダメージを出してから、まとめて当てる
+  const dealt = new Map(); // target.id -> Map(from.id -> amount)
+  const attackers = new Set();
+  for (const h of hits) {
+    const amount = damage(h.from, h.to);
+    events.push({ tick, type: 'attack', from: h.from.id, to: h.to.id, amount });
+    if (!dealt.has(h.to.id)) dealt.set(h.to.id, new Map());
+    dealt.get(h.to.id).set(h.from.id, amount);
+    attackers.add(h.from);
+  }
+  for (const f of fortHits) {
+    events.push({ tick, type: 'attack', from: f.from.id, to: `fort:${f.team}`, amount: f.amount });
+    battle.forts[f.team].hp -= f.amount;
+    attackers.add(f.from);
+  }
+  for (const a of attackers) {
+    a.attackReadyAt = tick + a.attackTicks;
+    a.lastDamageDealtAt = tick;
+  }
+
+  const byId = new Map(units.map((u) => [u.id, u]));
+  const killed = [];
+  for (const t of units) {
+    const m = dealt.get(t.id);
+    if (!m) continue;
+    let total = 0;
+    let killerId = -1;
+    let best = -Infinity;
+    for (const [fromId, amount] of m) {
+      total += amount;
+      if (amount > best || (amount === best && fromId < killerId)) {
+        best = amount;
+        killerId = fromId;
+      }
+    }
+    t.hp -= total;
+    if (t.hp <= 0) {
+      t.hp = 0;
+      t.alive = false;
+      killed.push({ t, killer: byId.get(killerId) });
+    }
+  }
+  for (const { t, killer } of killed) {
+    events.push({ tick, type: 'kill', from: killer.id, to: t.id });
+    applyKill(killer);
+  }
+}
