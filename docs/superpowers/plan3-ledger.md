@@ -33,3 +33,6 @@ Task 8: minor (deferred): acceptance test guard weak; s5 ultimate not-enough-ali
 Task 8: complete (commits a3e8dd1..e5053b6)
 2026-11-27 20:15: server restart interrupted Task 9 (uncommitted work survived; agent resumed). User asked for restart-safety: implementers now commit WIP often and keep a Progress list in their report; controller schedules periodic check-in messages.
 Resume guide: plan-3 worktree /home/claude/oni-web (branch playable-web). Tasks 1–8 complete. Task 9 in progress (agent adbaa4b2a12c030e9). Remaining: 9, 10 (howto + polish + e2e), 11 (cards/zukan/discovery with hints), 12 (pop lettering), final review, then publish web/dist as a claude.ai artifact (publish_files) and send link.
+Task 9: review approved-with-fixes; fix round 1 (5 addressed; commits 5a56b91..af215d1)
+Task 9: minor (deferred): valid-checksum random fuzz test; trial-loss link explanation; toast overlaps logo kana
+Task 9: complete (commits 880008b..af215d1)
