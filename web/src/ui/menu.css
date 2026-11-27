@@ -31,6 +31,7 @@
 /* ---- タイトル ---- */
 .tt-screen { align-items: center; justify-content: space-between; }
 .tt-logo { text-align: center; margin-top: 4dvh; }
+.tt-notice + .tt-logo { margin-top: 1dvh; }
 .tt-kana { font-size: 13px; font-weight: 800; letter-spacing: 0.5em; color: #6d6488; padding-left: 0.5em; }
 .tt-name {
   margin: 0; font-size: 76px; line-height: 1.05; font-weight: 900; letter-spacing: 0.06em; padding-left: 0.06em;
@@ -190,7 +191,7 @@
 .cd-or { text-align: center; font-size: 12px; font-weight: 800; opacity: 0.6; margin-top: 10px; }
 .menu-sheet .cd-close { min-height: 40px; font-size: 14px; }
 .tt-notice {
-  position: absolute; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 5;
+  flex: none; max-width: 100%; text-align: center;
   background: #d84a5a; color: #fff; font-weight: 900; font-size: 15px; border-radius: 14px; padding: 8px 18px;
-  box-shadow: 0 3px 0 #a83030; white-space: nowrap; animation: menu-up 0.25s ease-out;
+  box-shadow: 0 3px 0 #a83030; animation: menu-up 0.25s ease-out;
 }

@@ -1,0 +1,242 @@
+// 遊び方：作戦（編成・陣形・将と軍師・計略と薬・必殺技）→ 戦闘（タップで移動・計略と必殺技・勝ち方）を、
+// 図つきの短いページで見せる。左右のスワイプか「まえへ」「つぎへ」でめくる。
+// params: { page?（はじめのページ。開発・撮影用）, onReady? }
+import '../ui/menu.css';
+import '../ui/howto.css';
+import { showScreen } from '../router.js';
+import { el } from '../ui/dom.js';
+import { HOWTO_PAGES } from '../game/howtoPages.js';
+import { ULTIMATE_RULES } from '../../../src/sim/constants.js';
+
+const SWIPE_PX = 40;
+const RED = '#ff6b6b', BLUE = '#5a9bff', INK = '#3a3550', GOLD = '#ffd23f';
+const ROLE = {
+  melee: ['近', '#ff9a76', '近接'], balance: ['盾', '#f0b93a', 'バランス'],
+  ranged: ['弓', '#4cc38a', '遠距離'], healer: ['薬', '#b48cf2', 'ヒーラー'],
+};
+const POTION = { heal: '#ff7eb6', poison: '#3ccf4e', bomb: '#2e2a33' };
+
+// ---- 図の部品（すべて自前の文字列。外から来た文字は入れない） ----
+const txt = (x, y, s, size = 13, fill = INK, extra = '') =>
+  `<text x="${x}" y="${y}" font-size="${size}" font-weight="900" fill="${fill}" text-anchor="middle" ${extra}>${s}</text>`;
+const crown = (x, y, s = 1) =>
+  `<path transform="translate(${x} ${y}) scale(${s})" d="M-11 4 L-13 -8 L-5 -2 L0 -11 L5 -2 L13 -8 L11 4 Z" fill="${GOLD}" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>`;
+const fan = (x, y) =>
+  `<path transform="translate(${x} ${y})" d="M0 6 L-12 -6 A14 14 0 0 1 12 -6 Z" fill="#fff" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/><path transform="translate(${x} ${y})" d="M0 6 L-6 -10 M0 6 L0 -11 M0 6 L6 -10" stroke="${INK}" stroke-width="1"/>`;
+function token(x, y, role, { team = 'red', r = 15, mark = '' } = {}) {
+  const [g, c] = ROLE[role];
+  const ring = team === 'red' ? RED : BLUE;
+  let s = `<circle cx="${x}" cy="${y}" r="${r}" fill="${c}" stroke="${ring}" stroke-width="3.5"/>`;
+  s += txt(x, y + r * 0.36, g, r, '#fff', `stroke="${INK}" stroke-width="0.6"`);
+  if (mark === 'crown') s += crown(x, y - r - 4, 0.8);
+  if (mark === 'fan') s += fan(x, y - r - 3);
+  if (mark === '?') s += `<circle cx="${x + r * 0.8}" cy="${y - r * 0.8}" r="8" fill="${INK}"/>${txt(x + r * 0.8, y - r * 0.8 + 4, '?', 12, '#fff')}`;
+  return s;
+}
+const bottle = (x, y, color, label) =>
+  `<g transform="translate(${x} ${y})"><rect x="-5" y="-26" width="10" height="9" rx="2" fill="#c9a27a" stroke="${INK}" stroke-width="1.5"/>` +
+  `<path d="M-6 -18 L6 -18 L6 -12 Q18 -6 18 6 Q18 20 0 20 Q-18 20 -18 6 Q-18 -6 -6 -12 Z" fill="${color}" stroke="${INK}" stroke-width="2"/>` +
+  `<ellipse cx="-7" cy="0" rx="3" ry="6" fill="#fff8"/></g>${txt(x, y + 40, label, 13)}`;
+const arrow = (x1, y1, x2, y2, color = INK, w = 2.5) => {
+  const a = Math.atan2(y2 - y1, x2 - x1), h = 8;
+  const p = (ang) => `${x2 - h * Math.cos(a + ang)},${y2 - h * Math.sin(a + ang)}`;
+  return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${w}" stroke-linecap="round"/><polygon points="${x2},${y2} ${p(0.45)} ${p(-0.45)}" fill="${color}"/>`;
+};
+const finger = (x, y) =>
+  `<g transform="translate(${x} ${y}) rotate(-20)"><rect x="-7" y="0" width="14" height="34" rx="7" fill="#ffe2c8" stroke="${INK}" stroke-width="2"/><rect x="-14" y="22" width="28" height="30" rx="10" fill="#ffe2c8" stroke="${INK}" stroke-width="2"/></g>`;
+const ripple = (x, y, color = RED) =>
+  `<circle cx="${x}" cy="${y}" r="9" fill="none" stroke="${color}" stroke-width="3"/><circle cx="${x}" cy="${y}" r="17" fill="none" stroke="${color}" stroke-width="2" opacity="0.5"/>`;
+const field = (x, y, w, h) =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="12" fill="#a9e690" stroke="#6fb85e" stroke-width="2"/>`;
+const fort = (x, y, color) =>
+  `<g transform="translate(${x} ${y})"><rect x="-16" y="-10" width="32" height="18" rx="3" fill="${color}" stroke="${INK}" stroke-width="2"/><path d="M-20 -10 L0 -24 L20 -10 Z" fill="#8a5a3a" stroke="${INK}" stroke-width="2" stroke-linejoin="round"/></g>`;
+const button = (x, y, w, h, label, { fill = '#5a4a2a', stroke = GOLD, color = '#fff4c8', glow = false } = {}) =>
+  (glow ? `<rect x="${x - 5}" y="${y - 5}" width="${w + 10}" height="${h + 10}" rx="14" fill="${GOLD}" opacity="0.45"/>` : '') +
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${fill}" stroke="${stroke}" stroke-width="2.5"/>${txt(x + w / 2, y + h / 2 + 5, label, 14, color)}`;
+
+const ART = {
+  roles() {
+    // 3すくみの三角と、離れたところにヒーラー
+    const P = { melee: [80, 46], balance: [140, 150], ranged: [20, 150] };
+    let s = '';
+    s += arrow(94, 62, 128, 128, RED);
+    s += arrow(118, 152, 46, 152, RED);
+    s += arrow(28, 128, 64, 64, RED);
+    s += txt(124, 92, '強い', 11, RED) + txt(80, 172, '強い', 11, RED) + txt(36, 92, '強い', 11, RED);
+    for (const [k, [x, y]] of Object.entries(P)) s += token(x, y, k, { r: 19 }) + txt(x, y + 36, ROLE[k][2], 12);
+    s += token(240, 96, 'healer', { r: 22 }) + txt(240, 136, ROLE.healer[2], 12);
+    s += bottle(286, 96, POTION.heal, '');
+    return s;
+  },
+  formation() {
+    let s = `<rect x="40" y="20" width="220" height="150" rx="12" fill="#fff9" stroke="#8a7cc0" stroke-width="2" stroke-dasharray="6 5"/>`;
+    s += txt(150, 14, '▲ 敵陣のほう', 11, '#6d6488');
+    const pos = [[150, 50, 'melee'], [110, 64, 'melee'], [190, 64, 'melee'], [80, 96, 'balance'], [150, 96, 'balance'], [220, 96, 'balance'],
+      [110, 130, 'ranged'], [190, 130, 'ranged'], [150, 150, 'healer']];
+    for (const [x, y, r] of pos) s += token(x, y, r, { r: 13 });
+    s += `<circle cx="250" cy="150" r="13" fill="none" stroke="${INK}" stroke-width="2" stroke-dasharray="3 3"/>`;
+    s += arrow(250, 150, 224, 140, INK, 2);
+    s += token(222, 138, 'ranged', { r: 13 });
+    s += finger(228, 140);
+    s += `<rect x="40" y="186" width="120" height="26" rx="13" fill="${GOLD}" stroke="${INK}" stroke-width="2"/>${txt(100, 204, '陣形ボーナス', 13)}`;
+    s += txt(222, 204, '光る！', 14, '#e07020');
+    return s;
+  },
+  general() {
+    let s = txt(80, 24, '自軍', 13, RED) + txt(240, 24, '敵軍', 13, BLUE);
+    s += token(56, 92, 'balance', { r: 22, mark: 'crown' }) + txt(56, 136, '将', 15);
+    s += token(118, 92, 'healer', { r: 22, mark: 'fan' }) + txt(118, 136, '軍師', 15);
+    s += `<line x1="160" y1="40" x2="160" y2="190" stroke="#8a7cc0" stroke-width="2" stroke-dasharray="5 5"/>`;
+    s += token(206, 92, 'melee', { team: 'blue', r: 18, mark: '?' }) + token(268, 92, 'balance', { team: 'blue', r: 18, mark: '?' });
+    s += token(237, 150, 'ranged', { team: 'blue', r: 18, mark: '?' });
+    s += txt(240, 196, 'どれが将？', 13, BLUE);
+    s += txt(86, 172, '討たれたら負け', 12, '#c04848');
+    return s;
+  },
+  scheme() {
+    let s = `<rect x="12" y="14" width="150" height="120" rx="14" fill="#fff" stroke="${GOLD}" stroke-width="3"/>`;
+    s += txt(87, 40, '鬨の声', 17);
+    s += txt(87, 60, '必要：バランス・ヒーラー', 10, '#6d6488');
+    s += token(60, 96, 'balance', { r: 16 }) + token(114, 96, 'healer', { r: 16 });
+    s += txt(87, 150, '鬼を割り振る', 12);
+    s += bottle(200, 70, POTION.heal, '回復');
+    s += bottle(248, 70, POTION.poison, '毒');
+    s += bottle(296, 70, POTION.bomb, '火薬');
+    s += txt(248, 150, 'ヒーラーの薬', 12);
+    s += `<path d="M20 172 h290" stroke="#d6cdef" stroke-width="2"/>`;
+    s += txt(160, 200, '計略は軍師が使う（1つにつき1回）', 12, '#6d6488');
+    return s;
+  },
+  ultimate() {
+    let s = '';
+    for (let i = 0; i < ULTIMATE_RULES.minCount; i++) s += token(50 + i * 55, 60, 'melee', { r: 20 });
+    s += txt(160, 106, `同じ役職が${ULTIMATE_RULES.minCount}体`, 14);
+    s += arrow(160, 118, 160, 142, INK);
+    s += button(70, 150, 180, 44, '必殺 バーサーカー', { fill: '#e0484a', stroke: '#ffe08a', color: '#fff', glow: true });
+    return s;
+  },
+  tap() {
+    let s = field(70, 6, 180, 200) + fort(160, 194, RED) + fort(160, 26, BLUE);
+    const ox = [[120, 168], [150, 172], [180, 166], [135, 150], [170, 152]];
+    for (const [x, y] of ox) s += arrow(x, y, x + (205 - x) * 0.35, y + (84 - y) * 0.35, '#c04848', 2) + `<circle cx="${x}" cy="${y}" r="7" fill="${RED}" stroke="#fff" stroke-width="2"/>`;
+    s += ripple(205, 84) + finger(212, 88);
+    s += `<rect x="262" y="40" width="50" height="128" rx="10" fill="#1b1a24"/>`;
+    s += `<rect x="279" y="54" width="16" height="84" rx="8" fill="#0008" stroke="#fff5"/><rect x="279" y="96" width="16" height="42" rx="8" fill="#5ee06a"/>`;
+    s += txt(287, 158, '待ち', 11, '#fff');
+    return s;
+  },
+  buttons() {
+    let s = field(10, 6, 300, 120);
+    s += `<circle cx="200" cy="64" r="32" fill="${GOLD}" opacity="0.35" stroke="${GOLD}" stroke-width="3" stroke-dasharray="6 4"/>`;
+    s += finger(206, 66);
+    s += txt(96, 56, '② 場所をタップ', 13);
+    s += `<rect x="10" y="134" width="300" height="70" rx="12" fill="#1b1a24"/>`;
+    s += button(22, 148, 96, 42, '① 落石', { fill: GOLD, stroke: '#fff', color: '#2a2010' });
+    s += button(126, 148, 70, 42, '火計');
+    s += button(204, 148, 96, 42, '必殺技', { fill: '#e0484a', stroke: '#ffe08a', color: '#fff', glow: true });
+    return s;
+  },
+  win() {
+    let s = '';
+    // 将を討つ
+    s += token(60, 62, 'balance', { team: 'blue', r: 22, mark: 'crown' });
+    s += `<path d="M38 40 L82 84 M82 40 L38 84" stroke="#e04848" stroke-width="5" stroke-linecap="round"/>`;
+    s += txt(60, 112, '将を討つ', 13);
+    s += txt(112, 70, 'or', 13, '#6d6488');
+    // 砦を落とす
+    s += fort(164, 64, BLUE) + `<path d="M146 50 L156 62 L150 70 L162 84" stroke="${INK}" stroke-width="2.5" fill="none"/>`;
+    s += `<rect x="140" y="84" width="48" height="8" rx="4" fill="#0003"/><rect x="140" y="84" width="6" height="8" rx="3" fill="${BLUE}"/>`;
+    s += txt(164, 112, '砦を落とす', 13);
+    // 時間切れ
+    s += `<circle cx="262" cy="62" r="26" fill="#fff" stroke="${INK}" stroke-width="3"/><path d="M262 62 L262 44 M262 62 L276 70" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
+    s += txt(262, 112, '時間切れ', 13);
+    s += txt(262, 130, '体力で勝負', 11, '#6d6488');
+    s += `<rect x="40" y="156" width="240" height="44" rx="22" fill="${RED}" stroke="${INK}" stroke-width="2"/>${txt(160, 185, '勝利！', 22, '#fff')}`;
+    return s;
+  },
+};
+
+function illustration(key) {
+  const wrap = el('div', 'ht-art');
+  wrap.innerHTML = `<svg viewBox="0 0 320 216" role="img" aria-hidden="true" font-family="system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif">${ART[key]()}</svg>`;
+  return wrap;
+}
+
+export function mount(root, params = {}) {
+  const screen = el('div', 'menu-screen ht-screen');
+  const head = el('div', 'ss-head');
+  const back = el('button', 'ss-back ht-back', 'もどる');
+  back.type = 'button';
+  back.addEventListener('click', () => showScreen('title'));
+  const title = el('div', 'ss-title');
+  title.append(el('div', 'ss-title-main', '遊び方'));
+  const counter = el('div', 'ss-count ht-count');
+  head.append(back, title, counter);
+
+  const card = el('div', 'ht-card');
+  const tabs = el('div', 'ht-parts');
+  const partTabs = ['作戦', '戦闘'].map((part) => {
+    const b = el('button', 'ht-part', part);
+    b.type = 'button';
+    b.addEventListener('click', () => go(HOWTO_PAGES.findIndex((p) => p.part === part)));
+    tabs.append(b);
+    return b;
+  });
+  const body = el('div', 'ht-body');
+  card.append(tabs, body);
+
+  const dots = el('div', 'ht-dots');
+  const dotEls = HOWTO_PAGES.map((_, i) => {
+    const d = el('button', 'ht-dot');
+    d.type = 'button';
+    d.setAttribute('aria-label', `${i + 1}ページ目`);
+    d.addEventListener('click', () => go(i));
+    dots.append(d);
+    return d;
+  });
+  const nav = el('div', 'ht-nav');
+  const prev = el('button', 'menu-btn ht-prev', 'まえへ');
+  prev.type = 'button';
+  const next = el('button', 'menu-btn primary ht-next', 'つぎへ');
+  next.type = 'button';
+  nav.append(prev, next);
+  screen.append(head, card, dots, nav);
+
+  let index = Math.min(HOWTO_PAGES.length - 1, Math.max(0, Number(params.page) || 0));
+  function go(i, dir = 0) {
+    index = Math.min(HOWTO_PAGES.length - 1, Math.max(0, i));
+    const page = HOWTO_PAGES[index];
+    const content = el('div', `ht-page${dir ? (dir > 0 ? ' from-right' : ' from-left') : ''}`);
+    content.append(illustration(page.art), el('h2', 'ht-title', page.title));
+    for (const line of page.lines) content.append(el('p', 'ht-line', line));
+    body.replaceChildren(content);
+    counter.textContent = `${index + 1} / ${HOWTO_PAGES.length}`;
+    partTabs.forEach((b, k) => b.classList.toggle('on', b.textContent === page.part));
+    dotEls.forEach((d, k) => d.classList.toggle('on', k === index));
+    prev.disabled = index === 0;
+    next.textContent = index === HOWTO_PAGES.length - 1 ? 'はじめる' : 'つぎへ';
+  }
+  prev.addEventListener('click', () => go(index - 1, -1));
+  next.addEventListener('click', () => {
+    if (index === HOWTO_PAGES.length - 1) showScreen('stageSelect');
+    else go(index + 1, 1);
+  });
+
+  // 左右のスワイプでめくる
+  let start = null;
+  card.addEventListener('pointerdown', (e) => { if (e.isPrimary) start = { x: e.clientX, y: e.clientY }; });
+  card.addEventListener('pointercancel', () => { start = null; });
+  card.addEventListener('pointerup', (e) => {
+    if (!start) return;
+    const dx = e.clientX - start.x, dy = e.clientY - start.y;
+    start = null;
+    if (Math.abs(dx) < SWIPE_PX || Math.abs(dx) < Math.abs(dy)) return;
+    if (dx < 0 && index < HOWTO_PAGES.length - 1) go(index + 1, 1);
+    if (dx > 0 && index > 0) go(index - 1, -1);
+  });
+
+  go(index);
+  root.appendChild(screen);
+  params.onReady?.();
+  return () => screen.remove();
+}

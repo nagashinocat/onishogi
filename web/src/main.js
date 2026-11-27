@@ -5,12 +5,13 @@ import * as strategy from './screens/strategy.js';
 import * as battle from './screens/battle.js';
 import * as result from './screens/result.js';
 import * as challenge from './screens/challenge.js';
+import * as howto from './screens/howto.js';
 import { decodeChallenge, payloadFromHash } from './game/share.js';
 import { state } from './state.js';
 
 import { registerScreens, showScreen, currentScreen } from './router.js';
 
-registerScreens({ title, stageSelect, strategy, battle, result, challenge });
+registerScreens({ title, stageSelect, strategy, battle, result, challenge, howto });
 export { showScreen, currentScreen };
 
 const query = new URLSearchParams(globalThis.location?.search ?? '');
@@ -35,6 +36,9 @@ if (import.meta.env.DEV && query.get('view') === 'scene') {
     for (const id of (query.get('clear') || '').split(',').filter(Boolean)) markCleared(id);
     showScreen(query.get('view') === 'title' ? 'title' : 'stageSelect', { sheet: query.get('sheet'), onReady: () => { window.__ready = true; } });
   });
+} else if (import.meta.env.DEV && query.get('view') === 'howto') {
+  // 開発用：遊び方（&page=N）
+  showScreen('howto', { page: query.get('page'), onReady: () => { window.__ready = true; } });
 } else if (import.meta.env.DEV && query.get('view') === 'result') {
   // 開発用：結果の画面（&kind=win|lose|sender|challenge）。戦いは画面なしで最後まで進める
   import('./dev/resultView.js').then((m) => m.mount(query));

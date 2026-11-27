@@ -1,5 +1,5 @@
 // タイトル：ゲーム名「鬼合戦」、小さな3Dの鬼たち、「ひとりで遊ぶ」「作戦コードで対戦」「遊び方」。
-// 作戦コードで対戦：作戦コード（またはリンク）を貼って挑戦状を開く／「作戦リンクを作る」。遊び方（Task 10）は仮のシート。
+// 作戦コードで対戦：作戦コード（またはリンク）を貼って挑戦状を開く／「作戦リンクを作る」。遊び方は howto の画面。
 // params: { onReady?（絵が描けたら、または描けなかったら呼ぶ）, notice?（上に出すお知らせ）, sheet?: 'code'（開発・撮影用） }
 import * as THREE from 'three';
 import '../ui/menu.css';
@@ -170,21 +170,15 @@ export function mount(root, params = {}) {
   button('ひとりで遊ぶ', '5つの戦場で CPU と合戦', 'primary big', () => showScreen('stageSelect'));
   const openCode = () => openCodeSheet(screen);
   button('作戦コードで対戦', '友だちの作戦と戦う', '', openCode);
-  button('遊び方', null, '', () => openSheet(screen, '遊び方', (sheet, close) => {
-    for (const p of [
-      '10体の鬼で軍を作り、陣形・将・軍師・計略を決めて出陣します。',
-      '敵の将を討つか、敵の砦を落とせば勝ち。3分たったら、残りの体力が多いほうの勝ちです。',
-      '戦場をタップすると、全軍がそこへ向かいます。計略と必殺技は下のボタンから。',
-    ]) sheet.append(el('p', 'menu-sheet-text', p));
-    sheet.append(plainButton('閉じる', 'menu-btn primary', close));
-  }));
+  button('遊び方', '作戦の立てかたと戦いかた', '', () => showScreen('howto'));
 
-  screen.append(logo, art, menu);
+  // お知らせ（リンクが壊れていたときなど）はロゴの上に並べる（重ねない）
   if (params.notice) {
     const n = el('div', 'tt-notice', params.notice);
     n.setAttribute('role', 'alert');
     screen.append(n);
   }
+  screen.append(logo, art, menu);
   root.appendChild(screen);
   if (params.sheet === 'code') openCode();
   const stop = mountIllustration(canvas, () => params.onReady?.());
