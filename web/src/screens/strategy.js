@@ -11,7 +11,7 @@ import {
   toggleSchemeSlot, removeScheme, availableSchemes, schemeMissing, summary, PRESET_IDS, NAME_MAX,
 } from '../game/strategyModel.js';
 import { fromSim } from '../game/coords.js';
-import { roleName, potionName, schemeName, formationName } from '../game/text.js';
+import { roleName, potionName, schemeName, formationName, reqKeyName } from '../game/text.js';
 import { FORMATION_AREA, ANCHOR_FORWARD } from '../../../src/sim/formations.js';
 import { MAPS, FORTS } from '../../../src/sim/maps.js';
 import { SCHEMES } from '../../../src/sim/schemes.js';
@@ -19,7 +19,6 @@ import { ROLES } from '../../../src/sim/constants.js';
 
 const ROLE_GLYPH = { melee: '近', balance: '盾', ranged: '弓', healer: '薬' };
 const POTION_IDS = ['heal', 'poison', 'bomb'];
-const KEY_NAMES = { melee: '近接', balance: 'バランス', ranged: '遠距離', heal: '回復', poison: '毒', bomb: '火薬', any: 'だれでも' };
 const DRAG_SLOP_PX = 6;
 const MARGIN_M = 0.7; // 配置エリアのまわりの余白（駒がはみ出さないように）
 
@@ -34,7 +33,7 @@ function el(tag, cls, text) {
 }
 
 const reqText = (id) => {
-  const t = Object.entries(SCHEMES[id].req).map(([k, n]) => `${KEY_NAMES[k]}${n}`).join('・');
+  const t = Object.entries(SCHEMES[id].req).map(([k, n]) => `${reqKeyName(k, { short: true })}${n}`).join('・');
   const maps = SCHEMES[id].maps;
   return maps ? `${t}（${maps.map((m) => MAPS[m].name).join('・')}だけ）` : t;
 };
@@ -183,20 +182,29 @@ export function mount(root, params = {}) {
   }
   const toPx = (o) => ({ x: (o.dx + maxAbsDx + MARGIN_M) * scale, y: (maxDy - o.dy + MARGIN_M) * scale });
   const toOffset = (x, y) => ({ dx: x / scale - MARGIN_M - maxAbsDx, dy: maxDy + MARGIN_M - y / scale });
+  const setPiecePx = (i, { x, y }) => {
+    pieces[i].p.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+  };
+  // ドラッグ中の駒は指についていく（drag.view）。ほかは軍の位置
   function placePieces() {
     army.formation.offsets.forEach((o, i) => {
-      const { x, y } = toPx(o);
-      pieces[i].p.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
+      if (drag && drag.slot === i && drag.view) setPiecePx(i, drag.view);
+      else setPiecePx(i, toPx(o));
     });
   }
 
   // ---- 駒の操作：ドラッグで移動、タップで設定（割り振り中は計略に出し入れ） ----
   let drag = null;
   area.addEventListener('pointerdown', (e) => {
+    if (drag) return; // 2本目の指は無視する
     const p = e.target.closest('.st-piece');
     if (!p) return;
     e.preventDefault();
-    drag = { slot: Number(p.dataset.slot), id: e.pointerId, x0: e.clientX, y0: e.clientY, moved: false };
+    const slot = Number(p.dataset.slot);
+    const r = area.getBoundingClientRect();
+    const c = toPx(army.formation.offsets[slot]);
+    // つかんだ点と駒の中心のずれを保つ（動かしはじめに跳ねないように）
+    drag = { slot, id: e.pointerId, x0: e.clientX, y0: e.clientY, gx: e.clientX - r.left - c.x, gy: e.clientY - r.top - c.y, moved: false, view: null };
     area.setPointerCapture(e.pointerId);
     p.classList.add('dragging');
   });
@@ -205,19 +213,36 @@ export function mount(root, params = {}) {
     if (!drag.moved && Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0) < DRAG_SLOP_PX) return;
     drag.moved = true;
     const r = area.getBoundingClientRect();
-    const o = toOffset(e.clientX - r.left, e.clientY - r.top);
-    const next = moveSlot(army, drag.slot, o.dx, o.dy);
+    const o = toOffset(e.clientX - r.left - drag.gx, e.clientY - r.top - drag.gy);
+    const clamped = {
+      dx: Math.min(maxAbsDx, Math.max(-maxAbsDx, o.dx)),
+      dy: Math.min(maxDy, Math.max(minDy, o.dy)),
+    };
+    // 見た目は指についていく。近すぎて置けない場所なら、軍は最後に置けた位置のまま（離すとそこへ戻る）
+    drag.view = toPx(clamped);
+    const next = moveSlot(army, drag.slot, clamped.dx, clamped.dy);
+    drag.blocked = next === army && !sameSpot(army, drag.slot, clamped);
+    pieces[drag.slot].p.classList.toggle('blocked', drag.blocked);
     if (next !== army) {
       army = next;
       render();
+    } else {
+      setPiecePx(drag.slot, drag.view);
     }
   });
+  const sameSpot = (a, slot, o) => {
+    const cur = a.formation.offsets[slot];
+    return Math.abs(cur.dx - o.dx) < 1 / 256 && Math.abs(cur.dy - o.dy) < 1 / 256;
+  };
   const endDrag = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
     const { slot, moved } = drag;
-    pieces[slot].p.classList.remove('dragging');
+    pieces[slot].p.classList.remove('dragging', 'blocked');
     drag = null;
-    if (moved || e.type === 'pointercancel') return;
+    if (moved || e.type === 'pointercancel') {
+      placePieces(); // 最後に置けた位置へ
+      return;
+    }
     if (assignId) army = toggleSchemeSlot(army, assignId, slot);
     else sheetSlot = slot;
     render();
@@ -247,6 +272,7 @@ export function mount(root, params = {}) {
       const role = army.slots[i];
       p.className = `st-piece role-${role}`;
       if (drag && drag.slot === i) p.classList.add('dragging');
+      if (drag && drag.slot === i && drag.blocked) p.classList.add('blocked');
       if (sheetSlot === i) p.classList.add('selected');
       if (lit.has(i)) p.classList.add('lit');
       glyph.textContent = ROLE_GLYPH[role] ?? '?';

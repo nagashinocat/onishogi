@@ -7,7 +7,7 @@ import { SCHEMES } from '../../../src/sim/schemes.js';
 import { ULTIMATES, ultimateRole } from '../../../src/sim/ultimates.js';
 import { snapOffset } from '../../../src/sim/movement.js';
 import { ROLES, POTIONS } from '../../../src/sim/constants.js';
-import { armyErrorText, schemeName } from './text.js';
+import { armyErrorText, schemeName, reqKeyName } from './text.js';
 
 export const NAME_MAX = 12;
 export const PRESET_IDS = Object.freeze(Object.keys(FORMATION_PRESETS));
@@ -117,8 +117,14 @@ export function setStrategist(army, slot) {
   if (slot !== null && slot === army.general) return army;
   const a = clone(army);
   a.strategist = slot;
-  if (slot !== null) for (const s of a.schemes) s.slots = s.slots.filter((i) => i !== slot);
+  if (slot !== null) dropSlot(a, slot);
   return fixPotions(a);
+}
+
+// すべての計略から slot を外し、鬼がいなくなった計略は消す（空の計略は出陣を止めてしまうため）
+function dropSlot(a, slot) {
+  for (const s of a.schemes) s.slots = s.slots.filter((i) => i !== slot);
+  a.schemes = a.schemes.filter((s) => s.slots.length > 0);
 }
 
 // 計略の数え方の鍵：ヒーラーは薬、ほかは役職。軍師は数えない（null）
@@ -150,16 +156,11 @@ function missingCounts(army, id) {
   return { need, any: Math.max(0, (req.any || 0) - extra) };
 }
 
-const KEY_NAMES = {
-  melee: '近接', balance: 'バランス', ranged: '遠距離',
-  heal: '回復の薬師', poison: '毒の薬師', bomb: '火薬の薬師', any: 'どの鬼でも',
-};
-
 // まだ足りないもの（日本語。そろっていれば []）
 export function schemeMissing(army, id) {
   const { need, any } = missingCounts(army, id);
-  const out = Object.entries(need).map(([k, n]) => `${KEY_NAMES[k]}${n}`);
-  if (any > 0) out.push(`${KEY_NAMES.any}${any}`);
+  const out = Object.entries(need).map(([k, n]) => `${reqKeyName(k)}${n}`);
+  if (any > 0) out.push(`${reqKeyName('any')}${any}`);
   return out;
 }
 
@@ -170,7 +171,7 @@ export function toggleSchemeSlot(army, schemeId, slot) {
   const a = clone(army);
   let s = a.schemes.find((x) => x.id === schemeId);
   if (s && s.slots.includes(slot)) {
-    s.slots = s.slots.filter((i) => i !== slot);
+    dropSlot(a, slot);
     return a;
   }
   if (!s) {
@@ -180,7 +181,8 @@ export function toggleSchemeSlot(army, schemeId, slot) {
   const { need, any } = missingCounts(a, schemeId);
   const k = slotKey(a, slot);
   if (!(k !== null && (need[k] > 0 || any > 0))) return army;
-  for (const o of a.schemes) if (o !== s) o.slots = o.slots.filter((i) => i !== slot);
+  dropSlot(a, slot);
+  if (!a.schemes.includes(s)) a.schemes.push(s);
   s.slots.push(slot);
   return a;
 }
@@ -214,6 +216,8 @@ export function availableSchemes(army, mapId) {
   });
 }
 
+let warnedBonuses = false;
+
 // 画面に出す中身：{ errors: 日本語[], formationBonuses: { id, name, slots }[], ultimate: { role, id, name } | null }
 export function summary(army, mapId) {
   const v = validateArmy(army);
@@ -226,7 +230,10 @@ export function summary(army, mapId) {
   let formationBonuses = [];
   try {
     formationBonuses = detectFormationBonuses(army);
-  } catch {
+  } catch (e) {
+    // 画面は止めずに空で続けるが、原因がわかるように1回だけ出す
+    if (!warnedBonuses) console.error('detectFormationBonuses failed:', e);
+    warnedBonuses = true;
     formationBonuses = [];
   }
   const role = ultimateRole(army);

@@ -68,6 +68,7 @@
 .st-piece.lit { box-shadow: 0 0 0 2px #fff, 0 0 10px 2px #fff7b0; }
 .st-piece.selected { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--team); z-index: 2; }
 .st-piece.dragging { cursor: grabbing; z-index: 3; box-shadow: 0 6px 12px #0004, 0 0 0 3px #fff; }
+.st-piece.dragging.blocked { opacity: 0.6; box-shadow: 0 6px 12px #0004, 0 0 0 3px #ff4d6d; }
 .st-piece.member { box-shadow: 0 0 0 3px #ffd23f, 0 0 14px 4px #ffd23f; z-index: 2; }
 .st-piece.can { animation: st-pulse 1s ease-in-out infinite alternate; }
 .st-piece.dim { opacity: 0.35; }

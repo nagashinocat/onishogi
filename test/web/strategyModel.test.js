@@ -200,3 +200,59 @@ test('陣形の名前は12文字まで、空ならエラー', () => {
   assert.equal(setFormationName(newArmy(), 'あいうえおかきくけこさしすせ').formation.name, 'あいうえおかきくけこさし');
   assert.ok(summary(setFormationName(newArmy(), '')).errors.includes('陣形の名前は1〜12文字にしてください'));
 });
+
+test('最後の鬼を外すと計略そのものがなくなる（空の計略で出陣が止まらない）', () => {
+  let a = setStrategist(newArmy(), 8);
+  a = toggleSchemeSlot(a, 'rakuseki', 0);
+  a = toggleSchemeSlot(a, 'rakuseki', 0);
+  assert.deepEqual(a.schemes, []);
+  assert.deepEqual(summary(a).errors, []);
+  // ほかの計略へ移って空になったときも消える
+  a = toggleSchemeSlot(a, 'rakuseki', 0);
+  a = toggleSchemeSlot(a, 'kishuu', 0);
+  assert.deepEqual(a.schemes, [{ id: 'kishuu', slots: [0] }]);
+});
+
+test('薬で数える計略（爆弾投擲）：火薬の薬師がいるときだけ組めて、回復の薬師は入らない', () => {
+  let a = setStrategist(newArmy(), 0); // 近接を軍師に
+  assert.ok(!availableSchemes(a, 'heigen').includes('bakudan'));
+  a = setPotion(a, 9, 'bomb');
+  assert.ok(availableSchemes(a, 'heigen').includes('bakudan'));
+  a = toggleSchemeSlot(a, 'bakudan', 6);
+  a = toggleSchemeSlot(a, 'bakudan', 8); // 回復の薬師は合わない
+  assert.deepEqual(a.schemes[0].slots, [6]);
+  assert.deepEqual(schemeMissing(a, 'bakudan'), ['遠距離1', '火薬の薬師1']);
+  a = toggleSchemeSlot(a, 'bakudan', 9);
+  a = toggleSchemeSlot(a, 'bakudan', 7);
+  assert.deepEqual(schemeMissing(a, 'bakudan'), []);
+  assert.deepEqual(summary(a).errors, []);
+});
+
+test('影武者（any 1）：どの鬼でも1体だけ', () => {
+  let a = setStrategist(newArmy(), 8);
+  assert.deepEqual(schemeMissing(toggleSchemeSlot(a, 'kagemusha', 9), 'kagemusha'), []);
+  a = toggleSchemeSlot(a, 'kagemusha', 4); // 将でもよい
+  assert.deepEqual(schemeMissing(a, 'kagemusha'), []);
+  a = toggleSchemeSlot(a, 'kagemusha', 2); // 2体目は入らない
+  assert.deepEqual(a.schemes, [{ id: 'kagemusha', slots: [4] }]);
+  assert.deepEqual(summary(a).errors, []);
+});
+
+test('setStrategist はその鬼を計略から外し、空になった計略は消す', () => {
+  let a = setStrategist(newArmy(), 8);
+  a = toggleSchemeSlot(a, 'rakuseki', 0);
+  a = toggleSchemeSlot(a, 'rakuseki', 1);
+  a = toggleSchemeSlot(a, 'kagemusha', 2);
+  a = setStrategist(a, 1);
+  assert.deepEqual(a.schemes, [{ id: 'rakuseki', slots: [0] }, { id: 'kagemusha', slots: [2] }]);
+  a = setStrategist(a, 2);
+  assert.deepEqual(a.schemes, [{ id: 'rakuseki', slots: [0] }]);
+});
+
+test('計略の鍵の名前は text.js から', async () => {
+  const { reqKeyName } = await import('../../web/src/game/text.js');
+  assert.equal(reqKeyName('ranged'), '遠距離');
+  assert.equal(reqKeyName('bomb'), '火薬の薬師');
+  assert.equal(reqKeyName('bomb', { short: true }), '火薬');
+  assert.equal(reqKeyName('any'), 'どの鬼でも');
+});

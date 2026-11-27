@@ -39,6 +39,13 @@ const lookup = (table, key) => (Object.hasOwn(table, key) ? table[key] : String(
 
 export const roleName = (r) => lookup(ROLE_NAMES, r);
 export const potionName = (p) => lookup(POTION_NAMES, p);
+// 計略の必要な鬼の鍵（役職・薬・any）の名前。short は計略ボタンの小さな字用
+const APOTHECARY_NAMES = { heal: '回復の薬師', poison: '毒の薬師', bomb: '火薬の薬師' };
+export function reqKeyName(key, { short = false } = {}) {
+  if (key === 'any') return short ? 'だれでも' : 'どの鬼でも';
+  if (Object.hasOwn(POTION_NAMES, key)) return short ? potionName(key) : APOTHECARY_NAMES[key];
+  return roleName(key);
+}
 export const schemeName = (id) => (Object.hasOwn(SCHEMES, id) ? SCHEMES[id].name : String(id));
 export const bonusName = (id) => (Object.hasOwn(BONUSES, id) ? BONUSES[id].name : String(id));
 export const formationBonusName = (id) => lookup(FORMATION_BONUS_NAMES, id);
