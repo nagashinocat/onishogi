@@ -52,6 +52,16 @@ export function chooseTarget(unit, enemies, map, zones = []) {
   return best;
 }
 
+// ツーマンセルの2体目（followId を持つ）は、相方が狙っている相手がいればそれを狙う。全員同じ位置から決めるので順番に左右されない
+export function chooseTargetFollowing(unit, allUnits, map, zones = []) {
+  const enemies = allUnits.filter((e) => e.alive && e.team !== unit.team);
+  const own = chooseTarget(unit, enemies, map, zones);
+  if (unit.followId == null) return own;
+  const partner = allUnits.find((p) => p.id === unit.followId);
+  if (!partner || !partner.alive || !(partner.atk > 0)) return own;
+  return chooseTarget(partner, enemies, map, zones) ?? own;
+}
+
 export function damage(attacker, target) {
   let mul = 1;
   if (COUNTER[attacker.role] === target.role) mul = COUNTER_MUL;
@@ -93,8 +103,7 @@ export function resolveAttacks(battle) {
 
   for (const u of units) {
     if (!u.alive || !(u.atk > 0) || u.busyUntil > tick || u.attackReadyAt > tick) continue;
-    const enemies = units.filter((e) => e.alive && e.team !== u.team);
-    const target = chooseTarget(u, enemies, map, battle.zones);
+    const target = chooseTargetFollowing(u, units, map, battle.zones);
     if (target) {
       if (dist(u, target) <= effectiveRange(u, target, map)) hits.push({ from: u, to: target });
       else {

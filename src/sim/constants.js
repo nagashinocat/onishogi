@@ -71,3 +71,16 @@ export const KNOCKBACK_STEP = 0.25;
 // 地面に置く計略（柵・罠・影武者）の共通の決まり
 // fenceReachExtra: 柵を攻撃できる距離は、射程にこれを足した値（柵の縁までの距離）
 export const OBJECT_RULES = deepFreeze({ fenceReachExtra: 0.5, decoyStopDist: 1 });
+
+// 陣形ボーナスの判定の幅（m）と、戦闘中に成立を保つ条件
+export const FORMATION_BONUS_RULES = deepFreeze({
+  rowTol: 0.3, // 同じ列（dy の差）
+  adjacent: 1.6, // 隣り合う距離
+  colTol: 0.2, // 縦に並ぶ（dx の差）
+  phalanxNear: 0.5, phalanxFar: 1.8, phalanxSide: 0.7, // 将・軍師・ヒーラーの前後左右にバランス
+  teppekiDx: 0.4, teppekiNear: 0.6, teppekiFar: 1.8, // ヒーラーのすぐ前
+  tatemusouCount: 3, yarabusumaCount: 4, yumishuCount: 3, ittoppaCount: 3,
+  yuugekiDx: 5, yuugekiAlone: 3, // 遊撃：|dx| がこれ以上で、ほかの鬼がこの距離内にいない
+  spreadSlack: 2, // 開始時の最大距離にこれを足した距離までなら成立中
+  presetMinAlive: 6, // 型どおりの陣形が続く生存数
+});

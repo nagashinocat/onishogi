@@ -10,7 +10,12 @@ const army = (schemes) => withPotions({
   slots: ['melee', 'melee', 'melee', 'melee', 'balance', 'balance', 'ranged', 'ranged', 'healer', 'melee'],
   formation: presetFormation('gyorin'), general: 4, strategist: 9, schemes,
 });
-const mk = (id, slots, mapId = 'heigen') => createBattle({ seed: 3, mapId, red: army([{ id, slots }]), blue: army([{ id, slots }]) });
+// 計略だけを確かめるので、陣形ボーナスは外す
+const mk = (id, slots, mapId = 'heigen') => {
+  const b = createBattle({ seed: 3, mapId, red: army([{ id, slots }]), blue: army([{ id, slots }]) });
+  b.formationBonuses = { red: [], blue: [] };
+  return b;
+};
 const red = (b, slot) => b.units.find((u) => u.team === 'red' && u.slot === slot);
 const blue = (b, slot) => b.units.find((u) => u.team === 'blue' && u.slot === slot);
 // 敵の動きと攻撃を止める（試験用）

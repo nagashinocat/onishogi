@@ -6,8 +6,9 @@ import { validateArmy } from './army.js';
 import { FORTS, MAPS } from './maps.js';
 import { spawnArmy } from './formations.js';
 import { applyMoveOrder, currentRouteTarget, desiredPoint, moveToward, separate, trackRouteProgress, quantizePositions, snapPoint } from './movement.js';
-import { chooseTarget, effectiveRange, resolveAttacks } from './combat.js';
+import { chooseTargetFollowing, effectiveRange, resolveAttacks } from './combat.js';
 import { resolveApothecaries } from './healing.js';
+import { initFormationBonuses } from './formationBonuses.js';
 import { recomputeModifiers } from './modifiers.js';
 import { applySchemeOrder, tickSchemes } from './schemes.js';
 import { blockingEnemyFence, nearestEnemyDecoy } from './objects.js';
@@ -35,10 +36,15 @@ export function createBattle(input) {
   }
   if (!Object.hasOwn(MAPS, setup.mapId)) throw new Error('invalid-map');
   const armies = { red: copyArmy(setup.red), blue: copyArmy(setup.blue) };
+  const units = [...spawnArmy('red', armies.red, 0), ...spawnArmy('blue', armies.blue, 10)];
   return {
     tick: 0,
     map: MAPS[setup.mapId],
-    units: [...spawnArmy('red', armies.red, 0), ...spawnArmy('blue', armies.blue, 10)],
+    units,
+    formationBonuses: {
+      red: initFormationBonuses(armies.red),
+      blue: initFormationBonuses(armies.blue),
+    },
     forts: { red: { hp: FORT_HP }, blue: { hp: FORT_HP } },
     teams: {
       red: { waypoint: { ...FORTS.blue }, lastMoveOrderTick: -Infinity },
@@ -123,7 +129,7 @@ export function stepBattle(battle, orders) {
     const mover = { ...me };
     const detour = currentRouteTarget(units[i]);
     const target = !detour && me.atk > 0
-      ? chooseTarget(me, snap.filter((e) => e.alive && e.team === other(me.team)), map, battle.zones)
+      ? chooseTargetFollowing(me, snap, map, battle.zones)
       : null;
     const objects = battle.objects;
     if (detour) {

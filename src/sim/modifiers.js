@@ -1,6 +1,7 @@
 // 修正値フェーズ：将ボーナス → 陣形ボーナス → 効果 の順に、毎刻み倍率と状態を作りなおす。
 
 import { computeBonuses } from './bonuses.js';
+import { applyFormationBonuses } from './formationBonuses.js';
 
 // 効果の種類 → 掛ける倍率の項目
 const MUL_FIELD = {
@@ -20,7 +21,7 @@ export function addEffect(unit, kind, value, untilTick, source) {
 function resetModifiers(u) {
   u.atkMul = 1; u.takenMul = 1; u.speedMul = 1; u.rangeMul = 1; u.attackRateMul = 1;
   u.healMul = 1; u.rangedTakenMul = 1; u.firstHitMul = 1;
-  u.rooted = false; u.noHeal = false; u.hiddenRadius = null;
+  u.rooted = false; u.noHeal = false; u.hiddenRadius = null; u.followId = null;
 }
 
 function applyEffects(u) {
@@ -45,6 +46,7 @@ export function recomputeModifiers(battle) {
     const enemies = units.filter((u) => u.team !== team && u.alive);
     computeBonuses(general, allies, enemies, map, tick, { firstStrike: battle.firstStrike });
   }
-  // 陣形ボーナスのつなぎ口（Task 8 で足す）
+  // 陣形ボーナス
+  applyFormationBonuses(battle);
   for (const u of units) applyEffects(u);
 }
