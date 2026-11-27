@@ -4,14 +4,19 @@
 //   sender    … { name }：挑戦状を作る試し合戦（もどるとタイトルへ）
 //   army     … 編集する軍（なければ state.army、それもなければ newArmy()）
 //   opponent … 相手の軍（なければ defaultOpponent()。Task 8 でステージの軍が来る）
+// 計略はカード：見つけた計略だけ選べる。見つけていない計略は裏向き（？？？とヒント）で押せない。
+// 陣形ボーナスは見つけたものだけ名前を出す（見つけていなくても効果は出る）。
 // 「出陣」で showScreen('battle', { setup, myTeam, cpu, cpuScript, stage, challenge })。
 import '../ui/strategy.css';
 import { showScreen } from '../router.js';
 import { state } from '../state.js';
 import {
   newArmy, defaultOpponent, setRole, setPotion, moveSlot, applyPreset, setFormationName, setGeneral, setStrategist,
-  toggleSchemeSlot, removeScheme, availableSchemes, schemeMissing, summary, PRESET_IDS, NAME_MAX,
+  toggleSchemeSlot, removeScheme, schemeMissing, summary, PRESET_IDS, NAME_MAX,
 } from '../game/strategyModel.js';
+import { strategySchemeCards, isKnown, cardOf } from '../game/discovery.js';
+import { cardIconSvg, cardArtSvg, cardBackSvg, KIND_COLORS } from '../ui/cardArt.js';
+import { openCardDetail } from '../ui/cards.js';
 import { miniMap } from '../ui/miniMap.js';
 import { roleName, potionName, schemeName, formationName, reqKeyName } from '../game/text.js';
 import { FORMATION_AREA } from '../../../src/sim/formations.js';
@@ -34,6 +39,14 @@ const reqText = (id) => {
   const maps = SCHEMES[id].maps;
   return maps ? `${t}（${maps.map((m) => MAPS[m].name).join('・')}だけ）` : t;
 };
+
+// 見つけた陣形ボーナスだけ（見つけていないものは名前を出さない）
+const knownBonuses = (sum) => sum.formationBonuses.filter((fb) => isKnown('formationBonus', fb.id));
+
+function setSchemeTag(tag, id) {
+  tag.innerHTML = cardIconSvg('scheme', id);
+  tag.title = schemeName(id);
+}
 
 export function mount(root, params = {}) {
   const mapId = params.mapId ?? params.stage?.mapId ?? 'heigen';
@@ -230,7 +243,7 @@ export function mount(root, params = {}) {
     for (const s of army.schemes) for (const i of s.slots) assigned.set(i, s.id);
     const cur = assignId ? army.schemes.find((s) => s.id === assignId) : null;
     const lit = new Set();
-    for (const fb of sum.formationBonuses) if (!fb.id.startsWith('preset:')) for (const i of fb.slots) lit.add(i);
+    for (const fb of knownBonuses(sum)) if (!fb.id.startsWith('preset:')) for (const i of fb.slots) lit.add(i);
     pieces.forEach(({ p, glyph, mark, potion, tag }, i) => {
       const role = army.slots[i];
       p.className = `st-piece role-${role}`;
@@ -245,14 +258,14 @@ export function mount(root, params = {}) {
       mark.className = `st-mark${isGen ? ' crown' : isStr ? ' fan' : ''}`;
       const pot = army.potions[i];
       potion.className = pot ? `st-potion potion-${pot}` : 'st-potion';
-      tag.textContent = '';
+      tag.replaceChildren();
+      tag.removeAttribute('title');
       tag.className = 'st-tag';
       if (assignId) {
         const member = cur && cur.slots.includes(i);
         if (member) {
           p.classList.add('member');
-          tag.textContent = [...schemeName(assignId)][0];
-          tag.title = schemeName(assignId);
+          setSchemeTag(tag, assignId);
           tag.className = 'st-tag on';
         } else if (toggleSchemeSlot(army, assignId, i) === army) {
           p.classList.add('dim');
@@ -260,9 +273,8 @@ export function mount(root, params = {}) {
           p.classList.add('can');
         }
       } else if (assigned.has(i)) {
-        // 計略の頭の1文字だけを角に出す（名前を全部出すと隣の鬼に重なる）
-        tag.textContent = [...schemeName(assigned.get(i))][0];
-        tag.title = schemeName(assigned.get(i));
+        // 計略のカードの小さな印を角に出す（名前を全部出すと隣の鬼に重なる。頭の1文字は落石と落とし穴のようにかぶる）
+        setSchemeTag(tag, assigned.get(i));
         tag.className = 'st-tag';
       }
       p.setAttribute('aria-label', `${roleName(role)}${isGen ? '（将）' : ''}${isStr ? '（軍師）' : ''}`);
@@ -280,7 +292,8 @@ export function mount(root, params = {}) {
     if (!assignId) return;
     const missing = schemeMissing(army, assignId);
     const info = el('div', 'st-assign-info');
-    info.append(el('div', 'st-assign-name', `${schemeName(assignId)}：鬼をタップして割り振る`));
+    const nameRow = el('div', 'st-assign-name', `${schemeName(assignId)}：鬼をタップして割り振る`);
+    info.append(nameRow);
     info.append(el('div', `st-assign-need${missing.length ? '' : ' done'}`, missing.length ? `あと ${missing.join('・')}` : 'そろいました！'));
     const remove = el('button', 'st-assign-remove', '外す');
     remove.addEventListener('click', () => { army = removeScheme(army, assignId); assignId = null; render(); });
@@ -291,7 +304,11 @@ export function mount(root, params = {}) {
       assignId = null;
       render();
     });
-    assignBar.append(info, remove, done);
+    const more = el('button', 'st-assign-more', '？');
+    more.type = 'button';
+    more.setAttribute('aria-label', 'カードを見る');
+    more.addEventListener('click', () => openCardDetail(screen, cardOf('scheme', assignId), true));
+    assignBar.append(info, more, remove, done);
   }
 
   function renderBonus(sum) {
@@ -299,9 +316,22 @@ export function mount(root, params = {}) {
     bonusCard.append(el('h2', 'st-h', '陣形ボーナス'));
     const list = el('div', 'st-chips');
     const counts = new Map();
-    for (const fb of sum.formationBonuses) counts.set(fb.name, (counts.get(fb.name) || 0) + 1);
+    const ids = new Map();
+    for (const fb of knownBonuses(sum)) {
+      counts.set(fb.name, (counts.get(fb.name) || 0) + 1);
+      ids.set(fb.name, fb.id);
+    }
     if (counts.size === 0) list.append(el('span', 'st-none', 'まだありません（並べかたで光ります）'));
-    for (const [name, n] of counts) list.append(el('span', 'st-chip lit', n > 1 ? `${name}×${n}` : name));
+    for (const [name, n] of counts) {
+      const chip = el('button', 'st-chip lit');
+      chip.type = 'button';
+      const card = cardOf('formationBonus', ids.get(name));
+      const ic = el('span', 'st-chip-icon');
+      ic.innerHTML = cardIconSvg('formationBonus', card.id);
+      chip.append(ic, el('span', '', n > 1 ? `${name}×${n}` : name));
+      chip.addEventListener('click', () => openCardDetail(screen, card, true));
+      list.append(chip);
+    }
     bonusCard.append(list);
     const ult = el('div', `st-ult${sum.ultimate ? ' on' : ''}`);
     ult.append(el('span', 'st-ult-label', '必殺技'));
@@ -314,13 +344,25 @@ export function mount(root, params = {}) {
     const h = el('h2', 'st-h', '計略');
     if (army.strategist === null) h.append(el('span', 'st-h-note', '軍師を決めると組めます'));
     schemeCard.append(h);
-    const avail = new Set(availableSchemes(army, map.id));
     const grid = el('div', 'st-scheme-grid');
-    for (const id of Object.keys(SCHEMES)) {
+    const { frame, deep, bg } = KIND_COLORS.scheme;
+    for (const { id, card, known, usable } of strategySchemeCards(army, map.id)) {
       const inArmy = army.schemes.some((s) => s.id === id);
-      const usable = army.strategist !== null && (avail.has(id) || inArmy);
-      const b = el('button', 'st-scheme');
+      const b = el('button', `st-scheme${known ? '' : ' locked'}`);
       b.dataset.scheme = id;
+      b.style.setProperty('--frame', frame);
+      b.style.setProperty('--deep', deep);
+      b.style.setProperty('--bg', bg);
+      const art = el('span', 'st-scheme-art');
+      art.innerHTML = known ? cardArtSvg(card) : cardBackSvg('scheme');
+      b.append(art);
+      if (!known) {
+        // 見つけていない計略：裏向き。名前と条件は出さず、ヒントだけ
+        b.append(el('span', 'st-scheme-name', '？？？'), el('span', 'st-scheme-hint', card.hint));
+        b.disabled = true;
+        grid.append(b);
+        continue;
+      }
       b.append(el('span', 'st-scheme-name', schemeName(id)), el('span', 'st-scheme-req', reqText(id)));
       if (inArmy) {
         const missing = schemeMissing(army, id);

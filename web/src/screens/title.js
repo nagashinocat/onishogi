@@ -1,4 +1,4 @@
-// タイトル：ゲーム名「鬼合戦」、小さな3Dの鬼たち、「ひとりで遊ぶ」「作戦コードで対戦」「遊び方」。
+// タイトル：ゲーム名「鬼合戦」、小さな3Dの鬼たち、「ひとりで遊ぶ」「作戦コードで対戦」「遊び方」「図鑑」。
 // 作戦コードで対戦：作戦コード（またはリンク）を貼って挑戦状を開く／「作戦リンクを作る」。遊び方は howto の画面。
 // params: { onReady?（絵が描けたら、または描けなかったら呼ぶ）, notice?（上に出すお知らせ）, sheet?: 'code'（開発・撮影用） }
 import * as THREE from 'three';
@@ -9,6 +9,7 @@ import { riggedTemplate, instantiate } from '../render/units.js';
 import { applyPose, computePose, ACTION_SECONDS } from '../render/rig.js';
 import { el, openSheet, button as plainButton } from '../ui/sheet.js';
 import { openChallengeFromText, openMakeChallenge } from './challenge.js';
+import { knownCount } from '../game/discovery.js';
 
 // 絵の鬼たち：[モデル, x, z, 向き(rad), 攻撃の動きをくり返す間隔(秒)|null, ずれ]
 const CAST = [
@@ -174,6 +175,8 @@ export function mount(root, params = {}) {
   const openCode = () => openCodeSheet(screen);
   button('作戦コードで対戦', '友だちの作戦と戦う', '', openCode);
   button('遊び方', '作戦の立てかたと戦いかた', '', () => showScreen('howto'));
+  const n = knownCount();
+  button('図鑑', `見つけたカード ${n.known} / ${n.total}`, 'zukan', () => showScreen('zukan'));
 
   // お知らせ（リンクが壊れていたときなど）はロゴの上に並べる（重ねない）
   if (params.notice) {

@@ -1,0 +1,74 @@
+/* ---- カード ---- */
+.cd-card {
+  position: relative; display: flex; flex-direction: column; align-items: stretch;
+  background: #fff; border: 3px solid var(--frame); border-radius: 14px; box-shadow: 0 3px 0 var(--deep);
+  padding: 4px; color: #3a3550; font: inherit; text-align: center; min-width: 0;
+}
+button.cd-card { cursor: pointer; }
+button.cd-card:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--deep); }
+.cd-face { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.cd-art { width: 100%; aspect-ratio: 1; }
+.cd-art svg { display: block; width: 100%; height: 100%; }
+.cd-name { font-weight: 900; font-size: 13px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.cd-back { background: var(--bg); border-style: dashed; box-shadow: 0 3px 0 #0001; }
+.cd-back .cd-name { color: var(--deep); letter-spacing: 0.1em; }
+.cd-hint { font-size: 10px; font-weight: 700; line-height: 1.3; color: #6a6580; margin-top: 2px; }
+.cd-s { padding: 2px; border-width: 2px; border-radius: 10px; }
+.cd-s .cd-name { font-size: 10px; }
+.cd-l { width: 132px; flex: none; }
+.cd-l .cd-name { font-size: 17px; }
+
+/* ---- 詳しく ---- */
+.cd-detail { display: flex; gap: 14px; align-items: flex-start; margin-top: 6px; }
+.cd-detail-body { flex: 1; min-width: 0; }
+.cd-kind-label { display: inline-block; font-size: 12px; font-weight: 900; color: #fff; border-radius: 10px; padding: 2px 10px; background: #888; }
+.cd-kind-label.cd-kind-scheme { background: #ff7a45; }
+.cd-kind-label.cd-kind-generalBonus { background: #e0a200; }
+.cd-kind-label.cd-kind-formationBonus { background: #3a9cff; }
+.cd-kind-label.cd-kind-ultimate { background: #b55cff; }
+.cd-kind-label.cd-kind-formation { background: #36b86a; }
+.cd-label { font-size: 12px; font-weight: 900; color: #8a85a0; margin-top: 8px; }
+.cd-text { font-size: 14px; font-weight: 700; line-height: 1.55; }
+.cd-hint-text { font-size: 16px; color: #5a4a90; }
+.cd-note { font-size: 12px; line-height: 1.5; color: #6a6580; margin-top: 10px; }
+
+/* ---- 新発見！ ---- */
+.cd-pop {
+  position: absolute; left: 50%; top: 18%; z-index: 30; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; pointer-events: none;
+  animation: cd-pop-life 2.3s ease-out forwards;
+}
+.cd-pop-title {
+  font-size: 38px; font-weight: 900; color: #ffd23f; letter-spacing: 0.04em;
+  -webkit-text-stroke: 7px #e8455a; paint-order: stroke fill; text-shadow: 0 4px 0 #a82a3a;
+  animation: cd-bounce 0.6s cubic-bezier(.3,1.8,.5,1) both;
+}
+.cd-pop-kind { margin-top: 6px; font-size: 13px; font-weight: 900; color: #fff; background: #3a3550cc; border-radius: 12px; padding: 2px 12px; }
+.cd-flip { width: 118px; perspective: 600px; margin-top: 6px; }
+.cd-flip-inner { position: relative; transform-style: preserve-3d; animation: cd-flip 0.9s 0.35s cubic-bezier(.4,1.6,.5,1) both; }
+.cd-flip-inner .cd-card { backface-visibility: hidden; box-shadow: 0 6px 18px #0004, 0 3px 0 var(--deep); }
+.cd-flip-front { transform: rotateY(180deg); position: absolute; inset: 0; }
+.cd-flip .cd-name { font-size: 16px; }
+@keyframes cd-flip { from { transform: rotateY(0) scale(0.6); } 40% { transform: rotateY(0) scale(1.05); } to { transform: rotateY(180deg) scale(1); } }
+@keyframes cd-bounce { from { transform: scale(0.2) rotate(-8deg); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes cd-pop-life { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---- 図鑑 ---- */
+.zk-screen { position: relative; display: flex; flex-direction: column; height: 100%; background: #fdf7ef; }
+.zk-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 12px 6px; }
+.zk-back { min-height: 44px; padding: 0 14px; border-radius: 14px; border: 2px solid #d9d3e6; background: #fff; font: inherit; font-weight: 900; }
+.zk-title { font-size: 24px; font-weight: 900; flex: 1; }
+.zk-count { font-size: 14px; font-weight: 900; color: #6a6580; }
+.zk-count b { font-size: 20px; color: #e8455a; }
+.zk-tabs { flex: none; display: flex; gap: 4px; padding: 0 8px 6px; overflow-x: auto; }
+.zk-tab {
+  flex: 1 0 auto; min-height: 44px; padding: 2px 8px; border-radius: 12px; border: 2px solid var(--frame); background: #fff;
+  font: inherit; font-size: 12px; font-weight: 900; color: var(--deep); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15;
+}
+.zk-tab small { font-size: 11px; opacity: 0.8; }
+.zk-tab.on { background: var(--frame); color: #fff; box-shadow: 0 3px 0 var(--deep); }
+.zk-grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 6px 10px 20px; align-content: start; }
+
+/* ---- 結果の画面：見つけたカード ---- */
+.rs-found { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 6px; justify-content: center; flex-wrap: wrap; }
+.rs-found .cd-card { width: 64px; }
