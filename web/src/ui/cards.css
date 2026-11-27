@@ -77,4 +77,5 @@
 .rs-reward .kd-card { width: 76px; }
 .rs-reward-note { font-size: 12px; font-weight: 800; color: #7a5200; }
 /* 一時停止中は「新発見！」も止める */
-.kd-pop.paused, .kd-pop.paused * { animation-play-state: paused !important; }
+/* 登場のはずみ（題の字）は止めない：止めると、まだ出ていない字が隠れたままになる */
+.kd-pop.paused, .kd-pop.paused *:not(.kd-pop-title):not(.kd-pop-title *) { animation-play-state: paused !important; }

@@ -2,7 +2,7 @@
 html, body {
   margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
   background: #1b1a24; color: #f3efe6;
-  font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic", sans-serif;
   touch-action: manipulation; user-select: none; -webkit-user-select: none;
 }
 #app { position: fixed; inset: 0; height: 100dvh; }

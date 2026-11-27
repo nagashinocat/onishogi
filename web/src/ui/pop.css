@@ -1,8 +1,8 @@
 /* ポップな文字：丸く太い字（Mochiy Pop One は 400 だけ。太字にすると作り太字でつぶれるので font-weight は 400 に固定）
    ＋ 色の縁取り（paint-order で外側に出す）＋ ずらした影 ＋ はずむ登場。読めないときは丸ゴシック → ゴシックの順。 */
 :root {
-  --pop-font: "Mochiy Pop One", "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic", sans-serif;
-  --sys-font: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --pop-font: "Mochiy Pop One", "Noto Sans JP", "M PLUS Rounded 1c", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans CJK JP", "Yu Gothic", sans-serif;
+  --sys-font: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", "Noto Sans CJK JP", "Yu Gothic", sans-serif;
 }
 .pop, .pop-ch, .tt-name, .kd-pop-title, .rs-reward-title, .rs-big, .menu-btn, .bt-ult, .bt-scheme, .fx-banner-text, .fx-ult-name {
   font-family: var(--pop-font);

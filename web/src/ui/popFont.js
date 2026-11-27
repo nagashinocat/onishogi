@@ -1,7 +1,7 @@
 // ポップな字（丸く太い日本語フォント）を Google Fonts から読む。
 // 読めないとき（オフライン・ブロック）は、pop.css の代わりの字の並びがそのまま使われる。
 // 読みこみを待たないように、<link> は JS から足す（描画をじゃましない）。font-display は swap。
-export const POP_FONT_HREF = 'https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&display=swap';
+export const POP_FONT_HREF = 'https://fonts.googleapis.com/css2?family=Mochiy+Pop+One&family=Noto+Sans+JP:wght@500;800&display=swap';
 
 export function loadPopFont(doc = globalThis.document) {
   try {
