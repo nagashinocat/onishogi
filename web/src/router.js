@@ -3,6 +3,13 @@
 const SCREENS = {};
 let unmountCurrent = null;
 let current = null;
+const listeners = new Set();
+
+// 画面が替わったあと（mount のあと）に fn(name, params, root) を呼ぶ。音や右上のボタンをつなぐ用
+export function onScreenChange(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
 
 export function registerScreens(map) {
   Object.assign(SCREENS, map);
@@ -20,4 +27,7 @@ export function showScreen(name, params = {}) {
   root.replaceChildren();
   current = name;
   unmountCurrent = SCREENS[name].mount(root, params) || null;
+  for (const fn of listeners) {
+    try { fn(name, params, root); } catch (e) { console.error(e); } // おまけが壊れても画面は出す
+  }
 }

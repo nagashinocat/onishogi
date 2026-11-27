@@ -13,8 +13,10 @@ import './ui/pop.css'; // 他の css より後に読んで、文字だけポッ�
 import { loadPopFont } from './ui/popFont.js';
 
 import { registerScreens, showScreen, currentScreen } from './router.js';
+import { installSound } from './ui/soundToggle.js';
 
 loadPopFont();
+installSound(); // 音は最初のタップのあとから（engine.js）
 registerScreens({ title, stageSelect, strategy, battle, result, challenge, howto, zukan });
 export { showScreen, currentScreen };
 

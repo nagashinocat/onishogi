@@ -84,13 +84,13 @@ function makeStrategy() {
       const bar = Math.floor(i / 16) % 8, s = i % 16;
       const r = roots[bar];
       if (s === 0) {
-        tone(ctx, out, t, { wave: 'triangle', f0: midiHz(S[r] - 12), attack: 0.3, decay: sd * 16, vel: 0.13, lp: 700 }); // 低い持続音
-        if (bar % 2 === 0) taiko(ctx, out, t, { vel: 0.35, pitch: 0.9 });
+        tone(ctx, out, t, { wave: 'triangle', f0: midiHz(S[r] - 12), attack: 0.3, decay: sd * 16, vel: 0.22, lp: 700 }); // 低い持続音
+        if (bar % 2 === 0) taiko(ctx, out, t, { vel: 0.5, pitch: 0.9 });
       }
-      if (s === 8 && bar % 2 === 1) taiko(ctx, out, t, { vel: 0.2, pitch: 1 });
-      if (s in pat) koto(ctx, out, t, midiHz(S[r + pat[s]] ?? S[r]), { vel: s === 0 ? 0.2 : 0.12, decay: 1.1 });
+      if (s === 8 && bar % 2 === 1) taiko(ctx, out, t, { vel: 0.3, pitch: 1 });
+      if (s in pat) koto(ctx, out, t, midiHz(S[r + pat[s]] ?? S[r]), { vel: s === 0 ? 0.34 : 0.22, decay: 1.1 });
       const n = mel.get(i % 128);
-      if (n) flute(ctx, out, t, midiHz(S[n.deg]), n.len * sd * 0.95, { vel: 0.15, vib: 0.01 });
+      if (n) flute(ctx, out, t, midiHz(S[n.deg]), n.len * sd * 0.95, { vel: 0.24, vib: 0.01 });
     },
   };
 }

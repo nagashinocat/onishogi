@@ -1,0 +1,14 @@
+/* 右上の音ボタン（🔊 → 🎵なし → 🔇）。画面の中に置くので、結果画面ではいっしょにスクロールする */
+.snd-btn {
+  position: absolute; z-index: 9; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right));
+  width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 999px;
+  display: flex; align-items: center; justify-content: center;
+  background: #ffffffcc; border: 2px solid #d6cdef; box-shadow: 0 2px 0 #d6cdef;
+  font-size: 22px; line-height: 1; color: #3a3550;
+}
+.snd-btn:active { transform: translateY(1px); box-shadow: 0 1px 0 #d6cdef; }
+.snd-btn .snd-x { position: absolute; right: 3px; bottom: 1px; font-size: 11px; font-weight: 900; color: #e8455a; }
+/* 作戦：右上の戦場カードの左 */
+.snd-btn.snd-strategy { top: max(13px, env(safe-area-inset-top)); right: 104px; }
+/* 戦闘：上の帯のすぐ下（帯の中の「敵軍」と重ならない） */
+.snd-btn.snd-battle { top: calc(var(--band-top) + 8px); background: #2a254099; border-color: #ffffff55; box-shadow: none; color: #fff; }

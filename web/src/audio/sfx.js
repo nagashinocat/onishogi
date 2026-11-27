@@ -45,7 +45,7 @@ const SOUNDS = {
   // 弓：ヒュッ＋ピン
   arrow: [0.28, (c, o, t, n) => {
     noise(c, o, t, { type: 'bandpass', freq: 700, freq1: 3600, sweep: 0.11, q: 2, attack: 0.03, decay: 0.08, vel: 0.28 });
-    tone(c, o, t + 0.1, { wave: 'sine', f0: 1900 * vary(n, 0.05), f1: 1500, glide: 0.08, decay: 0.12, vel: 0.17 });
+    tone(c, o, t + 0.1, { wave: 'sine', f0: 1900 * vary(n, 0.05), f1: 1500, glide: 0.08, decay: 0.12, vel: 0.22 });
   }],
   // 回復：チャイムの三和音（上がる）
   heal: [0.7, (c, o, t) => {
@@ -74,9 +74,9 @@ const SOUNDS = {
     noise(c, o, t, { type: 'bandpass', freq: 300, freq1: 5000, sweep: 0.42, q: 3, attack: 0.4, decay: 0.06, vel: 0.35 });
     tone(c, o, t, { wave: 'sawtooth', f0: 110, f1: 880, glide: 0.42, attack: 0.38, decay: 0.06, vel: 0.12, lp: 2500 });
     const h = t + 0.44;
-    taiko(c, o, h, { vel: 1, pitch: 0.75, decay: 0.8 });
-    noise(c, o, h, { type: 'lowpass', freq: 2500, freq1: 140, sweep: 0.5, decay: 0.7, vel: 0.6 });
-    gong(c, o, h, { vel: 0.4, freq: 98, decay: 1.3 });
+    taiko(c, o, h, { vel: 0.75, pitch: 0.75, decay: 0.8 });
+    noise(c, o, h, { type: 'lowpass', freq: 2500, freq1: 140, sweep: 0.5, decay: 0.7, vel: 0.4 });
+    gong(c, o, h, { vel: 0.3, freq: 98, decay: 1.3 });
     shamisen(c, o, h, midiHz(62), { vel: 0.3, decay: 0.4 });
     shamisen(c, o, h, midiHz(69), { vel: 0.25, decay: 0.4 });
   }],
@@ -93,9 +93,9 @@ const SOUNDS = {
   }],
   // 砦が壊れる：木がくだける音を重ねて、長いドーン
   fortCrash: [2.2, (c, o, t) => {
-    taiko(c, o, t, { vel: 1, pitch: 0.6, decay: 1.0 });
-    tone(c, o, t, { wave: 'sine', f0: 80, f1: 28, glide: 1.0, decay: 1.4, vel: 0.8 });
-    noise(c, o, t, { type: 'lowpass', freq: 2600, freq1: 120, sweep: 1.2, decay: 1.6, vel: 0.7 });
+    taiko(c, o, t, { vel: 0.7, pitch: 0.6, decay: 1.0 });
+    tone(c, o, t, { wave: 'sine', f0: 80, f1: 28, glide: 1.0, decay: 1.4, vel: 0.5 });
+    noise(c, o, t, { type: 'lowpass', freq: 2600, freq1: 120, sweep: 1.2, decay: 1.6, vel: 0.45 });
     [0, 0.09, 0.2, 0.33, 0.5].forEach((d, i) => noise(c, o, t + d, { type: 'bandpass', freq: 900 + 400 * (i % 3), q: 4, decay: 0.07, vel: 0.45 }));
   }],
   // 移動指示のタップ：ぴこっ
@@ -122,6 +122,14 @@ const SOUNDS = {
 };
 
 export const SFX_NAMES = Object.keys(SOUNDS);
+
+// その場で1つ組む（制限なし。OfflineAudioContext で書き出す確認用）。長さ(秒)を返す
+export function buildSfx(name, ctx, out, t, n = 1) {
+  const s = SOUNDS[name];
+  if (!s) return 0;
+  s[1](ctx, out, t, n);
+  return s[0];
+}
 
 export function createSfx(engine = defaultEngine) {
   const limiter = createLimiter();

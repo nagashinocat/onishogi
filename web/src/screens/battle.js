@@ -22,6 +22,8 @@ import { MOVE_ORDER_COOLDOWN, TICKS_PER_SEC } from '../../../src/sim/constants.j
 import { el } from '../ui/dom.js';
 import { discoveriesFromTick } from '../game/discovery.js';
 import { createDiscoveryPop } from '../ui/cards.js';
+import { sfx, eventSounds } from '../audio/sfx.js';
+import { music } from '../audio/music.js';
 
 const STEP = 1 / TICKS_PER_SEC;
 const MAX_STEPS_PER_FRAME = 8; // 重い端末で遅れがたまり続けないように
@@ -251,6 +253,7 @@ export function mount(root, params = {}) {
     hud.pauseBtn.textContent = paused ? '再開' : '一時停止';
     hud.pausedVeil.classList.toggle('show', paused && !ending);
     pop.setPaused(paused);
+    music.duck(paused); // 一時停止中は BGM を小さく
     if (paused) setSelected(null);
   }
 
@@ -313,6 +316,7 @@ export function mount(root, params = {}) {
       loop.pushOrder(order);
       pendingSchemes.add(selected);
       markers.ripple(order.x, order.y, 0xffd23f);
+      sfx.play('tap');
       setSelected(null);
       return;
     }
@@ -327,6 +331,7 @@ export function mount(root, params = {}) {
     loop.pushOrder(order);
     pendingMove = true;
     markers.ripple(order.x, order.y);
+    sfx.play('tap');
   }
 
   // ---- 上下の表示 ----
@@ -368,7 +373,18 @@ export function mount(root, params = {}) {
     }
   }
 
-  function stepOnce(collected) {
+  // 出来事の音（見せてよい出来事だけ。見えない敵は seen で除く）。砦が壊れたら大きな音
+  const fortDown = { red: false, blue: false };
+  function playSounds(shown) {
+    const byId = new Map(battle.units.map((u) => [u.id, u]));
+    const seen = (u) => u.team === myTeam || !visibleEnemies || visibleEnemies.has(u.id);
+    for (const [name] of eventSounds(shown, { own: myTeam, byId, seen })) sfx.play(name);
+    for (const t of ['red', 'blue']) {
+      if (!fortDown[t] && battle.forts[t].hp <= 0) { fortDown[t] = true; sfx.play('fortCrash'); }
+    }
+  }
+
+  function stepOnce(collected, silent = false) {
     if (autoOrders) for (const o of autoOrders.ordersAt(battle.tick)) loop.pushOrder(o);
     prev = curr;
     const r = loop.step();
@@ -376,11 +392,12 @@ export function mount(root, params = {}) {
     // 描くのは自軍に見せてよい出来事と、見えている敵だけ（sim/visibility.js）
     visibleEnemies = r.visibleEnemies;
     fx.onEvents(r.shown, battle, visibleEnemies);
+    if (!silent) playSounds(r.shown);
     if (collected) collected.push(...r.shown);
     handleAccepted(r.accepted);
     try {
       const found = discoveriesFromTick({ events: r.shown, battle, myTeam });
-      if (found.length) { discovered.push(...found); pop.push(found); }
+      if (found.length) { discovered.push(...found); pop.push(found); if (!silent) sfx.play('discovery'); }
     } catch (e) {
       console.error(e); // 見つける楽しみがこわれても、戦いは続ける
     }
@@ -393,6 +410,8 @@ export function mount(root, params = {}) {
     hud.pausedVeil.classList.remove('show');
     screen.classList.add('ended');
     units.reveal();
+    music.duck(false);
+    sfx.play(battle.result?.winner === myTeam ? 'win' : 'lose');
     resultTimer = setTimeout(() => {
       if (disposed) return;
       const { fastForward, paused: _p, autoOrders: _a, onReady, ...rest } = params;
@@ -446,7 +465,7 @@ export function mount(root, params = {}) {
     // 動きの時刻は requestAnimationFrame の時刻とつなげる（時刻が戻ると姿勢がこわれる）
     let now = performance.now() / 1000 - ff * STEP;
     while (battle.tick < ff && !battle.result) {
-      stepOnce(evs);
+      stepOnce(evs, true); // 早送りの音は鳴らさない
       now += STEP;
       fx.update(STEP);
       units.update(prev, curr, 1, evs.splice(0), now, visibleEnemies);

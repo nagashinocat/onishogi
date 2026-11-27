@@ -1,0 +1,78 @@
+// BGM と効果音を OfflineAudioContext で書き出して、耳で確かめるための WAV を docs/audio/ に保存する。
+// 使い方：node tools/render-audio.mjs   （headless Chrome。音量の最大値・平均も表示する）
+import { writeFileSync, mkdirSync } from 'node:fs';
+import { resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { withBrowser } from './screenshot.mjs';
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const outDir = resolve(root, 'docs/audio');
+const RATE = 22050;
+
+await withBrowser(async ({ url, browser }) => {
+  const page = await browser.newPage();
+  page.on('pageerror', (e) => console.error('pageerror:', e.message));
+  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warn') console.error('console:', m.text()); });
+  await page.goto(`${url}favicon.svg`, { waitUntil: 'load' }); // 画面は使わない（モジュールだけ読む）
+  const results = await page.evaluate(async (base, RATE) => {
+    const music = await import(`${base}src/audio/music.js`);
+    const sfx = await import(`${base}src/audio/sfx.js`);
+    const eng = await import(`${base}src/audio/engine.js`);
+    // engine と同じつなぎ（BGM・効果音の音量 → コンプレッサー）
+    function chain(ctx) {
+      const comp = ctx.createDynamicsCompressor();
+      comp.threshold.value = -12; comp.knee.value = 10; comp.ratio.value = 4; comp.attack.value = 0.001; comp.release.value = 0.2;
+      const master = ctx.createGain(); master.gain.value = eng.MASTER_VOLUME;
+      const bgm = ctx.createGain(); bgm.gain.value = eng.BGM_VOLUME;
+      const se = ctx.createGain(); se.gain.value = eng.SFX_VOLUME;
+      bgm.connect(master); se.connect(master); master.connect(comp); comp.connect(ctx.destination);
+      return { bgm, se };
+    }
+    function wav(buf) {
+      const d = buf.getChannelData(0);
+      const out = new DataView(new ArrayBuffer(44 + d.length * 2));
+      const w = (o, s) => { for (let i = 0; i < s.length; i++) out.setUint8(o + i, s.charCodeAt(i)); };
+      w(0, 'RIFF'); out.setUint32(4, 36 + d.length * 2, true); w(8, 'WAVE'); w(12, 'fmt ');
+      out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 1, true);
+      out.setUint32(24, buf.sampleRate, true); out.setUint32(28, buf.sampleRate * 2, true);
+      out.setUint16(32, 2, true); out.setUint16(34, 16, true); w(36, 'data'); out.setUint32(40, d.length * 2, true);
+      let peak = 0, sum = 0;
+      for (let i = 0; i < d.length; i++) {
+        const v = Math.max(-1, Math.min(1, d[i]));
+        peak = Math.max(peak, Math.abs(v)); sum += v * v;
+        out.setInt16(44 + i * 2, v * 32767, true);
+      }
+      const bytes = new Uint8Array(out.buffer);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      return { b64: btoa(bin), peak, rms: Math.sqrt(sum / d.length) };
+    }
+    const res = {};
+    const jobs = [
+      ...['title', 'strategy', 'battle'].map((n) => [n, 8, (ctx, c) => music.scheduleTrack(ctx, c.bgm, n, 0.05, 8)]),
+      ...['win', 'lose'].map((n) => [n, 6, (ctx, c) => music.scheduleTrack(ctx, c.bgm, n, 0.05, 6)]),
+      ['sfx-all', sfx.SFX_NAMES.length * 1.1 + 1, (ctx, c) => sfx.SFX_NAMES.forEach((n, i) => sfx.buildSfx(n, ctx, c.se, 0.1 + i * 1.1))],
+      ['battle-mix', 8, (ctx, c) => {
+        music.scheduleTrack(ctx, c.bgm, 'battle', 0.05, 8);
+        let n = 0;
+        for (let t = 0.3; t < 7.8; t += 0.23) sfx.buildSfx(['attack', 'arrow', 'shield', 'attack'][n % 4], ctx, c.se, t, ++n);
+        sfx.buildSfx('scheme', ctx, c.se, 1.5); sfx.buildSfx('ko', ctx, c.se, 2.6, 1); sfx.buildSfx('explosion', ctx, c.se, 3.2);
+        sfx.buildSfx('ultimate', ctx, c.se, 4.5); sfx.buildSfx('discovery', ctx, c.se, 6.3); sfx.buildSfx('heal', ctx, c.se, 7.1);
+      }],
+    ];
+    for (const [name, sec, fn] of jobs) {
+      const ctx = new OfflineAudioContext(1, Math.ceil(sec * RATE), RATE);
+      fn(ctx, chain(ctx));
+      res[name] = wav(await ctx.startRendering());
+    }
+    return res;
+  }, url, RATE);
+  await page.close();
+  mkdirSync(outDir, { recursive: true });
+  for (const [name, r] of Object.entries(results)) {
+    const file = resolve(outDir, `${name}.wav`);
+    const bytes = Buffer.from(r.b64, 'base64');
+    writeFileSync(file, bytes);
+    console.log(`${file}  ${(bytes.length / 1024).toFixed(0)}KB  peak ${r.peak.toFixed(2)}  rms ${r.rms.toFixed(3)}`);
+  }
+});

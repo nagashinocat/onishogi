@@ -4,7 +4,7 @@
 // テストでは createEngine({ storage, AudioContextClass, doc }) で、ブラウザなしでも作れる。
 export const MODES = ['all', 'bgm-off', 'muted'];
 const STORAGE_KEY = 'oni-sound';
-const MASTER_VOLUME = 0.9;
+export const MASTER_VOLUME = 0.8;
 export const BGM_VOLUME = 0.32; // 効果音が埋もれないように BGM は控えめ
 export const SFX_VOLUME = 0.8;
 const FADE = 0.15;
@@ -56,7 +56,7 @@ export function createEngine({
         ctx = new AudioContextClass({ latencyHint: 'interactive' });
         const comp = ctx.createDynamicsCompressor();
         comp.threshold.value = -12; comp.knee.value = 10; comp.ratio.value = 4;
-        comp.attack.value = 0.003; comp.release.value = 0.2;
+        comp.attack.value = 0.001; comp.release.value = 0.2;
         master = ctx.createGain();
         master.gain.value = MASTER_VOLUME;
         bgm = ctx.createGain();
