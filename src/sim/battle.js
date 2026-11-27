@@ -1,0 +1,145 @@
+// 戦闘の組み立て・1刻みの進行・勝敗・決定性。
+
+import { FORT_HP, TICKS_PER_SEC, TIME_LIMIT_TICKS } from './constants.js';
+import { createRng } from './rng.js';
+import { validateArmy } from './army.js';
+import { FORTS, MAPS } from './maps.js';
+import { spawnArmy } from './formations.js';
+import { applyMoveOrder, desiredPoint, moveToward, separate } from './movement.js';
+import { chooseTarget, effectiveRange, resolveAttacks } from './combat.js';
+import { resolveHealers, tickHealZones } from './healing.js';
+import { computeBonuses } from './bonuses.js';
+import { applySchemeOrder, tickSchemes } from './schemes.js';
+
+const TEAMS = ['red', 'blue'];
+const other = (team) => (team === 'red' ? 'blue' : 'red');
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const copy = (v) => JSON.parse(JSON.stringify(v));
+
+export function createBattle(setup) {
+  for (const team of TEAMS) {
+    const v = validateArmy(setup[team]);
+    if (!v.ok) throw new Error(`invalid-army:${team}:${v.errors[0]}`);
+  }
+  if (!Object.hasOwn(MAPS, setup.mapId)) throw new Error('invalid-map');
+  const armies = { red: copy(setup.red), blue: copy(setup.blue) };
+  return {
+    tick: 0,
+    map: MAPS[setup.mapId],
+    units: [...spawnArmy('red', armies.red, 0), ...spawnArmy('blue', armies.blue, 10)],
+    forts: { red: { hp: FORT_HP }, blue: { hp: FORT_HP } },
+    teams: {
+      red: { waypoint: { ...FORTS.blue }, lastMoveOrderTick: -Infinity },
+      blue: { waypoint: { ...FORTS.red }, lastMoveOrderTick: -Infinity },
+    },
+    armies,
+    schemeUsed: {
+      red: armies.red.schemes.map(() => false),
+      blue: armies.blue.schemes.map(() => false),
+    },
+    healZones: [],
+    fireZones: [],
+    pendingSchemes: [],
+    events: [],
+    result: null,
+    rng: createRng(setup.seed),
+  };
+}
+
+function applyOrder(battle, team, order) {
+  const ok = order && (order.kind === 'move' || order.kind === 'scheme')
+    && Number.isFinite(order.x) && Number.isFinite(order.y);
+  if (!ok) return 'bad-order';
+  const o = { ...order, x: clamp(order.x, 0, battle.map.width), y: clamp(order.y, 0, battle.map.length) };
+  if (o.kind === 'move') return applyMoveOrder(battle.teams[team], o, battle.tick) ? 'ok' : 'cooldown';
+  return applySchemeOrder(battle, team, o);
+}
+
+function lostReason(battle, team) {
+  const mine = battle.units.filter((u) => u.team === team);
+  const general = mine.find((u) => u.isGeneral);
+  if (general && !general.alive) return 'general';
+  if (battle.forts[team].hp <= 0) return 'fort';
+  if (mine.every((u) => !u.alive)) return 'annihilation';
+  return null;
+}
+
+function judge(battle) {
+  const red = lostReason(battle, 'red');
+  const blue = lostReason(battle, 'blue');
+  const ticks = battle.tick + 1;
+  if (red && blue) return { winner: 'draw', reason: 'mutual', ticks };
+  if (red) return { winner: 'blue', reason: red, ticks };
+  if (blue) return { winner: 'red', reason: blue, ticks };
+  return null;
+}
+
+function judgeTimeout(battle) {
+  const sum = (team) => battle.units.reduce((s, u) => (u.alive && u.team === team ? s + u.hp : s), 0);
+  const r = sum('red');
+  const b = sum('blue');
+  const winner = r > b ? 'red' : b > r ? 'blue' : 'draw';
+  return { winner, reason: 'timeout', ticks: battle.tick };
+}
+
+export function stepBattle(battle, orders) {
+  const accepted = [];
+  if (battle.result) return { accepted };
+  const { map, units, tick } = battle;
+  const dt = 1 / TICKS_PER_SEC;
+
+  // 1. 指示
+  for (const team of TEAMS) {
+    for (const order of (orders && orders[team]) || []) {
+      accepted.push({ team, order, status: applyOrder(battle, team, order) });
+    }
+  }
+
+  // 2. 将ボーナス
+  for (const team of TEAMS) {
+    const general = units.find((u) => u.team === team && u.isGeneral);
+    const allies = units.filter((u) => u.team === team && u.alive && u !== general);
+    const enemies = units.filter((u) => u.team !== team && u.alive);
+    computeBonuses(general, allies, enemies, map, tick);
+  }
+
+  // 3. 移動
+  for (const u of units) {
+    if (!u.alive) continue;
+    const target = u.atk > 0
+      ? chooseTarget(u, units.filter((e) => e.alive && e.team === other(u.team)), map)
+      : null;
+    if (target) {
+      moveToward(u, target, map, dt, tick, effectiveRange(u, target, map) * 0.9);
+    } else {
+      moveToward(u, desiredPoint(u, battle.teams[u.team], battle.armies[u.team].formation, map), map, dt, tick, 0);
+    }
+  }
+  separate(units, map);
+
+  // 4〜7. 攻撃・ヒーラー・回復エリアと火・計略
+  resolveAttacks(battle);
+  resolveHealers(battle);
+  tickHealZones(battle);
+  tickSchemes(battle);
+
+  // 8. 勝敗
+  battle.result = judge(battle);
+
+  // 9.
+  battle.tick++;
+  if (!battle.result && battle.tick >= TIME_LIMIT_TICKS) battle.result = judgeTimeout(battle);
+  return { accepted };
+}
+
+export function runBattle(setup) {
+  const battle = createBattle(setup);
+  while (!battle.result) {
+    const t = battle.tick;
+    stepBattle(battle, {
+      red: (setup.redOrders || []).filter((o) => o && o.tick === t),
+      blue: (setup.blueOrders || []).filter((o) => o && o.tick === t),
+    });
+  }
+  return battle.result;
+}

@@ -1,0 +1,113 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { createBattle, stepBattle, runBattle } from '../src/sim/battle.js';
+import { presetFormation } from '../src/sim/formations.js';
+import { MAPS, FORTS } from '../src/sim/maps.js';
+
+const mixed = (over = {}) => ({
+  slots: ['melee', 'melee', 'balance', 'balance', 'ranged', 'ranged', 'ranged', 'healer', 'melee', 'balance'],
+  formation: presetFormation('gyorin'),
+  general: 2,
+  strategist: 9,
+  schemes: [{ id: 'kakei', slots: [4, 5, 6] }, { id: 'rakuseki', slots: [0, 1] }],
+  ...over,
+});
+const mk = (over = {}) => ({ seed: 7, mapId: 'heigen', red: mixed(), blue: mixed(), redOrders: [], blueOrders: [], ...over });
+const byId = (b, id) => b.units.find((u) => u.id === id);
+
+// 将 slot2 は balance、残りヒーラー(slot 9 は軍師なので外す)
+const healerArmy = () => mixed({
+  slots: ['healer', 'healer', 'balance', 'healer', 'healer', 'healer', 'healer', 'healer', 'healer', 'healer'],
+  strategist: null,
+  schemes: [],
+});
+
+test('同じ setup は何度走らせても同じ結果、同じ最終状態', () => {
+  const S = mk();
+  const a = createBattle(S), b = createBattle(S);
+  while (!a.result) stepBattle(a, {});
+  while (!b.result) stepBattle(b, {});
+  assert.deepEqual(a.result, b.result);
+  assert.deepEqual(a.units.map((u) => [u.x, u.y, u.hp]), b.units.map((u) => [u.x, u.y, u.hp]));
+});
+
+test('全員ヒーラー同士は時間切れの引き分け', () => {
+  const S = mk({ red: healerArmy(), blue: healerArmy() });
+  const b = createBattle(S);
+  byId(b, 2).atk = 0;
+  byId(b, 12).atk = 0;
+  while (!b.result) stepBattle(b, {});
+  assert.deepEqual(b.result, { winner: 'draw', reason: 'timeout', ticks: 3600 });
+});
+
+test('将が討たれたら負け', () => {
+  const b = createBattle(mk());
+  const g = byId(b, 12);
+  g.hp = 1; g.x = 5; g.y = 20;
+  const m = byId(b, 0);
+  m.x = 5; m.y = 20.5;
+  stepBattle(b, {});
+  assert.deepEqual(b.result, { winner: 'red', reason: 'general', ticks: 1 });
+});
+
+test('砦が壊れたら負け', () => {
+  const b = createBattle(mk());
+  for (const u of b.units) if (u.team === 'blue') { u.x = 19; u.y = 20; }
+  const m = byId(b, 0);
+  m.x = FORTS.blue.x; m.y = FORTS.blue.y - 1;
+  b.forts.blue.hp = 1;
+  stepBattle(b, {});
+  assert.deepEqual(b.result, { winner: 'red', reason: 'fort', ticks: 1 });
+});
+
+test('同じ刻みで両方の将が倒れたら引き分け', () => {
+  const b = createBattle(mk({
+    red: mixed({ slots: ['melee', 'melee', 'melee', 'balance', 'ranged', 'ranged', 'ranged', 'healer', 'melee', 'balance'] }),
+    blue: mixed({ slots: ['melee', 'melee', 'melee', 'balance', 'ranged', 'ranged', 'ranged', 'healer', 'melee', 'balance'] }),
+  }));
+  const r = byId(b, 2), bl = byId(b, 12);
+  r.hp = 1; bl.hp = 1;
+  r.x = 5; r.y = 20; bl.x = 5; bl.y = 20.5;
+  stepBattle(b, {});
+  assert.deepEqual(b.result, { winner: 'draw', reason: 'mutual', ticks: 1 });
+});
+
+test('ルール違反の軍は invalid-army を投げる', () => {
+  const bad = mixed({ slots: ['healer', 'melee', 'balance', 'balance', 'ranged', 'ranged', 'ranged', 'healer', 'melee', 'balance'], general: 0, schemes: [{ id: 'kakei', slots: [4, 5, 6] }] });
+  assert.throws(() => createBattle(mk({ red: bad })), /invalid-army:red:general-is-healer/);
+  assert.throws(() => createBattle(mk({ mapId: 'nowhere' })), /invalid-map/);
+});
+
+test('Math.random や Math.sin を src/sim で使っていない', () => {
+  const dir = new URL('../src/sim/', import.meta.url);
+  for (const f of readdirSync(dir).filter((n) => n.endsWith('.js'))) {
+    const src = readFileSync(new URL(f, dir), 'utf8');
+    assert.doesNotMatch(src, /Math\.(random|sin|cos|tan|atan2|hypot|pow|exp|log)\b|Date\b/, f);
+  }
+});
+
+for (const mapId of Object.keys(MAPS)) {
+  test(`${mapId}: 既定の戦闘は3600刻み以内に決着し、再現できる`, () => {
+    const S = mk({ mapId });
+    const r1 = runBattle(S);
+    const r2 = runBattle(S);
+    assert.ok(r1 && r1.ticks <= 3600);
+    assert.ok(['red', 'blue', 'draw'].includes(r1.winner));
+    assert.deepEqual(r1, r2);
+  });
+}
+
+test('計略の指示は accepted に状態が返る', () => {
+  const b = createBattle(mk());
+  const order = { tick: 0, kind: 'scheme', scheme: 0, x: 10, y: 20 };
+  const { accepted } = stepBattle(b, { red: [order, { ...order }] });
+  assert.deepEqual(accepted.map((a) => [a.team, a.status]), [['red', 'ok'], ['red', 'used']]);
+  assert.equal(accepted[0].order, order);
+});
+
+test('NaN の移動指示は bad-order', () => {
+  const b = createBattle(mk());
+  const { accepted } = stepBattle(b, { blue: [{ tick: 0, kind: 'move', x: NaN, y: 5 }] });
+  assert.equal(accepted[0].status, 'bad-order');
+});
