@@ -73,3 +73,9 @@
 /* ---- 結果の画面：見つけたカード ---- */
 .rs-found { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 6px; justify-content: center; flex-wrap: wrap; }
 .rs-found .kd-card { width: 64px; }
+.rs-reward { margin: 4px 0 2px; padding: 6px 8px 8px; border-radius: 16px; background: linear-gradient(#fff6d0, #ffe9a8); border: 2px solid #ffd23f; text-align: center; animation: kd-bounce 0.6s cubic-bezier(.3,1.8,.5,1) both; }
+.rs-reward-title { font-size: 22px; font-weight: 900; color: #ffd23f; -webkit-text-stroke: 5px #e8455a; paint-order: stroke fill; text-shadow: 0 3px 0 #a82a3a; }
+.rs-reward .kd-card { width: 76px; }
+.rs-reward-note { font-size: 12px; font-weight: 800; color: #7a5200; }
+/* 一時停止中は「新発見！」も止める */
+.kd-pop.paused, .kd-pop.paused * { animation-play-state: paused !important; }

@@ -15,7 +15,7 @@ import {
 import { el, button, copyField, shareLink } from '../ui/sheet.js';
 import { shareBaseUrl } from '../config.js';
 import { openStage } from './stageSelect.js';
-import { discoveriesFromStageClear } from '../game/discovery.js';
+import { discoveriesFromStageClear, isStageReward } from '../game/discovery.js';
 import { cardEl, openCardDetail } from '../ui/cards.js';
 import { openMakeChallenge, openChallengeStrategy, openSenderStrategy } from './challenge.js';
 
@@ -68,8 +68,11 @@ export function mount(root, params = {}) {
   if (stage && outcome === 'win') markCleared(stage.id);
   // この試合で見つけたカード＋ステージをクリアして覚えた敵の計略
   const found = [...(params.discovered ?? [])];
+  const rewards = [];
   if (stage && outcome === 'win') {
-    try { found.push(...discoveriesFromStageClear(stage)); } catch (e) { console.error(e); }
+    try {
+      for (const c of discoveriesFromStageClear(stage)) (isStageReward(stage, c) ? rewards : found).push(c);
+    } catch (e) { console.error(e); }
   }
 
   const screen = el('div', `menu-screen rs-screen rs-${outcome}`);
@@ -93,11 +96,18 @@ export function mount(root, params = {}) {
   }
 
   // ---- 見つけたカード ----
-  if (found.length) {
+  const cardRow = (list) => {
     const row = el('div', 'rs-found');
-    for (const c of found) row.append(cardEl(c, { size: 's', onClick: () => openCardDetail(screen, c, true) }));
-    card.append(el('div', 'rs-sub', `新しく見つけたカード ${found.length}枚`), row);
+    for (const c of list) row.append(cardEl(c, { size: 's', onClick: () => openCardDetail(screen, c, true) }));
+    return row;
+  };
+  // 初めてのクリアだけ：ほうびの計略
+  if (rewards.length) {
+    const box = el('div', 'rs-reward');
+    box.append(el('div', 'rs-reward-title', 'ほうび'), cardRow(rewards), el('div', 'rs-reward-note', '新しい計略を使えるようになりました'));
+    card.append(box);
   }
+  if (found.length) card.append(el('div', 'rs-sub', `新しく見つけたカード ${found.length}枚`), cardRow(found));
 
   // ---- 送る側：作戦リンク ----
   if (sender && setup) {

@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import {
   CARD_CATALOG, CARD_KINDS, cardOf, isKnown, discover, unlockedSchemes, loadDiscovered, saveDiscovered,
   discoveriesFromTick, discoveriesFromStageClear, strategySchemeCards, activeFormationBonusIds, knownCount,
-  useDiscoveryStorage,
+  useDiscoveryStorage, STAGE_REWARDS, isStageReward,
 } from '../../web/src/game/discovery.js';
+import { readFileSync } from 'node:fs';
 import { createMemoryStorage } from '../../web/src/game/clears.js';
 import { SCHEMES } from '../../src/sim/schemes.js';
 import { BONUSES } from '../../src/sim/bonuses.js';
@@ -128,9 +129,11 @@ test('敵の計略を見たら覚える（名前だけの出来事でも）', ()
 test('ステージをクリアすると、そのステージの敵の計略を覚える', () => {
   const s4 = STAGES.find((s) => s.id === 's4');
   const r = discoveriesFromStageClear(s4);
-  assert.deepEqual(r.map((c) => c.id).sort(), ['fukuhei', 'kishuu']); // 火計は基本
-  assert.deepEqual(discoveriesFromStageClear(s4), []);
-  assert.deepEqual(discoveriesFromStageClear(STAGES[0]), []); // 計略を使わないステージ
+  assert.deepEqual(r.map((c) => c.id).sort(), ['dokuana', 'fukuhei', 'kishuu']); // 火計は基本、毒落とし穴はほうび
+  assert.ok(isStageReward(s4, cardOf('scheme', 'dokuana')));
+  assert.ok(!isStageReward(s4, cardOf('scheme', 'fukuhei')));
+  assert.deepEqual(discoveriesFromStageClear(s4), []); // 2回目のクリアでは何ももらえない
+  assert.deepEqual(discoveriesFromStageClear(STAGES[0]).map((c) => c.id), ['kagemusha']); // 計略を使わないステージでもほうび
   assert.deepEqual(discoveriesFromStageClear(null), []);
 });
 
@@ -163,4 +166,31 @@ test('カードの絵は役職を変えても壊れない、アイコンは小�
   let army = setRole(newArmy(), 0, 'healer');
   assert.ok(strategySchemeCards(army, 'kawa').length > 0);
   for (const c of CARD_CATALOG) assert.ok(cardIconSvg(c.kind, c.id).length < 4000, c.id);
+});
+
+test('隠れたカードはどれも見つけられる', () => {
+  // 隠れた計略：どこかのステージの敵が使う（見る・クリアで覚える）か、ステージのほうび
+  const used = new Set(STAGES.flatMap((st) => st.enemy.schemes.map((s) => s.id)));
+  const rewards = new Set(Object.values(STAGE_REWARDS));
+  assert.deepEqual(Object.keys(STAGE_REWARDS).sort(), STAGES.map((s) => s.id).sort());
+  for (const c of CARD_CATALOG.filter((x) => x.kind === 'scheme' && !x.basic)) {
+    assert.ok(used.has(c.id) || rewards.has(c.id), `計略 ${c.name} を覚える方法がない`);
+  }
+  for (const id of rewards) assert.ok(!cardOf('scheme', id).basic, `ほうび ${id} は隠れた計略`);
+  // 隠れたボーナス：条件を満たせば発動する（シミュレーションが判定している）
+  const bonusSrc = readFileSync(new URL('../../src/sim/bonuses.js', import.meta.url), 'utf8');
+  const fbSrc = readFileSync(new URL('../../src/sim/formationBonuses.js', import.meta.url), 'utf8');
+  for (const c of CARD_CATALOG.filter((x) => !x.basic)) {
+    if (c.kind === 'generalBonus') assert.ok(bonusSrc.includes(`ids.push('${c.id}')`), `将ボーナス ${c.name} の判定がない`);
+    else if (c.kind === 'formationBonus') assert.ok(fbSrc.includes(`add('${c.id}'`), `陣形ボーナス ${c.name} の判定がない`);
+    else assert.equal(c.kind, 'scheme', `${c.kind}:${c.id} は隠れない種類`);
+  }
+});
+
+test('ほうびの計略は1回目のクリアで覚える（全部のステージ）', () => {
+  for (const st of STAGES) {
+    assert.ok(discoveriesFromStageClear(st).some((c) => c.id === STAGE_REWARDS[st.id]), st.id);
+    assert.ok(unlockedSchemes().includes(STAGE_REWARDS[st.id]));
+  }
+  assert.equal(unlockedSchemes().length, 15); // 5つ全部クリアで計略はすべて使える
 });

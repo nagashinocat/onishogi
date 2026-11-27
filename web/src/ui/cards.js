@@ -69,6 +69,14 @@ export function createDiscoveryPop(container) {
   let timer = 0;
   let current = null;
   let disposed = false;
+  let paused = false;
+  let left = 0; // いまのカードの残り時間（ms）
+  let since = 0; // タイマーを始めた時刻
+
+  function startTimer() {
+    since = performance.now();
+    timer = setTimeout(showNext, left);
+  }
 
   function showNext() {
     current?.remove();
@@ -89,7 +97,9 @@ export function createDiscoveryPop(container) {
     box.append(title, flip, el('div', 'kd-pop-kind', KIND_NAMES[card.kind]));
     container.append(box);
     current = box;
-    timer = setTimeout(showNext, POP_MS);
+    left = POP_MS;
+    if (paused) box.classList.add('paused');
+    else startTimer();
   }
 
   return {
@@ -97,6 +107,19 @@ export function createDiscoveryPop(container) {
       if (!cards?.length) return;
       queue.push(...cards);
       if (!current) showNext();
+    },
+    // 一時停止のあいだは、時間も動きも止める
+    setPaused(v) {
+      if (paused === !!v) return;
+      paused = !!v;
+      current?.classList.toggle('paused', paused);
+      if (!current) return;
+      if (paused) {
+        clearTimeout(timer);
+        left = Math.max(0, left - (performance.now() - since));
+      } else {
+        startTimer();
+      }
     },
     dispose() {
       disposed = true;

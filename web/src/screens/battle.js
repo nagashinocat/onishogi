@@ -250,6 +250,7 @@ export function mount(root, params = {}) {
     paused = v;
     hud.pauseBtn.textContent = paused ? '再開' : '一時停止';
     hud.pausedVeil.classList.toggle('show', paused && !ending);
+    pop.setPaused(paused);
     if (paused) setSelected(null);
   }
 
