@@ -35,6 +35,8 @@ export const MOVE_ORDER_COOLDOWN = 200;
 
 export const AGGRO_RADIUS = 8;
 export const FORT_HP = 600;
+// 狙う相手のいない戦う鬼が、敵の砦を攻めに行く距離（m）
+export const SIEGE_RADIUS = 10;
 export const UNIT_RADIUS = 0.4;
 
 export const GROWTH = deepFreeze({ perKill: 0.1, scalePerKill: 0.08, maxKills: 5 });

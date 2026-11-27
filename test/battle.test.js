@@ -323,3 +323,42 @@ test('runBattle は必殺技の指示も通す', () => {
   assert.equal(without.winner, 'draw');
   assert.notDeepEqual(withUlt, without);
 });
+
+// ---- 砦攻め：狙う相手がいない戦う鬼は、陣形のずれに関係なく砦を攻める ----
+
+test('砦の前に陣形で並んだ近接・バランス・遠距離が、全員いずれ砦を攻撃する', () => {
+  // 横にも後ろにも広い陣形（ずれが砦の射程より大きい）
+  const offsets = [-7, -5.5, -4, -2.5, 2.5, 4, 5.5, 7, -1, 1].map((dx, i) => ({ dx, dy: i % 2 === 0 ? -4 : -2.5 }));
+  const wide = mixed({ formation: { name: 'wide', offsets } });
+  const b = createBattle(mk({ seed: 3, red: wide }));
+  b.forts.blue.hp = 1e9;
+  for (const u of b.units) {
+    if (u.team === 'blue') { u.x = 10; u.y = 2; u.holdUntil = Infinity; u.atk = 0; }
+    else u.y = 30;
+  }
+  const hit = new Set();
+  for (let t = 0; t < 600; t++) {
+    b.events = [];
+    stepBattle(b, {});
+    for (const e of b.events) if (e.type === 'attack' && e.to === 'fort:blue') hit.add(e.from);
+  }
+  const fighters = b.units.filter((u) => u.team === 'red' && u.atk > 0).map((u) => u.id);
+  const missing = fighters.filter((id) => !hit.has(id));
+  assert.deepEqual(missing, [], `砦を攻撃しなかった鬼: ${missing}`);
+});
+
+test('敵の鬼がいるときは、砦より先にそちらを狙う', () => {
+  const b = createBattle(mk({ seed: 3 }));
+  b.forts.blue.hp = 1e9;
+  for (const u of b.units) {
+    if (u.team === 'blue') { u.holdUntil = Infinity; u.atk = 0; u.hp = 1e9; u.x = 10 + (u.slot - 5) * 0.1; u.y = 36; }
+    else { u.x = 10; u.y = 34; }
+  }
+  const m = byId(b, 0);
+  b.events = [];
+  stepBattle(b, {});
+  const mine = b.events.filter((e) => e.type === 'attack' && e.from === 0);
+  assert.ok(mine.length > 0);
+  assert.ok(mine.every((e) => !String(e.to).startsWith('fort:')), JSON.stringify(mine));
+  assert.ok(m);
+});

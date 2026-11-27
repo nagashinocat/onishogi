@@ -1,9 +1,9 @@
 // 戦闘の組み立て・1刻みの進行・勝敗・決定性。
 
-import { FORT_HP, OBJECT_RULES, ROLES, TICKS_PER_SEC, TIME_LIMIT_TICKS } from './constants.js';
+import { FORT_HP, OBJECT_RULES, SIEGE_RADIUS, ROLES, TICKS_PER_SEC, TIME_LIMIT_TICKS } from './constants.js';
 import { createRng } from './rng.js';
 import { validateArmy } from './army.js';
-import { FORTS, MAPS } from './maps.js';
+import { FORTS, FORT_RADIUS, MAPS } from './maps.js';
 import { spawnArmy } from './formations.js';
 import { applyMoveOrder, currentRouteTarget, desiredPoint, moveToward, separate, trackRouteProgress, quantizePositions, snapPoint } from './movement.js';
 import { chooseTargetFollowing, effectiveRange, resolveAttacks } from './combat.js';
@@ -163,10 +163,18 @@ export function stepBattle(battle, orders) {
     } else {
       // 影武者の旗が近くにあれば、そちらへ。向かう先との間に敵の柵があれば、柵の中心へ（固まらないため）
       const decoy = me.atk > 0 ? nearestEnemyDecoy(objects, me) : null; // 旗に釣られるのは戦う鬼だけ
-      const goal = decoy ?? desiredPoint(me, battle.teams[me.team], battle.armies[me.team].formation, map);
+      // 狙う相手がいない戦う鬼は、敵の砦が近ければ陣形のずれに関係なく砦の射程まで寄って攻める
+      const enemy = me.team === 'red' ? 'blue' : 'red';
+      const fx = FORTS[enemy].x - me.x;
+      const fy = FORTS[enemy].y - me.y;
+      const besiege = !decoy && me.atk > 0 && battle.forts[enemy].hp > 0
+        && Math.sqrt(fx * fx + fy * fy) <= SIEGE_RADIUS;
+      const goal = decoy ?? (besiege ? FORTS[enemy] : desiredPoint(me, battle.teams[me.team], battle.armies[me.team].formation, map));
+      const stop = decoy ? OBJECT_RULES.decoyStopDist
+        : besiege ? Math.max(0, me.range * (me.rangeMul ?? 1) + FORT_RADIUS - 0.2) : 0;
       const fence = blockingEnemyFence(objects, me, goal);
       if (fence) moveToward(mover, fence, map, dt, tick, 0, objects);
-      else moveToward(mover, goal, map, dt, tick, decoy ? OBJECT_RULES.decoyStopDist : 0, objects);
+      else moveToward(mover, goal, map, dt, tick, stop, objects);
     }
     return mover;
   });
