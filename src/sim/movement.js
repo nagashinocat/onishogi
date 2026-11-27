@@ -24,9 +24,17 @@ export function desiredPoint(unit, teamState, formation, map) {
   const n = Math.floor(map.width / STEP) + 1;
   for (let i = 1; i <= n; i++) {
     const l = x - i * STEP;
-    if (l >= 0 && terrainAt(map, l, y).passable) return { x: l, y };
     const r = x + i * STEP;
-    if (r <= map.width && terrainAt(map, r, y).passable) return { x: r, y };
+    const lok = l >= 0 && terrainAt(map, l, y).passable;
+    const rok = r <= map.width && terrainAt(map, r, y).passable;
+    // 同じ近さなら赤は小さい x、青は大きい x（点対称にするため）
+    if (unit.team === 'red') {
+      if (lok) return { x: l, y };
+      if (rok) return { x: r, y };
+    } else {
+      if (rok) return { x: r, y };
+      if (lok) return { x: l, y };
+    }
   }
   return { x, y };
 }
@@ -55,8 +63,10 @@ export function moveToward(unit, point, map, dt, tick, stopDist = 0) {
   }
 }
 
+// 全員同時に押し離す：先に全組の押し量を（離れる前の位置で）出して足し合わせ、まとめて当てる。
 export function separate(units, map) {
   const list = units.filter((u) => u.alive).sort((a, b) => a.id - b.id);
+  const push = list.map(() => ({ x: 0, y: 0 }));
   for (let i = 0; i < list.length; i++) {
     for (let j = i + 1; j < list.length; j++) {
       const a = list[i];
@@ -66,16 +76,33 @@ export function separate(units, map) {
       const dy = b.y - a.y;
       const d = Math.sqrt(dx * dx + dy * dy);
       if (d >= min) continue;
-      const push = (min - d) / 2;
+      const p = (min - d) / 2;
       let ux = 1;
       let uy = 0;
       if (d > 0) { ux = dx / d; uy = dy / d; }
-      if (terrainAt(map, a.x - ux * push, a.y - uy * push).passable) {
-        a.x -= ux * push; a.y -= uy * push;
-      }
-      if (terrainAt(map, b.x + ux * push, b.y + uy * push).passable) {
-        b.x += ux * push; b.y += uy * push;
-      }
+      push[i].x -= ux * p; push[i].y -= uy * p;
+      push[j].x += ux * p; push[j].y += uy * p;
     }
+  }
+  for (let i = 0; i < list.length; i++) {
+    const u = list[i];
+    if (push[i].x === 0 && push[i].y === 0) continue;
+    if (terrainAt(map, u.x + push[i].x, u.y + push[i].y).passable) {
+      u.x += push[i].x; u.y += push[i].y;
+    }
+  }
+}
+
+// 戦場の中心 (10,20) について点対称に 1/256 m の格子へ丸める（浮動小数の誤差で赤青の対称が崩れないように）
+const quant = (v, c) => {
+  const d = v - c;
+  const q = Math.floor(Math.abs(d) * 256 + 0.5) / 256;
+  return d < 0 ? c - q : c + q;
+};
+export function quantizePositions(units, map) {
+  for (const u of units) {
+    const x = quant(u.x, 10);
+    const y = quant(u.y, 20);
+    if (terrainAt(map, x, y).passable) { u.x = x; u.y = y; }
   }
 }

@@ -5,7 +5,7 @@ import { createRng } from './rng.js';
 import { validateArmy } from './army.js';
 import { FORTS, MAPS } from './maps.js';
 import { spawnArmy } from './formations.js';
-import { applyMoveOrder, desiredPoint, moveToward, separate } from './movement.js';
+import { applyMoveOrder, desiredPoint, moveToward, separate, quantizePositions } from './movement.js';
 import { chooseTarget, effectiveRange, resolveAttacks } from './combat.js';
 import { resolveHealers, tickHealZones } from './healing.js';
 import { computeBonuses } from './bonuses.js';
@@ -103,19 +103,24 @@ export function stepBattle(battle, orders) {
     computeBonuses(general, allies, enemies, map, tick);
   }
 
-  // 3. 移動
-  for (const u of units) {
-    if (!u.alive) continue;
-    const target = u.atk > 0
-      ? chooseTarget(u, units.filter((e) => e.alive && e.team === other(u.team)), map)
+  // 3. 移動（全員同時：移動前の位置から全員の移動先を出して、まとめて当てる）
+  const snap = units.map((u) => ({ ...u }));
+  const moved = snap.map((me) => {
+    if (!me.alive) return null;
+    const mover = { ...me };
+    const target = me.atk > 0
+      ? chooseTarget(me, snap.filter((e) => e.alive && e.team === other(me.team)), map)
       : null;
     if (target) {
-      moveToward(u, target, map, dt, tick, effectiveRange(u, target, map) * 0.9);
+      moveToward(mover, target, map, dt, tick, effectiveRange(me, target, map) * 0.9);
     } else {
-      moveToward(u, desiredPoint(u, battle.teams[u.team], battle.armies[u.team].formation, map), map, dt, tick, 0);
+      moveToward(mover, desiredPoint(me, battle.teams[me.team], battle.armies[me.team].formation, map), map, dt, tick, 0);
     }
-  }
+    return mover;
+  });
+  units.forEach((u, i) => { if (moved[i]) { u.x = moved[i].x; u.y = moved[i].y; } });
   separate(units, map);
+  quantizePositions(units.filter((u) => u.alive), map);
 
   // 4〜7. 攻撃・ヒーラー・回復エリアと火・計略
   resolveAttacks(battle);

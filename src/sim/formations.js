@@ -107,18 +107,20 @@ export const ANCHOR_FORWARD = 6;
 
 // 検証済みの軍から10体のユニットを作る（検証はしない）
 export function spawnArmy(team, army, firstId) {
-  const fort = FORTS[team];
-  const ax = fort.x;
-  const ay = team === 'red' ? fort.y + ANCHOR_FORWARD : fort.y - ANCHOR_FORWARD;
+  // 青は赤の位置を (20-x, 40-y) に写して、ぴったり点対称にする
+  const ax = FORTS.red.x;
+  const ay = FORTS.red.y + ANCHOR_FORWARD;
   const units = [];
   for (let slot = 0; slot < 10; slot++) {
     const role = army.slots[slot];
     const isStrategist = army.strategist === slot;
     const st = isStrategist ? STRATEGIST_STATS : ROLE_STATS[role];
-    const off = formationOffset(team, army.formation, slot);
+    const o = army.formation.offsets[slot];
+    const rx = ax + o.dx;
+    const ry = ay + o.dy;
     units.push({
       id: firstId + slot, team, slot, role,
-      x: ax + off.dx, y: ay + off.dy,
+      x: team === 'red' ? rx : 20 - rx, y: team === 'red' ? ry : 40 - ry,
       hp: st.hp, maxHp: st.hp, baseMaxHp: st.hp,
       atk: st.atk, baseAtk: st.atk, range: st.range, speed: st.speed, attackTicks: st.attackTicks,
       kills: 0, scale: 1,

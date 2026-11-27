@@ -111,3 +111,18 @@ test('NaN の移動指示は bad-order', () => {
   const { accepted } = stepBattle(b, { blue: [{ tick: 0, kind: 'move', x: NaN, y: 5 }] });
   assert.equal(accepted[0].status, 'bad-order');
 });
+
+for (const mapId of Object.keys(MAPS)) {
+  test(`${mapId}: 同じ軍どうしは毎刻み点対称で、結果は引き分け`, () => {
+    const b = createBattle(mk({ mapId }));
+    const check = () => {
+      for (let k = 0; k < 10; k++) {
+        const r = byId(b, k), bl = byId(b, 10 + k);
+        assert.deepEqual([bl.x, bl.y, bl.hp, bl.alive], [20 - r.x, 40 - r.y, r.hp, r.alive], `tick ${b.tick} slot ${k}`);
+      }
+    };
+    check();
+    while (!b.result) { stepBattle(b, {}); check(); }
+    assert.equal(b.result.winner, 'draw');
+  });
+}
