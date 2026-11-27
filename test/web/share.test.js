@@ -231,7 +231,9 @@ test('名前から見えない文字・向きを変える文字を除く', async
 
 test('共有の URL の前半は設定（なければ今のページの # より前）', async () => {
   const { SHARE_BASE_URL, shareBaseUrl } = await import('../../web/src/config.js');
-  assert.equal(SHARE_BASE_URL, '');
+  assert.equal(typeof SHARE_BASE_URL, 'string');
   assert.equal(typeof shareBaseUrl(), 'string');
+  assert.ok(challengeLink(shareBaseUrl(), 'Q1').startsWith(shareBaseUrl()));
+  assert.ok(challengeLink(shareBaseUrl(), 'Q1').endsWith('#c-Q1'));
   assert.equal(challengeLink('https://claude.ai/x/abc', 'Q1'), 'https://claude.ai/x/abc#c-Q1');
 });

@@ -164,6 +164,9 @@ export async function runFinal({ url, browser, outDir }) {
     await sleep(500);
     const cdp = await page.createCDPSession();
     await cdp.send('HeapProfiler.enable');
+    // 回収前のゴミを数えないよう、先に GC を強制する（2回）
+    await cdp.send('HeapProfiler.collectGarbage');
+    await cdp.send('HeapProfiler.collectGarbage');
     const chunks = [];
     cdp.on('HeapProfiler.addHeapSnapshotChunk', (e) => chunks.push(e.chunk));
     await cdp.send('HeapProfiler.takeHeapSnapshot', { reportProgress: false });

@@ -41,6 +41,7 @@ export async function withBrowser(fn) {
       page.on('request', (req) => {
         const u = req.url();
         if (u.startsWith('https://fonts.googleapis.com/')) {
+          // Noto Sans JP は手元に ttf がないので、同じ並びの「Noto Sans CJK JP」(システム)に任せる（Mochiy だけ答える）
           req.respond({ status: 200, contentType: 'text/css', headers: { 'access-control-allow-origin': '*' }, body: "@font-face{font-family:'Mochiy Pop One';font-style:normal;font-weight:400;font-display:swap;src:url(https://fonts.gstatic.com/s/mochiypopone/local.ttf) format('truetype');}" });
         } else if (u.startsWith('https://fonts.gstatic.com/')) {
           req.respond({ status: 200, contentType: 'font/ttf', headers: { 'access-control-allow-origin': '*' }, body: bytes });
