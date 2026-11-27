@@ -37,9 +37,9 @@ export const STAGES = deepFreeze([
     }),
     script: [
       { tick: 0, kind: 'move', x: 10, y: 27 },
-      { tick: 800, kind: 'move', x: 8, y: 24 },
-      { tick: 1000, kind: 'move', x: 12, y: 20 },
-      { tick: 2000, kind: 'move', x: 10, y: 2 },
+      { tick: 1400, kind: 'move', x: 8, y: 24 },
+      { tick: 2000, kind: 'move', x: 12, y: 20 },
+      { tick: 2400, kind: 'move', x: 10, y: 2 },
     ],
   },
   {
@@ -60,10 +60,10 @@ export const STAGES = deepFreeze([
       { tick: 0, kind: 'move', x: 10, y: 30 },
       // 谷の出口（青の側）を柵でふさぐ
       { tick: 40, kind: 'scheme', scheme: 0, x: 10, y: 25.5 },
-      { tick: 200, kind: 'move', x: 9, y: 30.5 },
-      { tick: 400, kind: 'move', x: 11, y: 30 },
-      // しばらく持ちこたえたら打って出る
-      { tick: 600, kind: 'move', x: 10, y: 2 },
+      { tick: 400, kind: 'move', x: 9, y: 30.5 },
+      { tick: 1000, kind: 'move', x: 11, y: 30 },
+      // 長く持ちこたえたら打って出る
+      { tick: 1500, kind: 'move', x: 10, y: 2 },
     ],
   },
   {
@@ -84,7 +84,7 @@ export const STAGES = deepFreeze([
       // 陣の中心を青の側の高台（x 12〜18、y 23〜27）の上へ。後ろの列の弓は高台の奥の縁に並ぶ
       { tick: 0, kind: 'move', x: 15, y: 26 },
       // 高台のふもとに寄ってきた相手へ落石（詠唱 3 秒）
-      { tick: 100, kind: 'scheme', scheme: 0, x: 16, y: 22 },
+      { tick: 80, kind: 'scheme', scheme: 0, x: 16, y: 22 },
       { tick: 500, kind: 'move', x: 13, y: 25 },
       { tick: 1000, kind: 'move', x: 10, y: 2 },
     ],
@@ -112,7 +112,7 @@ export const STAGES = deepFreeze([
       // 森の中ほどに伏兵をひそませる
       { tick: 10, kind: 'scheme', scheme: 0, x: 10, y: 21 },
       // 森に入ってきた相手を焼く（森では火が大きく広がる。詠唱 3 秒）
-      { tick: 30, kind: 'scheme', scheme: 1, x: 10, y: 19 },
+      { tick: 200, kind: 'scheme', scheme: 1, x: 10, y: 19 },
       // ぶつかり合いのすきに、後ろの2体が森の端をまわって砦へ奇襲
       { tick: 160, kind: 'scheme', scheme: 2, x: 4, y: 24 },
       { tick: 600, kind: 'move', x: 10, y: 2 },
@@ -139,12 +139,12 @@ export const STAGES = deepFreeze([
     }),
     script: [
       { tick: 0, kind: 'move', x: 10, y: 26 },
+      // 手前の岸に毒煙
+      { tick: 60, kind: 'scheme', scheme: 1, x: 10, y: 17.5 },
+      // 川を渡ってくる相手を押し流す（詠唱が長いので早めに）
+      { tick: 100, kind: 'scheme', scheme: 0, x: 10, y: 20 },
       // 近接がそろっているうちに必殺技
       { tick: 160, kind: 'ultimate', role: 'melee' },
-      // 川を渡ってくる相手を押し流す（詠唱が長い）
-      { tick: 200, kind: 'scheme', scheme: 0, x: 10, y: 20 },
-      // 手前の岸に毒煙
-      { tick: 400, kind: 'scheme', scheme: 1, x: 10, y: 17.5 },
       { tick: 600, kind: 'move', x: 10, y: 2 },
       { tick: 900, kind: 'move', x: 10, y: 2 },
     ],
