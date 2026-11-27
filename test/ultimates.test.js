@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { createBattle, stepBattle } from '../src/sim/battle.js';
 import { presetFormation } from '../src/sim/formations.js';
 import { ANCHOR_FORWARD } from '../src/sim/formations.js';
+import { ROLE_STATS } from '../src/sim/constants.js';
 import { FORTS } from '../src/sim/maps.js';
 import { damage } from '../src/sim/combat.js';
 import { recomputeModifiers } from '../src/sim/modifiers.js';
-import { ULTIMATES, ultimateRole, applyUltimateOrder, guardPoint } from '../src/sim/ultimates.js';
+import { ULTIMATES, ultimateRole, applyUltimateOrder, guardPoint, resolveVolleys } from '../src/sim/ultimates.js';
 import { withPotions } from './helpers.js';
 
 // role を7体（slot 0〜6）。将は slot 7（役職が違うもの）、残りは別の役職
@@ -106,14 +107,15 @@ test('近衛兵：バランス全員の taken ×0.5、将のまわりの半径1.
   assert.equal(guardPoint(b, u(b, 'red', 0)), null);
 });
 
-test('近衛兵：発動すると、近衛は将のほうへ寄っていく', () => {
+test('近衛兵：発動すると、近衛は将のまわりの持ち場の2m以内に集まる', () => {
   const b = createBattle(mk('balance'));
-  const g = u(b, 'red', 7);
-  const before = [0, 3, 6].map((s) => { const m = u(b, 'red', s); return Math.hypot(m.x - g.x, m.y - g.y); });
   applyUltimateOrder(b, 'red', ult('balance'));
-  for (let i = 0; i < 40; i++) stepBattle(b, {});
-  const after = [0, 3, 6].map((s) => { const m = u(b, 'red', s); return Math.hypot(m.x - g.x, m.y - g.y); });
-  after.forEach((d, i) => assert.ok(d < 4 && d < before[i] + 1e-9 || d < 2.5, `${before[i]} -> ${d}`));
+  for (let i = 0; i < 100; i++) stepBattle(b, {});
+  for (const s of [0, 1, 2, 3, 4, 5, 6]) {
+    const m = u(b, 'red', s);
+    const p = guardPoint(b, m);
+    assert.ok(Math.sqrt((m.x - p.x) ** 2 + (m.y - p.y) ** 2) < 2, `slot ${s}`);
+  }
 });
 
 // 弓だけ向かい合わせる。赤 slot 0 は (10,10)、敵の近接 (blue slot 7) は (10,22)＝12m 先
@@ -132,9 +134,11 @@ test('百発万中：射程×1.5まで（煙・森を無視）の相手に ×2 �
   const expected = damage(shooter, foe) * 2;
   const farHp = far.hp;
   assert.equal(applyUltimateOrder(b, 'red', ult('ranged')), 'ok');
+  assert.equal(foe.hp, foe.maxHp); // 指示では積むだけ
+  resolveVolleys(b);
   assert.equal(foe.hp, foe.maxHp - expected);
   assert.equal(far.hp, farHp);
-  assert.equal(u(b, 'red', 0).atk, 11);
+  assert.equal(u(b, 'red', 0).atk, ROLE_STATS.ranged.atk);
   recomputeModifiers(b);
   const boosted = shooter.atkMul;
   b.tick = 200; recomputeModifiers(b);
@@ -148,6 +152,7 @@ test('百発万中：一斉射撃は同時（撃ち合っていても全員が�
   const c = u(b, 'blue', 0); c.x = 10; c.y = 22;
   a.hp = 1; c.hp = 1;
   assert.equal(applyUltimateOrder(b, 'red', ult('ranged')), 'ok');
+  resolveVolleys(b);
   // 赤だけが撃つ：相手は倒れ、撃破は赤 slot 0 の手柄（kills が増える）
   assert.equal(c.alive, false);
   assert.equal(a.alive, true);
@@ -158,8 +163,50 @@ test('百発万中：一斉射撃は同時（撃ち合っていても全員が�
   const t = u(b2, 'blue', 7); t.x = 10; t.y = 20; t.hp = 30;
   for (const s of [0, 1]) { const r = u(b2, 'red', s); r.x = 10 + s; r.y = 14; }
   applyUltimateOrder(b2, 'red', ult('ranged'));
+  resolveVolleys(b2);
   assert.equal(t.alive, false);
   assert.equal(u(b2, 'red', 0).kills + u(b2, 'red', 1).kills, 1);
+});
+
+test('百発万中：撃った鬼は通常の命中と同じ記録（firstHit 消費・lastDamageDealtAt・一番槍・間隔は進めない）', () => {
+  const b = faceOff();
+  b.tick = 7;
+  const sh = u(b, 'red', 0); sh.x = 10; sh.y = 10; sh.attackReadyAt = 3;
+  const foe = u(b, 'blue', 7); foe.x = 10; foe.y = 20;
+  sh.effects.push({ kind: 'firstHit', value: 2, untilTick: 999, source: 'x' });
+  sh.firstHitMul = 2; // 通常は recomputeModifiers が入れる
+  const expected = damage(sh, foe) * 2; // firstHit の ×2 を1度だけ含む
+  assert.equal(applyUltimateOrder(b, 'red', ult('ranged')), 'ok');
+  resolveVolleys(b);
+  assert.equal(foe.hp, foe.maxHp - expected);
+  assert.equal(sh.effects.some((e) => e.kind === 'firstHit'), false);
+  assert.equal(sh.firstHitMul, 1);
+  assert.equal(sh.lastDamageDealtAt, 7);
+  assert.equal(sh.attackReadyAt, 3);
+  assert.deepEqual(b.firstStrike, { team: 'red', unitId: 0, tick: 7 });
+  resolveVolleys(b); // 積まれていなければ何もしない
+  assert.equal(foe.hp, foe.maxHp - expected);
+});
+
+test('百発万中：同じ刻みに両軍が撃つと、互いの一斉射撃で体力の少ない弓が倒れる（順序に左右されない）', () => {
+  const b = faceOff();
+  const r = u(b, 'red', 0); r.x = 10; r.y = 18; r.hp = 1;
+  const bl = u(b, 'blue', 0); bl.x = 10; bl.y = 22; bl.hp = 1;
+  const r2 = u(b, 'red', 1); r2.x = 12; r2.y = 17;
+  const b2 = u(b, 'blue', 1); b2.x = 8; b2.y = 23;
+  const r2hp = r2.hp; const b2hp = b2.hp;
+  const o = ult('ranged');
+  assert.equal(applyUltimateOrder(b, 'red', o), 'ok');
+  assert.equal(r.alive, true); // 赤の指示だけでは、青の弓はまだ倒れない
+  assert.equal(applyUltimateOrder(b, 'blue', o), 'ok');
+  resolveVolleys(b);
+  assert.equal(r.alive, false);
+  assert.equal(bl.alive, false);
+  assert.equal(r2.hp, r2hp); // 狙われたのは最寄りの弓だけ
+  assert.equal(b2.hp, b2hp);
+  assert.deepEqual(b.firstStrike, { tie: true });
+  assert.equal(r.kills, 1); // 同時に撃った分は、倒れた弓の手柄にもなる
+  assert.equal(bl.kills, 1);
 });
 
 test('戦場の天使：いちばん新しく倒れた味方（将を除く）を、ヒーラーの重心で hp 50% でよみがえらせる', () => {
@@ -175,6 +222,8 @@ test('戦場の天使：いちばん新しく倒れた味方（将を除く）�
   assert.equal(v2.hp, v2.maxHp * 0.5);
   assert.equal(v2.kills, 2);
   assert.deepEqual(v2.effects, []);
+  assert.equal(v2.holdUntil, 0);
+  assert.deepEqual(v2.route, []);
   assert.equal(v1.alive, false);
   assert.equal(gen.alive, false);
   assert.equal(v2.x, 5);

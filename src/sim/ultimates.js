@@ -1,10 +1,10 @@
 // 編成の必殺技：同じ役職が5体以上の編成で、戦闘中に1回だけ使える。
 // 決定性のため + - * / と Math.sqrt/floor/min/max だけを使う（円は表の値で置く）。
 
-import { AGGRO_RADIUS, ROLES, TERRAIN_RULES, ULTIMATE_RULES as R } from './constants.js';
+import { ROLES, ULTIMATE_RULES as R } from './constants.js';
 import { FORTS, terrainAt } from './maps.js';
 import { ANCHOR_FORWARD } from './formations.js';
-import { applyKill, canSee, damage } from './combat.js';
+import { applyUnitHits, chooseTarget, damage } from './combat.js';
 import { addEffect } from './modifiers.js';
 import { snapOffset } from './movement.js';
 
@@ -71,21 +71,26 @@ export function guardPoint(battle, unit) {
   return terrainAt(map, p.x, p.y).passable ? p : { x: general.x, y: general.y };
 }
 
-// 百発万中：射程×1.5、煙と森を無視した最寄りの相手（同じ近さなら id が小さい）
-function volleyTarget(unit, enemies, map) {
-  let range = unit.range * (unit.rangeMul ?? 1) * R.hyappatsu.rangeMul;
-  if (terrainAt(map, unit.x, unit.y).high) range *= TERRAIN_RULES.highRangeMul;
-  range = Math.max(AGGRO_RADIUS, range);
-  let best = null;
-  let bestD = Infinity;
-  for (const e of enemies) {
-    const dx = unit.x - e.x;
-    const dy = unit.y - e.y;
-    const d = Math.sqrt(dx * dx + dy * dy);
-    if (d > range || (e.hiddenRadius != null && d > e.hiddenRadius)) continue;
-    if (d < bestD || (d === bestD && e.id < best.id)) { best = e; bestD = d; }
+// 百発万中の狙い：射程×1.5、煙と森を無視
+const VOLLEY_OPTS = { rangeMul: R.hyappatsu.rangeMul, ignoreSmoke: true, ignoreForest: true };
+
+// 命令で積まれた一斉射撃（battle.pendingVolleys）を、両軍の指示が出そろったあとにまとめて撃つ。
+// 全員の狙いと威力を同じ（撃つ前の）状態から決め、通常の攻撃と同じ決まりで同時に当てる（攻撃の間隔は進めない）
+export function resolveVolleys(battle) {
+  const queued = battle.pendingVolleys ?? [];
+  if (queued.length === 0) return;
+  battle.pendingVolleys = [];
+  const hits = [];
+  for (const team of ['red', 'blue']) {
+    if (!queued.includes(team)) continue;
+    const enemies = battle.units.filter((x) => x.team !== team && x.alive);
+    for (const s of fighters(battle, team, 'ranged')) {
+      if (!(s.atk > 0)) continue;
+      const to = chooseTarget(s, enemies, battle.map, [], VOLLEY_OPTS);
+      if (to) hits.push({ from: s, to, amount: damage(s, to) * R.hyappatsu.volleyMul });
+    }
   }
-  return best;
+  applyUnitHits(battle, hits);
 }
 
 const SOURCE = (id) => `ultimate:${id}`;
@@ -108,44 +113,12 @@ const HANDLERS = {
     battle.guards[team] = { untilTick: until };
     return 'ok';
   },
-  // 一斉射撃：全員の狙いを先に決めてからまとめて当てる。撃破は通常の攻撃と同じ決まり（いちばん大きい一撃の持ち主、同じなら id が小さいほう）
+  // 一斉射撃は積むだけ。撃つのは両軍の指示が済んだあとの resolveVolleys
   ranged(battle, team) {
-    const { tick, map, events } = battle;
-    const c = R.hyappatsu;
-    const enemies = battle.units.filter((x) => x.team !== team && x.alive);
-    const shots = []; // { from, to, amount }
-    for (const s of fighters(battle, team, 'ranged')) {
-      if (!(s.atk > 0)) continue;
-      const to = volleyTarget(s, enemies, map);
-      if (to) shots.push({ from: s, to, amount: damage(s, to) * c.volleyMul });
-    }
-    const dealt = new Map(); // to.id -> Map(from.id -> amount)
-    for (const sh of shots) {
-      events.push({ tick, type: 'attack', from: sh.from.id, to: sh.to.id, amount: sh.amount });
-      if (!dealt.has(sh.to.id)) dealt.set(sh.to.id, new Map());
-      dealt.get(sh.to.id).set(sh.from.id, sh.amount);
-    }
-    const killed = [];
-    for (const t of enemies) {
-      const m = dealt.get(t.id);
-      if (!m) continue;
-      let total = 0; let killerId = -1; let best = -Infinity;
-      for (const [fromId, amount] of m) {
-        total += amount;
-        if (amount > best || (amount === best && fromId < killerId)) { best = amount; killerId = fromId; }
-      }
-      t.hp -= total;
-      if (t.hp <= 0) {
-        t.hp = 0; t.alive = false; t.diedAt = tick;
-        killed.push({ t, killer: battle.units.find((x) => x.id === killerId) });
-      }
-    }
-    for (const { t, killer } of killed) {
-      events.push({ tick, type: 'kill', from: killer.id, to: t.id });
-      applyKill(killer);
-    }
-    const until = tick + c.durationTicks;
-    for (const s of fighters(battle, team, 'ranged')) addEffect(s, 'atk', c.atk, until, SOURCE('hyappatsu'));
+    battle.pendingVolleys ??= [];
+    battle.pendingVolleys.push(team);
+    const until = battle.tick + R.hyappatsu.durationTicks;
+    for (const s of fighters(battle, team, 'ranged')) addEffect(s, 'atk', R.hyappatsu.atk, until, SOURCE('hyappatsu'));
     return 'ok';
   },
   healer(battle, team) {
@@ -165,7 +138,7 @@ const HANDLERS = {
     t.alive = true;
     t.hp = t.maxHp * R.tenshi.hpRatio;
     t.x = p.x; t.y = p.y; t.prevX = p.x; t.prevY = p.y;
-    t.effects = []; t.route = []; t.busyUntil = 0; t.attackReadyAt = battle.tick;
+    t.effects = []; t.route = []; t.routeProg = null; t.holdUntil = 0; t.busyUntil = 0; t.attackReadyAt = battle.tick;
     return 'ok';
   },
 };

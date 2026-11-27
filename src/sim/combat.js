@@ -11,18 +11,19 @@ const dist = (a, b) => {
 };
 
 // 遠距離だけ地形の影響を受ける
-export function effectiveRange(unit, target, map) {
-  const base = unit.range * (unit.rangeMul ?? 1);
+// opts（必殺技用）：rangeMul は射程に掛ける倍率、ignoreForest は森の影響を無視する
+export function effectiveRange(unit, target, map, opts = {}) {
+  const base = unit.range * (unit.rangeMul ?? 1) * (opts.rangeMul ?? 1);
   if (unit.role !== 'ranged') return base;
   let r = base;
   if (terrainAt(map, unit.x, unit.y).high) r *= TERRAIN_RULES.highRangeMul;
-  if (terrainAt(map, unit.x, unit.y).forest || terrainAt(map, target.x, target.y).forest) r *= TERRAIN_RULES.forestRangeMul;
+  if (!opts.ignoreForest && (terrainAt(map, unit.x, unit.y).forest || terrainAt(map, target.x, target.y).forest)) r *= TERRAIN_RULES.forestRangeMul;
   return r;
 }
 
-export function canSee(unit, target, map) {
+export function canSee(unit, target, map, ignoreForest = false) {
   if (target.hiddenRadius != null && dist(unit, target) > target.hiddenRadius) return false;
-  if (terrainAt(map, target.x, target.y).forest) return dist(unit, target) <= TERRAIN_RULES.forestSightRange;
+  if (!ignoreForest && terrainAt(map, target.x, target.y).forest) return dist(unit, target) <= TERRAIN_RULES.forestSightRange;
   return true;
 }
 
@@ -34,16 +35,17 @@ const inSmoke = (zones, p) => zones.some((z) => {
 });
 
 // zones を渡すと煙を考える：攻撃する側か相手が煙の中にいると、遠距離は相手を狙えない
-export function chooseTarget(unit, enemies, map, zones = []) {
-  const shooterSmoked = unit.role === 'ranged' && inSmoke(zones, unit);
+// opts = { rangeMul, ignoreSmoke, ignoreForest }：必殺技（百発万中）用。ふだんは渡さない
+export function chooseTarget(unit, enemies, map, zones = [], opts = {}) {
+  const shooterSmoked = !opts.ignoreSmoke && unit.role === 'ranged' && inSmoke(zones, unit);
   let best = null;
   let bestD = Infinity;
   for (const e of enemies) {
     if (!e.alive) continue;
     const d = dist(unit, e);
-    if (d > Math.max(AGGRO_RADIUS, effectiveRange(unit, e, map))) continue;
-    if (!canSee(unit, e, map)) continue;
-    if (unit.role === 'ranged' && (shooterSmoked || inSmoke(zones, e))) continue;
+    if (d > Math.max(AGGRO_RADIUS, effectiveRange(unit, e, map, opts))) continue;
+    if (!canSee(unit, e, map, opts.ignoreForest)) continue;
+    if (unit.role === 'ranged' && !opts.ignoreSmoke && (shooterSmoked || inSmoke(zones, e))) continue;
     if (d < bestD || (d === bestD && e.id < best.id)) {
       best = e;
       bestD = d;
@@ -129,15 +131,7 @@ export function resolveAttacks(battle) {
   }
 
   // 先に全員分のダメージを出してから、まとめて当てる
-  const dealt = new Map(); // target.id -> Map(from.id -> amount)
   const attackers = new Set();
-  for (const h of hits) {
-    const amount = damage(h.from, h.to);
-    events.push({ tick, type: 'attack', from: h.from.id, to: h.to.id, amount });
-    if (!dealt.has(h.to.id)) dealt.set(h.to.id, new Map());
-    dealt.get(h.to.id).set(h.from.id, amount);
-    attackers.add(h.from);
-  }
   for (const f of fortHits) {
     events.push({ tick, type: 'attack', from: f.from.id, to: `fort:${f.team}`, amount: f.amount });
     battle.forts[f.team].hp -= f.amount;
@@ -148,9 +142,27 @@ export function resolveAttacks(battle) {
     attackers.add(f.from);
   }
   for (const f of fenceHits) f.fence.hp -= f.amount;
+  for (const h of hits) attackers.add(h.from);
   for (const a of attackers) {
     a.attackReadyAt = tick + Math.floor(a.attackTicks / (a.attackRateMul ?? 1));
     a.lastDamageDealtAt = tick;
+  }
+  applyUnitHits(battle, hits);
+}
+
+// 鬼への攻撃をまとめて当てる（hits = [{ from, to, amount? }]）。先に全員分のダメージを出してから同時に当て、
+// 撃破は与えた一撃がいちばん大きい鬼（同じなら id が小さいほう）の手柄。firstHit の消費・最後に当てた刻み・一番槍もここで扱う。
+// 攻撃の間隔（attackReadyAt）は触らない（通常攻撃は呼び出し側が進める）。
+export function applyUnitHits(battle, hits) {
+  const { tick, events } = battle;
+  const units = battle.units.slice().sort((a, b) => a.id - b.id);
+  const dealt = new Map(); // target.id -> Map(from.id -> amount)
+  for (const h of hits) {
+    const amount = h.amount ?? damage(h.from, h.to);
+    events.push({ tick, type: 'attack', from: h.from.id, to: h.to.id, amount });
+    if (!dealt.has(h.to.id)) dealt.set(h.to.id, new Map());
+    dealt.get(h.to.id).set(h.from.id, amount);
+    h.from.lastDamageDealtAt = tick;
   }
   // 試合で最初にユニットへ当てたのが誰か。同じ刻みに赤と青の両方が当てたら、誰のものでもない（tie）
   if (!battle.firstStrike && hits.length > 0) {

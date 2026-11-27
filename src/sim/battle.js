@@ -11,7 +11,7 @@ import { resolveApothecaries } from './healing.js';
 import { initFormationBonuses } from './formationBonuses.js';
 import { recomputeModifiers } from './modifiers.js';
 import { applySchemeOrder, tickSchemes } from './schemes.js';
-import { applyUltimateOrder, guardPoint } from './ultimates.js';
+import { applyUltimateOrder, guardPoint, resolveVolleys } from './ultimates.js';
 import { blockingEnemyFence, nearestEnemyDecoy } from './objects.js';
 
 const TEAMS = ['red', 'blue'];
@@ -61,6 +61,7 @@ export function createBattle(input) {
     objectSeq: 0,
     pendingSchemes: [],
     ultimateUsed: { red: false, blue: false },
+    pendingVolleys: [],
     guards: { red: null, blue: null },
     firstStrike: null,
     events: [],
@@ -122,6 +123,9 @@ export function stepBattle(battle, orders) {
       accepted.push({ team, order, status: applyOrder(battle, team, order) });
     }
   }
+
+  // 一斉射撃（百発万中）は両軍の指示が出そろってから、同時に撃つ
+  resolveVolleys(battle);
 
   // 2. 修正値（将ボーナス → 陣形ボーナス → 効果）
   recomputeModifiers(battle);
