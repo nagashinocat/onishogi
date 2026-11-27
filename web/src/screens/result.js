@@ -2,7 +2,7 @@
 //   ステージ … 勝てばクリアの印。「次のステージ」「作戦を変える」（openStage）
 //   挑戦状   … 「Xで共有」（相手の将を書いた文面と、同じ挑戦状のリンク）
 //   送る側   … 試し合戦の軍と指示から作戦リンク・作戦コードを作り、コピーと「Xで共有」
-// params: { result, myTeam, setup?, battle?, recordedOrders?, cpu?, cpuScript?, stage?, challenge?, sender?, onReady? }
+// params: { result, myTeam, setup?, battle?, recordedOrders?, discovered?（この試合で見つけたカード）, cpu?, cpuScript?, stage?, challenge?, sender?, onReady? }
 import '../ui/menu.css';
 import { showScreen } from '../router.js';
 import { state } from '../state.js';
@@ -15,6 +15,8 @@ import {
 import { el, button, copyField, shareLink } from '../ui/sheet.js';
 import { shareBaseUrl } from '../config.js';
 import { openStage } from './stageSelect.js';
+import { discoveriesFromStageClear } from '../game/discovery.js';
+import { cardEl, openCardDetail } from '../ui/cards.js';
 import { openMakeChallenge, openChallengeStrategy, openSenderStrategy } from './challenge.js';
 
 const ROLE_GLYPH = { melee: '近', balance: '盾', ranged: '弓', healer: '薬' };
@@ -64,6 +66,11 @@ export function mount(root, params = {}) {
   const outcome = outcomeOf(result, myTeam);
   state.result = result;
   if (stage && outcome === 'win') markCleared(stage.id);
+  // この試合で見つけたカード＋ステージをクリアして覚えた敵の計略
+  const found = [...(params.discovered ?? [])];
+  if (stage && outcome === 'win') {
+    try { found.push(...discoveriesFromStageClear(stage)); } catch (e) { console.error(e); }
+  }
 
   const screen = el('div', `menu-screen rs-screen rs-${outcome}`);
   const card = el('div', 'rs-card');
@@ -83,6 +90,13 @@ export function mount(root, params = {}) {
     const gens = el('div', 'rs-gens');
     gens.append(generalCard(mineInfo, myTeam, true), generalCard(theirInfo, enemy, false));
     card.append(el('div', 'rs-sub', '将の正体'), gens);
+  }
+
+  // ---- 見つけたカード ----
+  if (found.length) {
+    const row = el('div', 'rs-found');
+    for (const c of found) row.append(cardEl(c, { size: 's', onClick: () => openCardDetail(screen, c, true) }));
+    card.append(el('div', 'rs-sub', `新しく見つけたカード ${found.length}枚`), row);
   }
 
   // ---- 送る側：作戦リンク ----
@@ -122,7 +136,7 @@ export function mount(root, params = {}) {
   if (next) add('次のステージ', 'menu-btn primary', () => openStage(next));
   if (setup) {
     add('もう一度', `menu-btn${next ? '' : ' primary'}`, () => {
-      const { result: _r, battle: _b, recordedOrders: _o, onReady: _c, ...rest } = params;
+      const { result: _r, battle: _b, recordedOrders: _o, onReady: _c, discovered: _d, ...rest } = params;
       showScreen('battle', { ...rest, setup: { ...setup, seed: Math.floor(Math.random() * 0x7fffffff) } });
     });
   }

@@ -20,6 +20,8 @@ import { terrainAt } from '../../../src/sim/maps.js';
 import { visibleEnemyIds } from '../../../src/sim/visibility.js';
 import { MOVE_ORDER_COOLDOWN, TICKS_PER_SEC } from '../../../src/sim/constants.js';
 import { el } from '../ui/dom.js';
+import { discoveriesFromTick } from '../game/discovery.js';
+import { createDiscoveryPop } from '../ui/cards.js';
 
 const STEP = 1 / TICKS_PER_SEC;
 const MAX_STEPS_PER_FRAME = 8; // 重い端末で遅れがたまり続けないように
@@ -167,6 +169,9 @@ export function mount(root, params = {}) {
   const canvas = el('canvas', 'bt-canvas');
   screen.appendChild(canvas);
   const hud = buildHud(screen, myTeam);
+  // 新しく見つけたカード（この試合）。見つけた瞬間に「新発見！」
+  const discovered = [];
+  const pop = createDiscoveryPop(screen);
 
   let disposed = false;
   let raf = 0;
@@ -372,6 +377,12 @@ export function mount(root, params = {}) {
     fx.onEvents(r.shown, battle, visibleEnemies);
     if (collected) collected.push(...r.shown);
     handleAccepted(r.accepted);
+    try {
+      const found = discoveriesFromTick({ events: r.shown, battle, myTeam });
+      if (found.length) { discovered.push(...found); pop.push(found); }
+    } catch (e) {
+      console.error(e); // 見つける楽しみがこわれても、戦いは続ける
+    }
   }
 
   function finish() {
@@ -384,7 +395,7 @@ export function mount(root, params = {}) {
     resultTimer = setTimeout(() => {
       if (disposed) return;
       const { fastForward, paused: _p, autoOrders: _a, onReady, ...rest } = params;
-      showScreen('result', { ...rest, result: battle.result, battle, recordedOrders: loop.recordedOrders, setup, myTeam });
+      showScreen('result', { ...rest, result: battle.result, battle, recordedOrders: loop.recordedOrders, setup, myTeam, discovered: [...discovered] });
     }, RESULT_DELAY_MS);
   }
 
@@ -460,6 +471,7 @@ export function mount(root, params = {}) {
     cancelAnimationFrame(raf);
     clearTimeout(resultTimer);
     clearTimeout(toastTimer);
+    pop.dispose();
     for (const c of cleanups) c();
     if (fx) fx.dispose();
     if (units) units.dispose();

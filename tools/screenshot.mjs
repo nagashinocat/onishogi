@@ -6,6 +6,7 @@
 //   node tools/screenshot.mjs --strategy       # 作戦画面：strategy-default / -sheet / -assign / -error
 //   node tools/screenshot.mjs --menu           # タイトルとステージ選択：title / stages（其の一・二をクリア済みで）
 //   node tools/screenshot.mjs --result         # 結果と挑戦状：result-win / -lose / -challenge / -sender、challenge-intro / -broken / -code / -make
+//   node tools/screenshot.mjs --cards          # カード・図鑑・見つける楽しみ：cards-*.png
 //   node tools/screenshot.mjs --final          # 通しの確認：本物の流れで遊んで final-*.png を撮り、エラー・コマ数・メモリ・小さいボタンを調べる
 //   node tools/screenshot.mjs "<query>" out.png  # 任意のクエリ(例 "view=scene&map=kawa")を撮って保存
 import puppeteer from 'puppeteer-core';
@@ -146,6 +147,64 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     });
     for (const name of names) {
       const f = resolve(outDir, `strategy-${name}.png`);
+      await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
+      renameSync(`${f}.tmp`, f);
+    }
+  } else if (mode === '--cards') {
+    // カードと図鑑：cards-zukan / -zukan-bonus / -detail / -detail-hidden / -strategy / -strategy-badges / -battle-pop / -result / -title
+    const FOUND = 'scheme:kishuu,scheme:fukuhei,generalBonus:kyuso,generalBonus:senpuku,formationBonus:yarabusuma';
+    const made = [];
+    await withBrowser(async ({ url, browser }) => {
+      const open = async (query) => {
+        const page = await browser.newPage();
+        page.on('pageerror', (e) => console.error('pageerror:', e.message));
+        page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
+        await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
+        await page.goto(`${url}?${query}`, { waitUntil: 'load' });
+        await page.waitForFunction('window.__ready === true', { timeout: 60000 });
+        return page;
+      };
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const tap = async (page, sel) => {
+        await page.$eval(sel, (e) => e.scrollIntoView({ block: 'nearest' }));
+        const box = await (await page.$(sel)).boundingBox();
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await wait(250);
+      };
+      const save = async (page, name, delay = 400) => {
+        await wait(delay);
+        const f = resolve(outDir, `cards-${name}.png`);
+        await page.screenshot({ path: f, type: 'png' });
+        made.push(f);
+        console.log('saved', `cards-${name}.png`);
+      };
+      const one = async (query, name, delay) => { const p = await open(query); await save(p, name, delay); await p.close(); };
+      await one(`view=zukan&fresh=1&found=${FOUND}`, 'zukan');
+      await one(`view=zukan&tab=generalBonus&found=${FOUND}`, 'zukan-bonus');
+      await one('view=zukan&tab=scheme&detail=scheme:kakei', 'detail');
+      await one('view=zukan&fresh=1&tab=scheme&detail=scheme:bakudan', 'detail-hidden');
+      // 作戦画面：軍師を決め、落石と落とし穴を割り振る（駒の角の印が見分けられるか）。見つけた計略は逆茂木だけ
+      let page = await open('view=strategy&map=tanimichi&fresh=1&found=scheme:sakamogi');
+      await tap(page, '.st-piece[data-slot="8"]');
+      await page.evaluate(() => [...document.querySelectorAll('.st-act')].find((x) => x.textContent === '軍師にする').click());
+      await tap(page, '.st-sheet-close');
+      for (const [id, slots] of [['rakuseki', [0, 1]], ['otoshiana', [3, 4]]]) {
+        await tap(page, `.st-scheme[data-scheme="${id}"]`);
+        for (const sl of slots) await tap(page, `.st-piece[data-slot="${sl}"]`);
+        await tap(page, '.st-assign-done');
+      }
+      await save(page, 'strategy-badges');
+      await page.evaluate(() => { const s = document.querySelector('.st-scroll'); s.scrollTop = s.scrollHeight; });
+      await save(page, 'strategy');
+      await page.close();
+      // 戦闘：記録を消して、背水の陣が初めて発動するところ（刻み 610）のすぐあとで止める
+      page = await open('view=battle&fresh=1&tick=612&pause=1');
+      await save(page, 'battle-pop', 1300);
+      await page.close();
+      await one('view=result&kind=win&stage=2&fresh=1', 'result');
+      await one('view=title', 'title', 800);
+    });
+    for (const f of made) {
       await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
       renameSync(`${f}.tmp`, f);
     }

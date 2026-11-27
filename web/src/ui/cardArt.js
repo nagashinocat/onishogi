@@ -53,12 +53,17 @@ const P = {
 const RED = '#ff6f6f';
 const BLUE = '#6fa8ff';
 
-// 名前つき陣形の形を点で（前が上）
-function formationDots(id, cx = 32, cy = 34, span = 22) {
+// 名前つき陣形の形を点で（前が上）。形ごとに w×h の枠に合わせて拡大する
+function formationDots(id, cx = 32, cy = 34, w = 42, h = 36) {
   const p = FORMATION_PRESETS[id];
   if (!p) return '';
-  const k = span / 7;
-  return p.offsets.map((o) => `<circle cx="${(cx + o.dx * k * 0.95).toFixed(1)}" cy="${(cy - o.dy * k * 1.3).toFixed(1)}" r="3.6" fill="${BLUE}" ${ST}/>`).join('');
+  const xs = p.offsets.map((o) => o.dx);
+  const ys = p.offsets.map((o) => o.dy);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const k = Math.min(w / Math.max(0.01, x1 - x0), h / Math.max(0.01, y1 - y0), 9);
+  const mx = (x0 + x1) / 2, my = (y0 + y1) / 2;
+  const r = Math.min(4, Math.max(2.6, k * 0.42));
+  return p.offsets.map((o) => `<circle cx="${(cx + (o.dx - mx) * k).toFixed(1)}" cy="${(cy - (o.dy - my) * k).toFixed(1)}" r="${r.toFixed(1)}" fill="${BLUE}" ${ST}/>`).join('');
 }
 
 // カードごとの絵（背景なし、64×64 の座標）
@@ -116,7 +121,7 @@ const ART = {
 
 function inner(kind, id) {
   if (kind === 'formation') return formationDots(id);
-  if (kind === 'formationBonus' && id.startsWith('preset:')) return formationDots(id.slice(7), 32, 36, 18) + g(50, 14, 0.6, P.star());
+  if (kind === 'formationBonus' && id.startsWith('preset:')) return formationDots(id.slice(7), 30, 36, 32, 28) + g(50, 14, 0.6, P.star());
   const f = ART[kind]?.[id];
   return f ? f() : g(32, 34, 1.5, P.q());
 }

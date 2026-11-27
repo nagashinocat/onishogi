@@ -9,41 +9,48 @@ import { cardArtSvg, cardBackSvg, KIND_COLORS } from './cardArt.js';
 import { KIND_NAMES } from '../game/discovery.js';
 
 function face(card, known) {
-  const f = el('div', 'cd-face');
-  const art = el('div', 'cd-art');
+  const f = el('div', 'kd-face');
+  const art = el('div', 'kd-art');
   art.innerHTML = known ? cardArtSvg(card) : cardBackSvg(card.kind);
-  f.append(art, el('div', 'cd-name', known ? card.name : '？？？'));
+  f.append(art, el('div', 'kd-name', known ? card.name : '？？？'));
   return f;
 }
 
-export function cardEl(card, { known = true, size = 'm', onClick = null, tag = 'div', extra = null } = {}) {
+// 押せるカードも div（role=button）。button の中の flex は、グリッドの行の高さにヒントが入らないことがある
+export function cardEl(card, { known = true, size = 'm', onClick = null, extra = null } = {}) {
   const c = KIND_COLORS[card.kind];
-  const node = el(tag, `cd-card cd-${size} cd-kind-${card.kind}${known ? '' : ' cd-back'}`);
+  const node = el('div', `kd-card kd-${size} kd-kind-${card.kind}${known ? '' : ' kd-back'}`);
   node.style.setProperty('--frame', c.frame);
   node.style.setProperty('--deep', c.deep);
   node.style.setProperty('--bg', c.bg);
-  if (tag === 'button') node.type = 'button';
   node.dataset.card = `${card.kind}:${card.id}`;
   node.append(face(card, known));
-  if (!known && size !== 's') node.append(el('div', 'cd-hint', card.hint));
+  if (!known && size !== 's') node.append(el('div', 'kd-hint', card.hint));
   if (extra) node.append(extra);
-  if (onClick) node.addEventListener('click', onClick);
+  if (onClick) {
+    node.classList.add('kd-tap');
+    node.setAttribute('role', 'button');
+    node.tabIndex = 0;
+    node.setAttribute('aria-label', known ? card.name : `？？？ ${card.hint}`);
+    node.addEventListener('click', onClick);
+    node.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(e); } });
+  }
   return node;
 }
 
 export function openCardDetail(container, card, known) {
   return openSheet(container, known ? card.name : '？？？', (sheet, close) => {
-    sheet.classList.add('cd-sheet');
-    const row = el('div', 'cd-detail');
+    sheet.classList.add('kd-sheet');
+    const row = el('div', 'kd-detail');
     row.append(cardEl(card, { known, size: 'l' }));
-    const body = el('div', 'cd-detail-body');
-    body.append(el('div', `cd-kind-label cd-kind-${card.kind}`, KIND_NAMES[card.kind]));
+    const body = el('div', 'kd-detail-body');
+    body.append(el('div', `kd-kind-label kd-kind-${card.kind}`, KIND_NAMES[card.kind]));
     if (known) {
-      body.append(el('div', 'cd-label', '効果'), el('div', 'cd-text', card.text));
-      body.append(el('div', 'cd-label', '条件'), el('div', 'cd-text', card.condition));
+      body.append(el('div', 'kd-label', '効果'), el('div', 'kd-text', card.text));
+      body.append(el('div', 'kd-label', '条件'), el('div', 'kd-text', card.condition));
     } else {
-      body.append(el('div', 'cd-label', 'ヒント'), el('div', 'cd-text cd-hint-text', card.hint));
-      body.append(el('div', 'cd-note', card.kind === 'scheme'
+      body.append(el('div', 'kd-label', 'ヒント'), el('div', 'kd-text kd-hint-text', card.hint));
+      body.append(el('div', 'kd-note', card.kind === 'scheme'
         ? '敵が使うのを見るか、この計略を使う敵のステージをクリアすると、使えるようになります'
         : '条件を満たすと、まだ見つけていなくても効果は出ます。自軍で初めて起きたときに表になります'));
     }
@@ -68,18 +75,18 @@ export function createDiscoveryPop(container) {
     current = null;
     if (disposed || queue.length === 0) return;
     const card = queue.shift();
-    const box = el('div', 'cd-pop');
-    const title = el('div', 'cd-pop-title', '新発見！');
-    const flip = el('div', 'cd-flip');
-    const inner = el('div', 'cd-flip-inner');
+    const box = el('div', 'kd-pop');
+    const title = el('div', 'kd-pop-title', '新発見！');
+    const flip = el('div', 'kd-flip');
+    const inner = el('div', 'kd-flip-inner');
     const back = cardEl(card, { known: false, size: 'm' });
-    back.classList.add('cd-flip-back');
-    back.querySelector('.cd-hint')?.remove();
+    back.classList.add('kd-flip-back');
+    back.querySelector('.kd-hint')?.remove();
     const front = cardEl(card, { known: true, size: 'm' });
-    front.classList.add('cd-flip-front');
+    front.classList.add('kd-flip-front');
     inner.append(back, front);
     flip.append(inner);
-    box.append(title, flip, el('div', 'cd-pop-kind', KIND_NAMES[card.kind]));
+    box.append(title, flip, el('div', 'kd-pop-kind', KIND_NAMES[card.kind]));
     container.append(box);
     current = box;
     timer = setTimeout(showNext, POP_MS);

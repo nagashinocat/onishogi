@@ -38,7 +38,7 @@ export function mount(root, params = {}) {
     grid.replaceChildren();
     for (const card of cardsOfKind(tab)) {
       const known = isKnown(card.kind, card.id);
-      grid.append(cardEl(card, { known, tag: 'button', onClick: () => openCardDetail(screen, card, known) }));
+      grid.append(cardEl(card, { known, onClick: () => openCardDetail(screen, card, known) }));
     }
     grid.scrollTop = 0;
   }

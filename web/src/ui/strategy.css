@@ -140,7 +140,7 @@
 .st-scheme-req { font-size: 10px; font-weight: 700; opacity: 0.75; }
 .st-scheme-state { font-size: 10px; font-weight: 900; }
 .st-scheme-hint { font-size: 9.5px; font-weight: 700; line-height: 1.3; color: #8a4a30; }
-.strategy-screen .st-scheme.locked { background: var(--bg); border-style: dashed; box-shadow: none; opacity: 1; }
+.strategy-screen .st-scheme.locked:disabled { background: var(--bg); border-style: dashed; box-shadow: none; opacity: 1; }
 .strategy-screen .st-scheme.locked .st-scheme-name { color: var(--deep); letter-spacing: 0.08em; }
 .strategy-screen .st-scheme.set { background: #fff3c4; border-color: #ffd23f; box-shadow: 0 2px 0 #e0b820; }
 .st-scheme.set .st-scheme-state { color: #2f9a4a; }

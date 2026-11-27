@@ -10,13 +10,16 @@ import { createCpu } from '../game/cpu.js';
 import { STAGES } from '../game/stages.js';
 import { newArmy, defaultOpponent, applyPreset } from '../game/strategyModel.js';
 import { DEMO_MINE } from './battleView.js';
+import { discoveriesFromTick, forgetDiscovered } from '../game/discovery.js';
 
 function play({ setup, myTeam, cpuScript, own = [] }) {
   const loop = createBattleLoop({ setup, myTeam, cpu: createCpu(cpuScript) });
   const mine = createCpu(own);
+  loop.discovered = [];
   while (!loop.battle.result) {
     for (const o of mine.ordersAt(loop.battle.tick)) loop.pushOrder(o);
-    loop.step();
+    const r = loop.step();
+    loop.discovered.push(...discoveriesFromTick({ events: r.shown, battle: loop.battle, myTeam }));
   }
   return loop;
 }
@@ -28,14 +31,16 @@ const SENDER_ORDERS = [
   { tick: 460, ...displayOrder('red', 'move', 10, 37) },
 ];
 
+// &stage=N … win のステージ（1〜5）。&fresh=1 … 見つけた記録を消してから（結果の画面に「新しく見つけたカード」が出る）
 export function mount(query) {
   const kind = query.get('kind') || 'win';
+  if (query.get('fresh')) forgetDiscovered();
   const ready = () => { window.__ready = true; };
   const challenge = { army: JSON.parse(JSON.stringify(STAGES[4].enemy)), mapId: 'kawa', name: 'ながしの猫', orders: STAGES[4].script.map((o) => ({ ...o, ...(o.kind === 'ultimate' ? {} : { x: 20 - o.x, y: 40 - o.y }) })) };
   const tries = [];
   if (kind === 'win') {
-    const stage = STAGES[0];
-    for (let seed = 1; seed < 6; seed++) tries.push({ want: 'red', params: { setup: { seed, mapId: stage.mapId, red: newArmy(), blue: stage.enemy }, myTeam: 'red', cpuScript: stage.script, stage } });
+    const stage = STAGES[Math.min(STAGES.length - 1, Math.max(0, Number(query.get('stage') || 1) - 1))]; // &stage=2 … 其の二
+    for (let seed = 1; seed < 12; seed++) tries.push({ want: 'red', params: { setup: { seed, mapId: stage.mapId, red: newArmy(), blue: stage.enemy }, myTeam: 'red', cpuScript: stage.script, stage } });
   } else if (kind === 'sender') {
     for (let seed = 1; seed < 6; seed++) tries.push({ want: 'red', own: SENDER_ORDERS, params: { setup: { seed, mapId: 'heigen', red: DEMO_MINE, blue: defaultOpponent() }, myTeam: 'red', cpuScript: [], sender: { name: 'ながしの猫' } } });
   } else {
@@ -47,10 +52,11 @@ export function mount(query) {
   }
   let shown = null;
   for (const t of tries) {
+    if (query.get('fresh')) forgetDiscovered(); // 試すたびに最初から
     const loop = play({ ...t.params, own: t.own });
     shown = { t, loop };
     if (loop.battle.result.winner === t.want) break;
   }
   const { t, loop } = shown;
-  showScreen('result', { ...t.params, result: loop.battle.result, battle: loop.battle, recordedOrders: loop.recordedOrders, onReady: ready });
+  showScreen('result', { ...t.params, result: loop.battle.result, battle: loop.battle, recordedOrders: loop.recordedOrders, discovered: loop.discovered, onReady: ready });
 }
