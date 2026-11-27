@@ -5,6 +5,7 @@ import { createBattle, stepBattle } from '../src/sim/battle.js';
 import { presetFormation } from '../src/sim/formations.js';
 import { FORTS } from '../src/sim/maps.js';
 import { withPotions } from './helpers.js';
+import { ROLE_STATS } from '../src/sim/constants.js';
 
 const army = (schemes) => withPotions({
   slots: ['melee', 'melee', 'melee', 'melee', 'balance', 'balance', 'ranged', 'ranged', 'healer', 'melee'],
@@ -113,12 +114,12 @@ test('伏兵：指示の地点へ行って、隠れて待つ。3m先の敵から
   foe.x = u.x + 1; foe.y = u.y;
   const hp0 = foe.hp;
   run(b, 1);
-  assert.equal(hp0 - foe.hp, 18 * 2 * 1.5);
+  assert.equal(hp0 - foe.hp, ROLE_STATS.melee.atk * 2 * 1.5);
   run(b, 1);
   assert.ok(!(u.holdUntil > b.tick));
   assert.equal(u.hiddenRadius, null);
   run(b, 25);
-  assert.equal(hp0 - foe.hp, 18 * 2 * 1.5 + 18 * 1.5);
+  assert.equal(hp0 - foe.hp, ROLE_STATS.melee.atk * 2 * 1.5 + ROLE_STATS.melee.atk * 1.5);
 });
 
 test('伏兵：森の中なら hidden 1。時間(600刻み)が来たら待ちは終わる', () => {

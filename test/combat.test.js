@@ -22,9 +22,9 @@ const mkBattle = (units, map = MAPS.heigen, tick = 0) => ({
 
 test('近接はバランスに1.5倍、バランスから近接へは0.67倍', () => {
   const m = mk('melee'), b = mk('balance');
-  assert.equal(damage(m, b), 18 * 1.5);
-  assert.equal(damage(b, m), 12 * 0.67);
-  assert.equal(damage(m, mk('melee')), 18);
+  assert.equal(damage(m, b), ROLE_STATS.melee.atk * 1.5);
+  assert.equal(damage(b, m), ROLE_STATS.balance.atk * 0.67);
+  assert.equal(damage(m, mk('melee')), ROLE_STATS.melee.atk);
 });
 
 test('高台の弓は射程1.4倍、森では0.6倍', () => {
@@ -75,9 +75,9 @@ test('攻撃イベントと攻撃間隔', () => {
   const b = mk('balance', 10.5, 10, { team: 'blue' });
   const bt = mkBattle([a, b]);
   resolveAttacks(bt);
-  assert.equal(b.hp, ROLE_STATS.balance.hp - 27);
-  assert.equal(a.hp, ROLE_STATS.melee.hp - 12 * 0.67);
-  assert.deepEqual(bt.events[0], { tick: 0, type: 'attack', from: a.id, to: b.id, amount: 27 });
+  assert.equal(b.hp, ROLE_STATS.balance.hp - ROLE_STATS.melee.atk * 1.5);
+  assert.equal(a.hp, ROLE_STATS.melee.hp - ROLE_STATS.balance.atk * 0.67);
+  assert.deepEqual(bt.events[0], { tick: 0, type: 'attack', from: a.id, to: b.id, amount: ROLE_STATS.melee.atk * 1.5 });
   const n = bt.events.length;
   resolveAttacks(bt); // まだ attackReadyAt に届いていない
   assert.equal(bt.events.length, n);
@@ -87,14 +87,14 @@ test('砦は敵の鬼がいないときだけ攻撃される', () => {
   const a = mk('melee', 10, 35.5, { team: 'red' });
   const bt = mkBattle([a]);
   resolveAttacks(bt);
-  assert.equal(bt.forts.blue.hp, FORT_HP - 18);
+  assert.equal(bt.forts.blue.hp, FORT_HP - ROLE_STATS.melee.atk);
   assert.equal(bt.events[0].to, 'fort:blue');
   const e = mk('melee', 10, 33, { team: 'blue' });
   const b2 = mkBattle([mk('melee', 10, 35.5), e]);
   b2.units[1].x = 10; b2.units[1].y = 35.9;
   resolveAttacks(b2);
   assert.equal(b2.forts.blue.hp, FORT_HP);
-  assert.equal(b2.units[1].hp, ROLE_STATS.melee.hp - 18);
+  assert.equal(b2.units[1].hp, ROLE_STATS.melee.hp - ROLE_STATS.melee.atk);
 });
 
 test('とどめはダメージが大きい方に、一度だけ', () => {

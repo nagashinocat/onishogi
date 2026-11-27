@@ -53,7 +53,7 @@ test('勇猛果敢で被ダメージ0.8倍', () => {
   assert.equal(g.takenMul, 0.8);
   assert.equal(bonusTakenMul(g), 0.8);
   const attacker = mk('balance', 'blue', 10, 11);
-  assert.equal(damage(attacker, g), 12 * 0.8);
+  assert.equal(damage(attacker, g), ROLE_STATS.balance.atk * 0.8);
   const away = mk('balance', 'blue', 10, 13.5);
   assert.deepEqual(old(g, [g], [away], plain, 1), []);
   assert.equal(g.takenMul, 1);

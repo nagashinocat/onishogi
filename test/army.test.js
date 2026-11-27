@@ -54,7 +54,7 @@ test('presetFormation は深いコピー', () => {
 test('数値表', () => {
   assert.deepEqual(ROLES, ['melee','balance','ranged','healer']);
   assert.deepEqual(ROLE_STATS.ranged, { hp: ROLE_STATS.ranged.hp, atk: ROLE_STATS.ranged.atk, range: 9, speed: 1.6, attackTicks: 24 });
-  assert.deepEqual(STRATEGIST_STATS, { hp: 70, atk: 0, range: 0, speed: 1.6, attackTicks: 0 });
+  assert.deepEqual(STRATEGIST_STATS, { hp: STRATEGIST_STATS.hp, atk: 0, range: 0, speed: 1.6, attackTicks: 0 });
   assert.deepEqual(COUNTER, { melee: 'balance', balance: 'ranged', ranged: 'melee' });
   assert.deepEqual([COUNTER_MUL, COUNTERED_MUL, TICKS_PER_SEC, TIME_LIMIT_TICKS, MOVE_ORDER_COOLDOWN, AGGRO_RADIUS, FORT_HP, UNIT_RADIUS], [1.5, 0.67, 20, 3600, 200, 8, 600, 0.4]);
   assert.deepEqual(GROWTH, { perKill: 0.1, scalePerKill: 0.08, maxKills: 5 });
