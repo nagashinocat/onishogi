@@ -36,3 +36,9 @@ Resume guide: plan-3 worktree /home/claude/oni-web (branch playable-web). Tasks 
 Task 9: review approved-with-fixes; fix round 1 (5 addressed; commits 5a56b91..af215d1)
 Task 9: minor (deferred): valid-checksum random fuzz test; trial-loss link explanation; toast overlaps logo kana
 Task 9: complete (commits 880008b..af215d1)
+Task 9: re-review approved; follow-ups for publish step: config test asserts SHARE_BASE_URL==='' (update when setting real URL); replay test loop needs tick cap
+Task 10: done (commits af215d1..932980b); e2e clean; dist 5.31 MB (models 4.48 MB)
+Ruling: battles end in ~10–30 s (general sniped fast) — too short for "watching your tactics play out"; add a pacing task (10b) before cards: constants-only, target typical stage battle 60–120 s — spec intent (watching the answer of your strategy) — cost: re-tuned stage difficulty
+Task 10b: done (b0e4ec6..36dadde) medians 63–92 s, win s1 87 → s5 27
+Task 10b: review approved (minors: self-compare strategist hp test; weak general-hp test; stale comments; tools/.e2e-dbg.tmp.mjs committed — remove in final polish)
+Task 10: fix round 1 (howto accuracy, re-upload e2e, releaseGpu test, strategy badge) commits interleaved with 10b, final 5e94382
