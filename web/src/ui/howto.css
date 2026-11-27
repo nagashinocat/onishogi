@@ -17,7 +17,7 @@
 .ht-art { width: 100%; max-width: 360px; margin: 8px 0 4px; background: linear-gradient(#eef8ff, #e6f7ec); border-radius: 18px; padding: 8px; }
 .ht-art svg { display: block; width: 100%; height: auto; }
 .ht-title { margin: 14px 0 6px; font-size: 26px; font-weight: 900; color: #3a3550; }
-.ht-line { text-wrap: balance; margin: 2px 0; font-size: 16px; line-height: 1.65; font-weight: 700; text-align: center; color: #4a4460; }
+.ht-line { word-break: auto-phrase; margin: 2px 0; font-size: 15px; line-height: 1.65; font-weight: 700; text-align: center; color: #4a4460; }
 .ht-dots { display: flex; justify-content: center; gap: 0; flex: none; }
 .ht-dot { min-width: 44px; min-height: 44px; padding: 0; background: none; border: 0; display: flex; align-items: center; justify-content: center; }
 .ht-dot::after { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #c9bfe3; }

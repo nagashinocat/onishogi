@@ -116,7 +116,7 @@ export async function runFinal({ url, browser, outDir }) {
         if (!usedUlt && (await page.$eval('.bt-ult', (b) => b.classList.contains('ready')))) {
           await click(page, '.bt-ult.ready');
           usedUlt = true;
-          ultShotAt = (await tick(page)) + 16;
+          ultShotAt = (await tick(page)) + 4;
         }
         if (process.env.E2E_DEBUG) log('after ultimate+scheme', t0, ultShotAt);
         if (shotPrefix && ultShotAt !== null) { await waitTick(page, ultShotAt); await save(page, `${shotPrefix}-ultimate`); }

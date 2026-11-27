@@ -23,12 +23,12 @@ test('遊び方：数字はシミュレーションの決まりと同じ', () =>
   assert.ok(all.includes(`${ULTIMATE_RULES.minCount}体`));
 });
 
-test('遊び方：各ページは短く（3行まで・1行40字まで）、図の種類がある', () => {
+test('遊び方：各ページは短く（4行まで・1行21字まで＝390pxの画面で1行に収まる）、図の種類がある', () => {
   assert.ok(HOWTO_PAGES.length >= 6 && HOWTO_PAGES.length <= 10);
   for (const p of HOWTO_PAGES) {
     assert.ok(p.title && p.title.length <= 12, p.title);
-    assert.ok(p.lines.length >= 1 && p.lines.length <= 3, p.title);
-    for (const l of p.lines) assert.ok(l.length <= 40, `${p.title}: ${l}`);
+    assert.ok(p.lines.length >= 1 && p.lines.length <= 4, p.title);
+    for (const l of p.lines) assert.ok([...l].length <= 21, `${p.title}: ${l}`);
     assert.equal(typeof p.art, 'string');
   }
   assert.equal(new Set(HOWTO_PAGES.map((p) => p.art)).size, HOWTO_PAGES.length);

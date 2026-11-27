@@ -5,6 +5,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { MAPS, FORTS, FORT_RADIUS } from '../../../src/sim/maps.js';
 import { displayToWorld, zoneToDisplay, fitCamera, rayToDisplay, FIELD_CORNERS, FIELD } from './sceneMath.js';
 
+const FOREST_LEAF_OPACITY = 0.55;
+
 export const TEAM_COLORS = Object.freeze({ red: 0xff6b6b, blue: 0x5a9bff });
 
 const COLORS = {
@@ -211,8 +213,11 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
     const trunkGeo = geo(new THREE.CylinderGeometry(0.2, 0.28, 1, 7).translate(0, 0.5, 0));
     const coneGeo = geo(new THREE.ConeGeometry(1, 1, 8).translate(0, 0.5, 0));
     const trunks = new THREE.InstancedMesh(trunkGeo, toon(COLORS.trunk), count);
-    const lower = new THREE.InstancedMesh(coneGeo, toon(0xffffff), count);
-    const upper = new THREE.InstancedMesh(coneGeo, toon(0xffffff), count);
+    // 葉は少し透かす（森の中の自軍の鬼が見えるように。敵が隠れるかどうかはシミュレーションが決める）
+    const leafMat = () => { const m = toon(0xffffff); m.transparent = true; m.opacity = FOREST_LEAF_OPACITY; m.depthWrite = false; return m; };
+    const lower = new THREE.InstancedMesh(coneGeo, leafMat(), count);
+    const upper = new THREE.InstancedMesh(coneGeo, leafMat(), count);
+    lower.renderOrder = upper.renderOrder = 4;
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
     let i = 0;
     for (let r = 0; r < rows; r++) {
