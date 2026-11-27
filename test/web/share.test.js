@@ -5,6 +5,7 @@ import {
 } from '../../web/src/game/share.js';
 import { newArmy, defaultOpponent, setStrategist, toggleSchemeSlot, moveSlot } from '../../web/src/game/strategyModel.js';
 import { STAGES } from '../../web/src/game/stages.js';
+import { snapOrder } from '../../web/src/game/coords.js';
 import { MAPS } from '../../src/sim/maps.js';
 import { SCHEMES } from '../../src/sim/schemes.js';
 import { ultimateRole } from '../../src/sim/ultimates.js';
@@ -71,7 +72,8 @@ test('5つのステージの軍と台本も戻る', () => {
     const d = decodeChallenge(encodeChallenge(c));
     assert.equal(d.ok, true, `${st.id} ${d.error}`);
     // 台本の座標は 1/256 m の格子に丸まる（シミュレーションも同じ丸めをする）
-    assert.equal(d.challenge.orders.length, c.orders.length);
+    const snapped = c.orders.map((o) => (o.kind === 'ultimate' ? o : { ...o, ...snapOrder(o.x, o.y) }));
+    assert.deepEqual(d.challenge.orders, snapped);
     assert.deepEqual(d.challenge.army, c.army);
   }
 });
@@ -82,13 +84,11 @@ test('作戦コードは英数字だけ。典型的な挑戦状の長さ', () =>
     assert.match(s, ALPHABET);
   }
   const s = encodeChallenge(typical());
-  console.log(`# typical challenge payload: ${s.length} chars`);
   assert.ok(s.length < 1500);
   // 長い試合（移動18回・計略・必殺技）でも短い
   const long = allKinds();
   for (let t = 220; t < 3600; t += 200) long.orders.push({ tick: t, kind: 'move', x: (t % 20), y: 20 + (t % 17) });
   const l = encodeChallenge(long);
-  console.log(`# long challenge payload: ${l.length} chars`);
   assert.ok(l.length < 1500);
 });
 
@@ -181,16 +181,31 @@ test('送る側の試し合戦の記録を、受け取る側の戦いで赤の C
   const d = decodeChallenge(encodeChallenge({ army, mapId, orders: sender.recordedOrders, name: '猫' }));
   assert.equal(d.ok, true, d.error);
   assert.deepEqual(d.challenge.orders, sender.recordedOrders);
-  // 受け取る側：青で戦い、赤は記録の指示を CPU として出す
-  const recv = createBattleLoop({ setup: { seed: 7, mapId, red: d.challenge.army, blue: newArmy() }, myTeam: 'blue', cpu: createCpu(d.challenge.orders) });
-  const seen = [];
-  const origStep = recv.step;
-  while (!recv.battle.result && recv.battle.tick < 600) {
-    const from = recv.battle.events.length;
-    origStep();
-    for (const e of recv.battle.events.slice(from)) if (e.team === 'red' && (e.type === 'scheme-cast' || e.type === 'ultimate')) seen.push(e.type);
+  const kinds = sender.recordedOrders.map((o) => o.kind);
+  assert.ok(kinds.includes('move') && kinds.includes('scheme') && kinds.includes('ultimate'), kinds.join(','));
+  // 受け取る側：赤は記録の指示を CPU として再生する。青が試し合戦の相手と同じ軍（指示なし）なら、
+  // 赤の指示はそれぞれ記録と同じ刻みに出て、すべて受け付けられる（'ok'）
+  const { createBattle, stepBattle } = await import('../../src/sim/battle.js');
+  const cpu = createCpu(d.challenge.orders);
+  const battle = createBattle({ seed: 7, mapId, red: d.challenge.army, blue: defaultOpponent() });
+  const applied = [];
+  while (!battle.result && battle.tick < 600) {
+    const tick = battle.tick;
+    const { accepted } = stepBattle(battle, { red: cpu.ordersAt(tick), blue: [] });
+    for (const a of accepted) if (a.team === 'red') applied.push({ tick, ...a.order, status: a.status });
   }
-  assert.ok(seen.includes('scheme-cast'), 'red cast a scheme from the recording');
+  assert.deepEqual(applied, sender.recordedOrders.map((o) => ({ ...o, status: 'ok' })));
+  // ちがう青の軍でも、赤の指示は記録と同じ刻み・同じ中身で出る（試合が終わるまで）
+  const cpu2 = createCpu(d.challenge.orders);
+  const b2 = createBattle({ seed: 7, mapId, red: d.challenge.army, blue: newArmy() });
+  const issued = [];
+  while (!b2.result) {
+    const tick = b2.tick;
+    const { accepted } = stepBattle(b2, { red: cpu2.ordersAt(tick), blue: [] });
+    for (const a of accepted) if (a.team === 'red') issued.push({ tick, ...a.order });
+  }
+  assert.ok(issued.length >= 4);
+  assert.deepEqual(issued, sender.recordedOrders.slice(0, issued.length));
 });
 
 test('Xで共有の URL と文面', async () => {
