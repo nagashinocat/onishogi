@@ -219,3 +219,19 @@ test('Xで共有の URL と文面', async () => {
   assert.equal(u.searchParams.get('url'), 'https://e.com/#c-abc');
   assert.match(senderTweet('猫'), /猫の軍に勝てるか？ #鬼合戦$/);
 });
+
+test('名前から見えない文字・向きを変える文字を除く', async () => {
+  const { sanitizeName } = await import('../../web/src/game/share.js');
+  assert.equal(sanitizeName('猫\u202Eabc\u200B\u2066x\uFEFF\u0007'), '猫abcx');
+  assert.equal(sanitizeName('  \u200F  '), '');
+  // 書き出しも同じ規則：向きを変える文字は名前に残らない
+  const d = decodeChallenge(encodeChallenge({ army: newArmy(), mapId: 'heigen', name: 'a\u202Eb', orders: [] }));
+  assert.equal(d.challenge.name, 'ab');
+});
+
+test('共有の URL の前半は設定（なければ今のページの # より前）', async () => {
+  const { SHARE_BASE_URL, shareBaseUrl } = await import('../../web/src/config.js');
+  assert.equal(SHARE_BASE_URL, '');
+  assert.equal(typeof shareBaseUrl(), 'string');
+  assert.equal(challengeLink('https://claude.ai/x/abc', 'Q1'), 'https://claude.ai/x/abc#c-Q1');
+});

@@ -13,6 +13,7 @@ import {
   encodeChallenge, challengeLink, tweetUrl, challengeTweet, senderTweet, displayName,
 } from '../game/share.js';
 import { el, button, copyField, shareLink } from '../ui/sheet.js';
+import { shareBaseUrl } from '../config.js';
 import { openStage } from './stageSelect.js';
 import { openMakeChallenge, openChallengeStrategy, openSenderStrategy } from './challenge.js';
 
@@ -89,7 +90,7 @@ export function mount(root, params = {}) {
     const box = el('div', 'rs-share');
     try {
       const payload = encodeChallenge({ army: setup[myTeam], mapId: setup.mapId, orders: params.recordedOrders ?? [], name: sender.name });
-      const link = challengeLink(globalThis.location?.href ?? '', payload);
+      const link = challengeLink(shareBaseUrl(), payload);
       box.append(
         el('div', 'rs-share-title', '挑戦状ができました'),
         el('div', 'rs-share-note', '相手に見えるのは、戦場とあなたの名前だけ。軍と指示は戦いの中で明かされます。'),
@@ -107,7 +108,7 @@ export function mount(root, params = {}) {
   // ---- 挑戦状：Xで共有 ----
   if (challenge && theirInfo) {
     try {
-      const link = challengeLink(globalThis.location?.href ?? '', encodeChallenge(challenge));
+      const link = challengeLink(shareBaseUrl(), encodeChallenge(challenge));
       card.append(shareLink('Xで共有', tweetUrl(challengeTweet(outcome, challenge.name, generalLabel(theirInfo.role)), link)));
     } catch (e) {
       console.error(e);

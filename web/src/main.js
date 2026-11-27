@@ -47,10 +47,12 @@ function devReady() {
   return import.meta.env.DEV ? { onReady: () => { window.__ready = true; } } : {};
 }
 
-// '#c-<作戦コード>' なら挑戦状の画面へ。壊れていれば「リンクが壊れています」とタイトルへ
+// '#c-<作戦コード>' なら挑戦状の画面へ。壊れていれば「リンクが壊れています」とタイトルへ。
+// 開いたら '#c-…' は消す（再読みこみで同じ挑戦状が開きなおさないように）
 function openFromHash() {
   const payload = payloadFromHash(globalThis.location?.hash ?? '');
   if (payload === null) return false;
+  clearHash();
   const d = decodeChallenge(payload);
   if (d.ok) {
     state.shared = d.challenge;
@@ -61,5 +63,18 @@ function openFromHash() {
   return true;
 }
 
-// 同じタブでリンクが変わったとき（貼りなおしなど）も開く
-globalThis.addEventListener?.('hashchange', () => { openFromHash(); });
+function clearHash() {
+  try {
+    const { pathname, search } = globalThis.location;
+    globalThis.history?.replaceState?.(null, '', `${pathname}${search}`);
+  } catch { /* 置き場所によっては使えない。残っていてもよい */ }
+}
+
+// 同じタブでリンクが変わったとき（貼りなおしなど）も開く。ただしメニューの画面にいるときだけ
+// （作戦・戦闘・結果の途中で画面を奪わない）
+const HASH_SCREENS = new Set(['title', 'stageSelect', 'challenge']);
+export function onHashChange() {
+  if (!HASH_SCREENS.has(currentScreen())) return false;
+  return openFromHash();
+}
+globalThis.addEventListener?.('hashchange', onHashChange);

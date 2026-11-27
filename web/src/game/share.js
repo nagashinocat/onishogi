@@ -118,9 +118,12 @@ function fromBase62(str) {
 }
 
 // ---- 名前 ----
-const badChar = (cp) => cp < 0x20 || (cp >= 0x7f && cp < 0xa0) || (cp >= 0xd800 && cp <= 0xdfff);
+// 使わない文字：制御文字、ひとりぼっちのサロゲート、見えない文字や向きを変える文字（名前や投稿文のなりすまし防止）
+const badChar = (cp) => cp < 0x20 || (cp >= 0x7f && cp < 0xa0) || (cp >= 0xd800 && cp <= 0xdfff)
+  || cp === 0x061c || (cp >= 0x200b && cp <= 0x200f) || (cp >= 0x2028 && cp <= 0x202e)
+  || (cp >= 0x2060 && cp <= 0x2069) || cp === 0xfeff;
 
-// 挑戦状に出す名前：制御文字を除き、前後の空白を取り、12文字まで
+// 挑戦状に出す名前：制御文字・見えない文字・向きを変える文字を除き、前後の空白を取り、12文字まで
 export function sanitizeName(name) {
   const clean = [...String(name ?? '')].filter((c) => !badChar(c.codePointAt(0))).join('').trim();
   return [...clean].slice(0, NAME_MAX).join('');
