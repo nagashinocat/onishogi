@@ -1,15 +1,22 @@
 // 鬼のモデルは1回の起動で1度だけ読みこみ、骨入りの準備もすませて使い回す。
-import { loadOniModels, prepareOniTemplates } from './units.js';
+import { loadOniModels, prepareOniTemplates, releaseTemplatesGpu } from './units.js';
 
 let pending = null;
+let loaded = null;
 
 export function getOniModels() {
   if (!pending) {
     pending = loadOniModels().then((models) => {
       prepareOniTemplates(models);
+      loaded = models;
       return models;
     });
     pending.catch(() => { pending = null; }); // 失敗したら次の戦闘でもう一度読む
   }
   return pending;
+}
+
+// 3D の画面を閉じるとき、renderer.dispose() の前に呼ぶ（使い回しのモデルを古い renderer から外す）
+export function releaseOniModelsGpu() {
+  releaseTemplatesGpu(loaded);
 }

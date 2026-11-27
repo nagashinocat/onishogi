@@ -15,7 +15,7 @@ import { createScene, TEAM_COLORS, HIGH_HEIGHT } from '../render/scene.js';
 import { BATTLE_PITCH, displayToWorld } from '../render/sceneMath.js';
 import { createUnitViews, snapshotUnits } from '../render/units.js';
 import { createEffects } from '../render/effects.js';
-import { getOniModels } from '../render/modelCache.js';
+import { getOniModels, releaseOniModelsGpu } from '../render/modelCache.js';
 import { terrainAt } from '../../../src/sim/maps.js';
 import { visibleEnemyIds } from '../../../src/sim/visibility.js';
 import { MOVE_ORDER_COOLDOWN, TICKS_PER_SEC } from '../../../src/sim/constants.js';
@@ -462,7 +462,7 @@ export function mount(root, params = {}) {
     if (fx) fx.dispose();
     if (units) units.dispose();
     if (markers) markers.dispose();
-    if (sc) sc.dispose();
+    if (sc) { releaseOniModelsGpu(); sc.dispose(); }
     screen.remove();
   };
 }

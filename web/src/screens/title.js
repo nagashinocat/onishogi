@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import '../ui/menu.css';
 import { showScreen } from '../router.js';
-import { getOniModels } from '../render/modelCache.js';
+import { getOniModels, releaseOniModelsGpu } from '../render/modelCache.js';
 import { riggedTemplate, instantiate } from '../render/units.js';
 import { applyPose, computePose, ACTION_SECONDS } from '../render/rig.js';
 import { el, openSheet, button as plainButton } from '../ui/sheet.js';
@@ -116,6 +116,7 @@ function mountIllustration(canvas, onDone) {
     cancelAnimationFrame(raf);
     for (const d of disposables) d.dispose();
     if (renderer) {
+      releaseOniModelsGpu();
       renderer.dispose();
       renderer.forceContextLoss();
     }

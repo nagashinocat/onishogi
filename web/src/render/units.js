@@ -95,6 +95,30 @@ export function prepareOniTemplates(models) {
   return models;
 }
 
+// 使い回している形・マテリアル・画像を、いまの renderer から外す（renderer.dispose() の前に呼ぶ）。
+// three.js は形などに 'dispose' の受け手を付けたままにするので、外さないと捨てた renderer とキャンバス・画面が
+// まるごと残り続ける（戦闘をくり返すとメモリが増える）。外しても元のデータは残り、次の renderer がまた送る
+export function releaseTemplatesGpu(models) {
+  if (!models) return;
+  const items = new Set();
+  const addMaterial = (m) => {
+    if (!m || items.has(m)) return;
+    items.add(m);
+    for (const v of Object.values(m)) if (v && v.isTexture) items.add(v);
+  };
+  for (const gltf of models.values()) {
+    const rig = gltf?.userData?.oniRig;
+    if (!rig) continue;
+    rig.root.traverse((o) => {
+      if (o.geometry) items.add(o.geometry);
+      if (Array.isArray(o.material)) o.material.forEach(addMaterial); else addMaterial(o.material);
+    });
+    addMaterial(rig.material);
+    for (const m of Object.values(rig.potionMaterials ?? {})) addMaterial(m);
+  }
+  for (const d of items) d.dispose();
+}
+
 // 骨入りの元から1体ぶんを複製（形・マテリアルは共有、骨だけ別）
 export function instantiate(template) {
   const object = cloneSkinned(template.root);

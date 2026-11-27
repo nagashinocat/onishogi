@@ -65,6 +65,7 @@ export async function runFinal({ url, browser, outDir }) {
     const handle = await page.waitForFunction((sel, t) => [...document.querySelectorAll(sel)]
       .find((e) => (!t || e.textContent.includes(t)) && e.getBoundingClientRect().width > 0), { timeout: 30000 }, selector, text ?? null);
     const box = await handle.asElement().boundingBox();
+    await handle.dispose();
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await sleep(350);
   }
@@ -136,9 +137,13 @@ export async function runFinal({ url, browser, outDir }) {
     await cdp.send('HeapProfiler.collectGarbage');
     await cdp.send('Performance.enable');
     const { metrics } = await cdp.send('Performance.getMetrics');
-    await cdp.detach();
     const m = Object.fromEntries(metrics.map((x) => [x.name, x.value]));
-    return { heapMB: Math.round((m.JSHeapUsedSize / 1048576) * 10) / 10, nodes: m.Nodes, listeners: m.JSEventListeners };
+    // 残っているキャンバスの数（捨てた戦闘の WebGL キャンバスが残っていないか）
+    const { result: proto } = await cdp.send('Runtime.evaluate', { expression: 'HTMLCanvasElement.prototype' });
+    const { objects } = await cdp.send('Runtime.queryObjects', { prototypeObjectId: proto.objectId });
+    const { result: len } = await cdp.send('Runtime.callFunctionOn', { objectId: objects.objectId, functionDeclaration: 'function(){return this.length}', returnByValue: true });
+    await cdp.detach();
+    return { canvases: len.value, heapMB: Math.round((m.JSHeapUsedSize / 1048576) * 10) / 10, nodes: m.Nodes, listeners: m.JSEventListeners };
   }
 
   // ---------- 1) ひとりで遊ぶ：ステージ1を3回 ----------
@@ -182,14 +187,14 @@ export async function runFinal({ url, browser, outDir }) {
   const goDisabled = await page.$eval('.st-go', (b) => b.disabled);
   if (goDisabled) errors.push('strategy: 出陣 disabled after setup');
   await click(page, '.st-go');
-  memory.push({ battle: 1, ...(await playBattle(page, { shotPrefix: 'battle', measure: 'battle' })) });
+  memory.push({ battle: 1, ...(await playBattle(page, { shotPrefix: 'battle' })) });
   Object.assign(memory[0], await heapMB(page));
   await save(page, 'result');
   for (const n of [2, 3]) {
     // 2回目は 1倍の解像度でもコマ数を測る
     if (n === 2) await page.setViewport({ ...VIEW, deviceScaleFactor: 1 });
     await click(page, '.rs-buttons .menu-btn', 'もう一度');
-    memory.push({ battle: n, ...(await playBattle(page, { measure: n === 2 ? 'battle-dpr1' : null })) });
+    memory.push({ battle: n, ...(await playBattle(page, { measure: n === 2 ? 'battle-dpr1' : 'battle' })) });
     if (n === 2) await page.setViewport(VIEW);
     Object.assign(memory[n - 1], await heapMB(page));
   }
