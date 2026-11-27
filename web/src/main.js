@@ -30,6 +30,9 @@ if (import.meta.env.DEV && query.get('view') === 'scene') {
 } else if (import.meta.env.DEV && query.get('view') === 'rig') {
   // 開発用：鬼の骨入りと動きの確認
   import('./dev/rigView.js').then((m) => m.mount(document.getElementById('app'), query));
+} else if (import.meta.env.DEV && query.get('view') === 'fx') {
+  // 開発用：エフェクトの確認
+  import('./dev/fxView.js').then((m) => m.mount(document.getElementById('app'), query));
 } else {
   showScreen('title');
 }

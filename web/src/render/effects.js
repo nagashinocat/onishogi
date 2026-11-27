@@ -1,0 +1,957 @@
+// 戦闘のエフェクト：弓の光の筋・斬撃・薬・ゾーン・地面の物・計略・必殺技・将のボーナス名。
+// createEffects(scene, viewTeam) -> { onEvents(events, battle), update(dt), dispose() }
+//   onEvents … 刻みごとに、その刻みのイベントと battle を渡す（イベントが空でも毎刻み呼ぶ：ゾーン・地面の物・将のボーナスを合わせるため）
+//   update   … 毎フレーム、経った秒数（実時間）を渡す
+// 見せてよいもの／いけないもの：相手の落とし穴・相手の将のボーナス名・相手が受けたダメージの数字は出さない。
+// 相手の伏兵・奇襲・落とし穴の計略は、場所がわかる絵（土煙・魔法陣）を出さない（帯の名前だけ）。
+// 軽く保つため、形・マテリアル・スプライトは使い回し（プール）、粒の数には上限をつける。
+import * as THREE from 'three';
+import { terrainAt, FORTS } from '../../../src/sim/maps.js';
+import { SCHEMES } from '../../../src/sim/schemes.js';
+import { ULTIMATES } from '../../../src/sim/ultimates.js';
+import { TICKS_PER_SEC } from '../../../src/sim/constants.js';
+import { fromSim } from '../game/coords.js';
+import { displayToWorld } from './sceneMath.js';
+import { HIGH_HEIGHT, TEAM_COLORS } from './scene.js';
+import { MODEL_SCALE } from './units.js';
+import { schemeName, bonusName } from '../game/text.js';
+
+const PARTICLE_CAP = 420;
+const SPRITE_CAP = 56;
+const GROUND_CAP = 28;
+const BEAM_CAP = 16;
+const ROCK_CAP = 14;
+const LABEL_CAP = 5;
+
+const ULTIMATE_BY_ID = Object.fromEntries(Object.values(ULTIMATES).map((u) => [u.id, u]));
+const ULTIMATE_LOOK = {
+  berserker: { color: 0xff5a3c, flash: 'rgba(255,90,60,0.85)' },
+  konoe: { color: 0x7fc0ff, flash: 'rgba(150,200,255,0.85)' },
+  hyappatsu: { color: 0xffd86b, flash: 'rgba(255,225,130,0.85)' },
+  tenshi: { color: 0xfff1b0, flash: 'rgba(255,250,215,0.9)' },
+};
+// 相手がやると、場所が見えてしまう計略（帯の名前だけ見せる）
+const HIDDEN_FROM_ENEMY = new Set(['otoshiana', 'dokuana', 'kishuu', 'fukuhei']);
+const SCHEME_COLOR = {
+  kakei: 0xff8a2a, rakuseki: 0xb8a58a, bakudan: 0xff9a30, enmaku: 0xd0d4dc, dokuen: 0xa05ad8, mahi: 0xc9e04a,
+  toki: 0xffe27a, otoshiana: 0x9a7048, dokuana: 0x9a5ad0, sakamogi: 0xc98f55, hazeru: 0xff9a30, kagemusha: 0xe8e8ff,
+  kishuu: 0xcdb48a, fukuhei: 0x7fc07a, mizuzeme: 0x6ec6ff,
+};
+const ZONE_LOOK = {
+  heal: { color: 0x5ee08a, edge: 0xb8ffcf, alpha: 0.3 },
+  fire: { color: 0xff5a1a, edge: 0xffd070, alpha: 0.42 },
+  poison: { color: 0x9b59d6, edge: 0xd9a8ff, alpha: 0.34 },
+  smoke: { color: 0xc8ccd4, edge: 0xf0f2f6, alpha: 0.4 },
+};
+
+const rgb = (hex) => [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255];
+
+// 見た目だけの乱数（シミュレーションとは無関係。毎回同じ絵になるよう種を決める）
+function makeRand(seed) {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// ---- 絵（キャンバスで作る小さな画像） ----
+function canvasTex(size, draw) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  draw(c.getContext('2d'), size);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+function makeTextures() {
+  const glow = canvasTex(64, (g, s) => {
+    const gr = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+    gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, s, s);
+  });
+  const ring = canvasTex(128, (g, s) => {
+    const gr = g.createRadialGradient(s / 2, s / 2, s * 0.3, s / 2, s / 2, s / 2);
+    gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.72, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.86, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, s, s);
+  });
+  const arc = canvasTex(128, (g, s) => {
+    // 細い三日月（太さが両端で消える）
+    g.fillStyle = '#fff';
+    g.beginPath();
+    g.arc(s * 0.5, s * 0.62, s * 0.42, Math.PI * 1.12, Math.PI * 1.88);
+    g.arc(s * 0.5, s * 0.78, s * 0.42, Math.PI * 1.86, Math.PI * 1.14, true);
+    g.closePath(); g.fill();
+    g.shadowColor = '#fff'; g.shadowBlur = 8; g.fill();
+  });
+  const star = canvasTex(64, (g, s) => {
+    g.fillStyle = '#fff'; g.shadowColor = '#fff'; g.shadowBlur = 6;
+    g.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4 - Math.PI / 2, r = i % 2 === 0 ? s * 0.46 : s * 0.12;
+      g.lineTo(s / 2 + Math.cos(a) * r, s / 2 + Math.sin(a) * r);
+    }
+    g.closePath(); g.fill();
+  });
+  return { glow, ring, arc, star };
+}
+
+// ---- 粒（Points 1つで描く。大きさ・色・濃さは粒ごと） ----
+function makeParticles(parent, cap, additive, getScale) {
+  const pos = new Float32Array(cap * 3), col = new Float32Array(cap * 3), size = new Float32Array(cap), alpha = new Float32Array(cap);
+  const vel = new Float32Array(cap * 3), age = new Float32Array(cap), life = new Float32Array(cap).fill(1);
+  const s0 = new Float32Array(cap), s1 = new Float32Array(cap), a0 = new Float32Array(cap), grav = new Float32Array(cap), drag = new Float32Array(cap);
+  const live = new Uint8Array(cap);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  geo.setAttribute('size', new THREE.BufferAttribute(size, 1));
+  geo.setAttribute('alpha', new THREE.BufferAttribute(alpha, 1));
+  geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5); // 範囲の計算をしない
+  const mat = new THREE.ShaderMaterial({
+    uniforms: { uScale: { value: 600 } },
+    vertexShader: `attribute float size; attribute float alpha; attribute vec3 color; varying vec3 vC; varying float vA; uniform float uScale;
+      void main(){ vC=color; vA=alpha; vec4 mv=modelViewMatrix*vec4(position,1.0); gl_PointSize=min(size*uScale/max(-mv.z,0.1),160.0); gl_Position=projectionMatrix*mv; }`,
+    fragmentShader: `varying vec3 vC; varying float vA;
+      void main(){ float d=length(gl_PointCoord-0.5)*2.0; float a=smoothstep(1.0,0.25,d)*vA; if(a<0.01) discard; gl_FragColor=vec4(vC,a); }`,
+    transparent: true, depthWrite: false, depthTest: true,
+    blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
+  });
+  const points = new THREE.Points(geo, mat);
+  points.frustumCulled = false;
+  points.renderOrder = additive ? 15 : 14;
+  parent.add(points);
+  let cursor = 0, active = 0;
+  return {
+    points,
+    // o: { x,y,z, vx,vy,vz, life, size0,size1, color(hex), a, gravity, drag }
+    emit(o) {
+      const i = cursor; cursor = (cursor + 1) % cap;
+      if (!live[i]) active++;
+      live[i] = 1; age[i] = 0; life[i] = o.life;
+      pos[i * 3] = o.x; pos[i * 3 + 1] = o.y; pos[i * 3 + 2] = o.z;
+      vel[i * 3] = o.vx ?? 0; vel[i * 3 + 1] = o.vy ?? 0; vel[i * 3 + 2] = o.vz ?? 0;
+      const c = rgb(o.color);
+      col[i * 3] = c[0]; col[i * 3 + 1] = c[1]; col[i * 3 + 2] = c[2];
+      s0[i] = o.size0; s1[i] = o.size1 ?? o.size0; a0[i] = o.a ?? 1; grav[i] = o.gravity ?? 0; drag[i] = o.drag ?? 0;
+      size[i] = o.size0; alpha[i] = a0[i];
+    },
+    update(dt) {
+      mat.uniforms.uScale.value = getScale();
+      if (!active) return;
+      for (let i = 0; i < cap; i++) {
+        if (!live[i]) continue;
+        age[i] += dt;
+        const p = age[i] / life[i];
+        if (p >= 1) { live[i] = 0; active--; size[i] = 0; alpha[i] = 0; continue; }
+        const k = Math.max(0, 1 - drag[i] * dt);
+        vel[i * 3] *= k; vel[i * 3 + 1] = vel[i * 3 + 1] * k - grav[i] * dt; vel[i * 3 + 2] *= k;
+        pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
+        size[i] = s0[i] + (s1[i] - s0[i]) * p;
+        alpha[i] = a0[i] * Math.min(1, p * 12) * (1 - p);
+      }
+      geo.attributes.position.needsUpdate = true;
+      geo.attributes.size.needsUpdate = true;
+      geo.attributes.alpha.needsUpdate = true;
+      geo.attributes.color.needsUpdate = true;
+    },
+    dispose() { parent.remove(points); geo.dispose(); mat.dispose(); },
+  };
+}
+
+// ---- プール ----
+function makePool(cap, create) {
+  const free = [], all = [];
+  return {
+    all,
+    get() {
+      let it = free.pop();
+      if (!it) { if (all.length >= cap) return null; it = create(); all.push(it); }
+      it.obj.visible = true;
+      return it;
+    },
+    put(it) { it.obj.visible = false; free.push(it); },
+  };
+}
+
+export function createEffects(target, viewTeam = 'red') {
+  const parent = target.isObject3D ? target : target.scene;
+  const renderer = target.renderer ?? null;
+  const camera = target.camera ?? null;
+  const own = viewTeam === 'blue' ? 'blue' : 'red';
+  const enemy = own === 'red' ? 'blue' : 'red';
+  const rand = makeRand(20261127);
+  const group = new THREE.Group();
+  group.name = 'effects';
+  parent.add(group);
+  const tex = makeTextures();
+  const sizeV = new THREE.Vector2();
+  const getScale = () => {
+    if (!renderer || !camera) return 600;
+    renderer.getDrawingBufferSize(sizeV);
+    return sizeV.y / (2 * Math.tan((camera.fov * Math.PI) / 360));
+  };
+  const addP = makeParticles(group, PARTICLE_CAP, false, getScale);
+  const normP = makeParticles(group, PARTICLE_CAP, false, getScale);
+  const disposables = [tex.glow, tex.ring, tex.arc, tex.star];
+
+  // スプライト（光・輪・斬撃・星）
+  const sprites = makePool(SPRITE_CAP, () => {
+    const mat = new THREE.SpriteMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false });
+    const obj = new THREE.Sprite(mat);
+    obj.renderOrder = 20;
+    group.add(obj);
+    return { obj, mat };
+  });
+  // 地面にぺたっと置く輪や光
+  const groundGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  disposables.push(groundGeo);
+  const grounds = makePool(GROUND_CAP, () => {
+    const mat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false });
+    const obj = new THREE.Mesh(groundGeo, mat);
+    obj.renderOrder = 3;
+    group.add(obj);
+    return { obj, mat };
+  });
+  // 光の筋
+  const beamGeo = new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5); // +Z 方向へ伸びる（Object3D.lookAt は +Z を相手へ向ける）
+  disposables.push(beamGeo);
+  const beams = makePool(BEAM_CAP, () => {
+    const obj = new THREE.Group();
+    const outerMat = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false });
+    const coreMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+    const outer = new THREE.Mesh(beamGeo, outerMat), core = new THREE.Mesh(beamGeo, coreMat);
+    outer.renderOrder = core.renderOrder = 16;
+    obj.add(outer, core);
+    group.add(obj);
+    return { obj, outer, core, outerMat, coreMat };
+  });
+  // 落石
+  const rockGeo = new THREE.IcosahedronGeometry(0.3, 0);
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x8d8a99, flatShading: true, roughness: 0.9 });
+  disposables.push(rockGeo, rockMat);
+  const rocks = makePool(ROCK_CAP, () => {
+    const obj = new THREE.Mesh(rockGeo, rockMat);
+    obj.castShadow = false;
+    group.add(obj);
+    return { obj };
+  });
+  // ボーナス名の文字（キャッシュ）
+  const labelTex = new Map();
+  const labels = makePool(LABEL_CAP, () => {
+    const mat = new THREE.SpriteMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false });
+    const obj = new THREE.Sprite(mat);
+    obj.renderOrder = 30;
+    group.add(obj);
+    return { obj, mat };
+  });
+  function textTexture(text) {
+    let t = labelTex.get(text);
+    if (t) return t;
+    const c = document.createElement('canvas');
+    const g0 = c.getContext('2d');
+    g0.font = '700 34px system-ui, "Hiragino Sans", "Noto Sans CJK JP", sans-serif';
+    const w = Math.ceil(g0.measureText(text).width) + 28;
+    c.width = w; c.height = 52;
+    const g = c.getContext('2d');
+    g.font = '700 34px system-ui, "Hiragino Sans", "Noto Sans CJK JP", sans-serif';
+    g.textBaseline = 'middle';
+    g.fillStyle = 'rgba(30,30,50,0.62)';
+    g.beginPath(); g.roundRect(0, 4, w, 44, 22); g.fill();
+    g.fillStyle = '#ffe9a0'; g.strokeStyle = 'rgba(20,20,40,0.9)'; g.lineWidth = 3;
+    g.strokeText(text, 14, 27); g.fillText(text, 14, 27);
+    const tx = new THREE.CanvasTexture(c);
+    tx.colorSpace = THREE.SRGBColorSpace;
+    t = { tex: tx, aspect: w / 52 };
+    labelTex.set(text, t);
+    return t;
+  }
+
+  // ---- 座標 ----
+  const groundH = (battle, x, y) => (battle && battle.map && terrainAt(battle.map, x, y).high ? HIGH_HEIGHT : 0);
+  function wpos(battle, x, y, lift = 0) {
+    const d = fromSim(own, x, y);
+    const w = displayToWorld(d.x, d.y);
+    return { x: w.x, y: groundH(battle, x, y) + lift, z: w.z };
+  }
+  const chestLift = (u) => 0.5 * 1.9 * MODEL_SCALE * (u.scale ?? 1);
+
+  // ---- 動くもの（actors） ----
+  const actors = [];
+  const later = (sec, fn) => { actors.push({ wait: sec, fn }); };
+  let time = 0;
+
+  function addSprite({ map = tex.glow, color = 0xffffff, x, y, z, s0 = 1, s1 = 1, sy0, sy1, life = 0.4, op = 1, add = false, rot = 0, rotV = 0, vx = 0, vy = 0, vz = 0, ease = 1 }) {
+    const it = sprites.get();
+    if (!it) return;
+    it.mat.map = map; it.mat.color.setHex(color); it.mat.blending = add ? THREE.AdditiveBlending : THREE.NormalBlending;
+    it.mat.rotation = rot; it.mat.opacity = op; it.mat.needsUpdate = true;
+    it.obj.position.set(x, y, z);
+    it.obj.scale.set(s0, sy0 ?? s0, 1);
+    let age = 0;
+    actors.push({
+      update(dt) {
+        age += dt;
+        const p = age / life;
+        if (p >= 1) { sprites.put(it); return false; }
+        const e = 1 - (1 - p) * (1 - p);
+        it.obj.scale.set(s0 + (s1 - s0) * e, (sy0 ?? s0) + ((sy1 ?? s1) - (sy0 ?? s0)) * e, 1);
+        it.obj.position.x += vx * dt; it.obj.position.y += vy * dt; it.obj.position.z += vz * dt;
+        it.mat.rotation = rot + rotV * age;
+        it.mat.opacity = op * Math.pow(1 - p, ease);
+        return true;
+      },
+    });
+  }
+  function addGround({ map = tex.ring, color = 0xffffff, x, y, z, r0 = 0.3, r1 = 2, life = 0.5, op = 0.9, add = false }) {
+    const it = grounds.get();
+    if (!it) return;
+    it.mat.map = map; it.mat.color.setHex(color); it.mat.blending = add ? THREE.AdditiveBlending : THREE.NormalBlending;
+    it.mat.opacity = op; it.mat.needsUpdate = true;
+    it.obj.position.set(x, y + 0.06, z);
+    it.obj.scale.set(r0 * 2, 1, r0 * 2);
+    let age = 0;
+    actors.push({
+      update(dt) {
+        age += dt;
+        const p = age / life;
+        if (p >= 1) { grounds.put(it); return false; }
+        const r = (r0 + (r1 - r0) * (1 - (1 - p) * (1 - p))) * 2;
+        it.obj.scale.set(r, 1, r);
+        it.mat.opacity = op * (1 - p);
+        return true;
+      },
+    });
+  }
+  // 地面に出る魔法陣：けむり・煙などの前触れ。ゆっくり大きくなる
+  function addCastCircle(x, y, z, radius, life, color) {
+    addGround({ map: tex.ring, color, x, y, z, r0: radius * 0.15, r1: radius, life, op: 0.85 });
+    addGround({ map: tex.glow, color, x, y, z, r0: radius * 0.2, r1: radius * 0.9, life, op: 0.35 });
+  }
+
+  // 粒をまとめて出す
+  function burst(p, x, y, z, n, o) {
+    for (let i = 0; i < n; i++) {
+      const a = rand() * Math.PI * 2, sp = (o.speed ?? 2) * (0.35 + rand() * 0.65);
+      const up = o.up ?? 0.5;
+      const spread = o.spread ?? 0.2;
+      p.emit({
+        x: x + (rand() - 0.5) * 2 * spread, y: y + (o.lift ?? 0) + rand() * spread, z: z + (rand() - 0.5) * 2 * spread,
+        vx: Math.cos(a) * sp, vy: up * (0.4 + rand() * 0.9) * sp, vz: Math.sin(a) * sp,
+        life: (o.life ?? 0.6) * (0.7 + rand() * 0.6), size0: o.size0 ?? 0.3, size1: o.size1 ?? 0.1,
+        color: Array.isArray(o.color) ? o.color[Math.floor(rand() * o.color.length)] : o.color,
+        a: o.a ?? 1, gravity: o.gravity ?? 0, drag: o.drag ?? 1.5,
+      });
+    }
+  }
+  // 円盤状に（半径 r の中のあちこちから）
+  function areaBurst(p, x, y, z, r, n, o) {
+    for (let i = 0; i < n; i++) {
+      const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * r;
+      burst(p, x + Math.cos(a) * d, y, z + Math.sin(a) * d, 1, o);
+    }
+  }
+
+  // ---- 弓の光の筋 ----
+  function fireBeam(a, b, color) {
+    const it = beams.get();
+    if (!it) return;
+    it.outerMat.color.setHex(color);
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    const len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 0.01;
+    it.obj.position.set(a.x, a.y, a.z);
+    it.obj.lookAt(b.x, b.y, b.z);
+    let age = 0;
+    const life = 0.26;
+    actors.push({
+      update(dt) {
+        age += dt;
+        const p = age / life;
+        if (p >= 1) { beams.put(it); return false; }
+        const head = Math.min(1, p / 0.3);            // 先が相手まで伸びる
+        const tail = Math.max(0, (p - 0.25) / 0.75);  // そのあと根もとから消える
+        const l = len * (head - tail * head);
+        const w = 1 - tail * 0.7;
+        it.obj.position.set(a.x + dx * tail * head, a.y + dy * tail * head, a.z + dz * tail * head);
+        it.outer.scale.set(0.3 * w, 0.3 * w, Math.max(0.001, l));
+        it.core.scale.set(0.1 * w, 0.1 * w, Math.max(0.001, l));
+        it.outerMat.opacity = 0.95 * (1 - tail);
+        it.coreMat.opacity = 1 - tail * 0.6;
+        return true;
+      },
+    });
+    // 撃ち出しの光
+    addSprite({ color, x: a.x, y: a.y, z: a.z, s0: 0.5, s1: 0.1, life: 0.22, op: 0.9 });
+    // 着弾：光の輪・光・火花
+    later(0.07, () => {
+      addSprite({ map: tex.ring, color, x: b.x, y: b.y, z: b.z, s0: 0.3, s1: 1.5, life: 0.36, op: 1 });
+      addSprite({ color: 0xffffff, x: b.x, y: b.y, z: b.z, s0: 0.9, s1: 0.2, life: 0.22, op: 0.9 });
+      burst(addP, b.x, b.y, b.z, 6, { speed: 3, up: 0.6, life: 0.4, size0: 0.22, size1: 0.04, color, drag: 3 });
+    });
+  }
+
+  // ---- 近接の斬撃（白い弧と小さな星） ----
+  function slash(p) {
+    const rot = (rand() - 0.5) * 1.6;
+    addSprite({ map: tex.arc, color: 0xffffff, x: p.x, y: p.y, z: p.z, s0: 1.3, s1: 1.9, life: 0.24, op: 1, rot, add: true });
+    for (let i = 0; i < 3; i++) {
+      const a = rand() * Math.PI * 2, sp = 1.2 + rand() * 1.2;
+      addSprite({ map: tex.star, color: 0xfff6c8, x: p.x, y: p.y, z: p.z, s0: 0.28, s1: 0.1, life: 0.34, op: 1, vx: Math.cos(a) * sp, vy: 0.8 + rand() * 1.0, vz: Math.sin(a) * sp, rotV: 3 });
+    }
+  }
+
+  // ---- 薬 ----
+  function throwPotion(a, b, color, onLand) {
+    const life = 0.34;
+    let age = 0;
+    const it = sprites.get();
+    if (!it) { onLand(); return; }
+    it.mat.map = tex.glow; it.mat.color.setHex(color); it.mat.blending = THREE.NormalBlending; it.mat.opacity = 1; it.mat.rotation = 0; it.mat.needsUpdate = true;
+    it.obj.scale.set(0.45, 0.45, 1);
+    actors.push({
+      update(dt) {
+        age += dt;
+        const p = Math.min(1, age / life);
+        it.obj.position.set(a.x + (b.x - a.x) * p, a.y + (b.y - a.y) * p + Math.sin(p * Math.PI) * 1.6, a.z + (b.z - a.z) * p);
+        if (rand() < 0.7) addP.emit({ x: it.obj.position.x, y: it.obj.position.y, z: it.obj.position.z, life: 0.3, size0: 0.2, size1: 0.02, color, a: 0.8 });
+        if (p >= 1) { sprites.put(it); onLand(); return false; }
+        return true;
+      },
+    });
+  }
+  function healBurst(p) {
+    addGround({ color: 0x7dff9e, x: p.x, y: p.y, z: p.z, r0: 0.4, r1: 3, life: 0.7, op: 0.9 });
+    addGround({ map: tex.glow, color: 0x9dffb4, x: p.x, y: p.y, z: p.z, r0: 0.5, r1: 2.6, life: 0.7, op: 0.5 });
+    burst(addP, p.x, p.y, p.z, 14, { speed: 1.4, up: 2.2, life: 0.9, size0: 0.22, size1: 0.05, color: [0x9dffb4, 0xe6ffe9], spread: 1.2, drag: 1 });
+  }
+  function poisonBurst(p) {
+    addGround({ color: 0xc58cff, x: p.x, y: p.y, z: p.z, r0: 0.3, r1: 2.5, life: 0.6, op: 0.85 });
+    burst(normP, p.x, p.y, p.z, 14, { speed: 1.6, up: 1.4, life: 1.0, size0: 0.4, size1: 0.14, color: [0x9b59d6, 0xc58cff, 0x7a3fb0], a: 0.85, spread: 0.8, drag: 1.5 });
+  }
+  function bombBurst(p, radius = 1.5) {
+    addSprite({ color: 0xffd98a, x: p.x, y: p.y + 0.5, z: p.z, s0: radius * 1.2, s1: radius * 3.2, life: 0.28, op: 1 });
+    addSprite({ color: 0xff8a2a, x: p.x, y: p.y + 0.5, z: p.z, s0: radius * 0.8, s1: radius * 2.4, life: 0.5, op: 0.9 });
+    addGround({ color: 0xffb060, x: p.x, y: p.y, z: p.z, r0: 0.3, r1: radius * 2, life: 0.45, op: 0.9 });
+    burst(addP, p.x, p.y, p.z, 22, { speed: 4.2, up: 0.9, life: 0.55, size0: 0.5, size1: 0.1, color: [0xff7a22, 0xffb347, 0xffe08a], spread: 0.3, drag: 2.4 });
+    burst(normP, p.x, p.y, p.z, 12, { speed: 2.2, up: 1.1, life: 1.3, size0: 0.6, size1: 1.3, color: [0x4a4650, 0x6b6670, 0x3a3640], a: 0.7, spread: 0.5, drag: 1.2, lift: 0.3 });
+  }
+  function dustPuff(p, radius = 1.2, color = 0xcdb48a, n = 12) {
+    burst(normP, p.x, p.y, p.z, n, { speed: 1.6, up: 0.5, life: 0.9, size0: 0.5, size1: 1.2, color: [color, 0xe6d6b0], a: 0.6, spread: radius * 0.5, drag: 1.8, lift: 0.1 });
+  }
+
+  // ---- 光の柱（鬨の声・必殺技の、みんなの上の光） ----
+  function pillar(battle, u, color) {
+    const p = wpos(battle, u.x, u.y);
+    addSprite({ color, x: p.x, y: p.y + 1.6, z: p.z, s0: 1.5, s1: 2.0, sy0: 4.2, sy1: 5.6, life: 0.95, op: 1, vy: 0.5 });
+    addSprite({ color: 0xffffff, x: p.x, y: p.y + 1.6, z: p.z, s0: 0.6, s1: 0.9, sy0: 3.6, sy1: 5.0, life: 0.8, op: 0.9, vy: 0.5 });
+    addGround({ color, x: p.x, y: p.y, z: p.z, r0: 0.3, r1: 1.4, life: 0.8, op: 0.9 });
+    burst(addP, p.x, p.y, p.z, 4, { speed: 0.5, up: 3, life: 0.9, size0: 0.2, size1: 0.04, color, spread: 0.5 });
+  }
+
+  // ---- 落石 ----
+  function rockFall(battle, p, radius) {
+    const n = 9;
+    for (let i = 0; i < n; i++) {
+      const ang = rand() * Math.PI * 2, d = Math.sqrt(rand()) * radius;
+      const tx = p.x + Math.cos(ang) * d, tz = p.z + Math.sin(ang) * d;
+      const delay = rand() * 0.45, fall = 0.5, topY = p.y + 8 + rand() * 3;
+      const sc = 0.7 + rand() * 0.9;
+      actors.push({
+        wait: delay,
+        fn: () => {
+          const it = rocks.get();
+          if (!it) return;
+          it.obj.scale.setScalar(sc);
+          it.obj.position.set(tx, topY, tz);
+          let age = 0, landed = false;
+          const sx = rand() * 4, sz = rand() * 4;
+          actors.push({
+            update(dt) {
+              age += dt;
+              if (age < fall) {
+                const q = age / fall;
+                it.obj.position.y = p.y + 0.25 + (topY - p.y - 0.25) * (1 - q * q);
+                it.obj.rotation.x = sx * age * 3; it.obj.rotation.z = sz * age * 3;
+                return true;
+              }
+              if (!landed) {
+                landed = true;
+                it.obj.position.y = p.y + 0.25 * sc;
+                dustPuff({ x: tx, y: p.y, z: tz }, 0.6, 0xb8a58a, 6);
+                addGround({ color: 0xe6d6b0, x: tx, y: p.y, z: tz, r0: 0.2, r1: 0.9, life: 0.3, op: 0.7 });
+              }
+              if (age > fall + 0.9) { it.obj.scale.setScalar(Math.max(0.001, sc * (1 - (age - fall - 0.9) / 0.3))); }
+              if (age > fall + 1.2) { rocks.put(it); return false; }
+              return true;
+            },
+          });
+        },
+      });
+    }
+  }
+
+  // ---- 水攻めの波（川を横切る） ----
+  const waveGeo = new THREE.BoxGeometry(1, 1, 1);
+  const waveMat = new THREE.MeshBasicMaterial({ color: 0x7fd0ff, transparent: true, opacity: 0.6, depthWrite: false, toneMapped: false });
+  disposables.push(waveGeo, waveMat);
+  function wave(battle, team) {
+    const sx = team === 'red' ? 0 : 20, ex = team === 'red' ? 20 : 0;
+    const a = wpos(battle, sx, 20), b = wpos(battle, ex, 20);
+    const mesh = new THREE.Mesh(waveGeo, waveMat);
+    mesh.scale.set(1.2, 1.1, 3.6);
+    mesh.renderOrder = 5;
+    group.add(mesh);
+    let age = 0;
+    const life = 1.3;
+    actors.push({
+      update(dt) {
+        age += dt;
+        const p = age / life;
+        if (p >= 1) { group.remove(mesh); return false; }
+        const x = a.x + (b.x - a.x) * p, z = a.z + (b.z - a.z) * p;
+        mesh.position.set(x, 0.5 + Math.sin(age * 12) * 0.08, z);
+        mesh.scale.y = 0.9 + 0.3 * Math.sin(Math.min(1, p * 4) * Math.PI / 2);
+        if (rand() < 0.9) {
+          for (let k = 0; k < 2; k++) {
+            normP.emit({ x: x + (rand() - 0.5) * 0.8, y: 1.0, z: z + (rand() - 0.5) * 3.2, vx: (b.x - a.x) / life * 0.4, vy: 1 + rand(), life: 0.5, size0: 0.4, size1: 0.2, color: 0xf2fbff, a: 0.9, gravity: 4 });
+          }
+        }
+        return true;
+      },
+    });
+  }
+
+  // ---- ゾーン ----
+  const discGeo = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2);
+  const edgeGeo = new THREE.RingGeometry(0.92, 1, 56).rotateX(-Math.PI / 2);
+  disposables.push(discGeo, edgeGeo);
+  const zoneMats = {};
+  for (const [kind, look] of Object.entries(ZONE_LOOK)) {
+    zoneMats[kind] = {
+      disc: new THREE.MeshBasicMaterial({ color: look.color, transparent: true, opacity: look.alpha, depthWrite: false, toneMapped: false }),
+      edge: new THREE.MeshBasicMaterial({ color: look.edge, transparent: true, opacity: 0.7, depthWrite: false, toneMapped: false }),
+    };
+    disposables.push(zoneMats[kind].disc, zoneMats[kind].edge);
+  }
+  const zoneViews = new Map(); // zone オブジェクト -> { group, born, dying, r, kind, x, y, h, acc }
+  function syncZones(battle) {
+    const seen = new Set(battle.zones);
+    for (const z of battle.zones) {
+      if (zoneViews.has(z) || !zoneMats[z.kind]) continue;
+      const g = new THREE.Group();
+      const disc = new THREE.Mesh(discGeo, zoneMats[z.kind].disc);
+      const edge = new THREE.Mesh(edgeGeo, zoneMats[z.kind].edge);
+      disc.renderOrder = 2; edge.renderOrder = 2;
+      g.add(disc, edge);
+      const p = wpos(battle, z.x, z.y);
+      g.position.set(p.x, p.y + 0.05, p.z);
+      g.scale.setScalar(0.01);
+      group.add(g);
+      zoneViews.set(z, { group: g, born: time, dying: null, r: z.radius, kind: z.kind, wx: p.x, wy: p.y, wz: p.z, acc: 0 });
+    }
+    for (const [z, v] of zoneViews) if (!seen.has(z) && v.dying === null) v.dying = time;
+  }
+  function updateZones(dt) {
+    for (const [z, v] of zoneViews) {
+      let s = v.r;
+      if (v.dying !== null) {
+        const q = (time - v.dying) / 0.35;
+        if (q >= 1) { group.remove(v.group); zoneViews.delete(z); continue; }
+        s = v.r * (1 - q * q);
+      } else {
+        const q = Math.min(1, (time - v.born) / 0.35);
+        s = v.r * (1 - (1 - q) * (1 - q));
+      }
+      v.group.scale.set(s, 1, s);
+      if (v.dying !== null) continue;
+      // 粒：面積に比例して出す（上限は粒の数の上限で決まる）
+      const area = Math.PI * v.r * v.r;
+      v.acc += dt * Math.min(40, area * (v.kind === 'smoke' ? 0.9 : v.kind === 'fire' ? 1.3 : 0.8));
+      while (v.acc >= 1) {
+        v.acc -= 1;
+        const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * v.r * 0.9;
+        const x = v.wx + Math.cos(a) * d, zz = v.wz + Math.sin(a) * d;
+        if (v.kind === 'heal') addP.emit({ x, y: v.wy + 0.1, z: zz, vy: 0.9 + rand() * 0.7, vx: 0, vz: 0, life: 1.1, size0: 0.2, size1: 0.04, color: rand() < 0.5 ? 0x9dffb4 : 0xe6ffe9, a: 0.9 });
+        else if (v.kind === 'fire') {
+          addP.emit({ x, y: v.wy + 0.1, z: zz, vy: 1.6 + rand() * 1.4, vx: (rand() - 0.5) * 0.3, vz: (rand() - 0.5) * 0.3, life: 0.75, size0: 0.65, size1: 0.12, color: rand() < 0.5 ? 0xff7a22 : 0xffc04a, a: 0.85 });
+          if (rand() < 0.25) normP.emit({ x, y: v.wy + 0.9, z: zz, vy: 1.1, life: 1.4, size0: 0.4, size1: 1.0, color: 0x4a4650, a: 0.45 });
+        } else if (v.kind === 'poison') normP.emit({ x, y: v.wy + 0.1, z: zz, vy: 0.5 + rand() * 0.6, life: 1.4, size0: 0.28 + rand() * 0.25, size1: 0.14, color: rand() < 0.5 ? 0x9b59d6 : 0xc58cff, a: 0.85 });
+        else normP.emit({ x, y: v.wy + 0.4 + rand() * 0.6, z: zz, vy: 0.25, vx: (rand() - 0.5) * 0.3, life: 2.2, size0: 1.3, size1: 2.2, color: rand() < 0.5 ? 0xcfd3da : 0xe9ecf1, a: 0.5 });
+      }
+    }
+    // ふちと中身を、ゆっくり光らせる
+    const pulse = 0.5 + 0.5 * Math.sin(time * 4);
+    for (const [kind, m] of Object.entries(zoneMats)) {
+      m.disc.opacity = ZONE_LOOK[kind].alpha * (0.82 + 0.18 * pulse);
+      m.edge.opacity = 0.5 + 0.3 * pulse;
+    }
+  }
+
+  // ---- 地面に置くもの ----
+  const postGeo = new THREE.BoxGeometry(0.16, 1, 0.16).translate(0, 0.5, 0);
+  const railGeo = new THREE.BoxGeometry(1, 0.1, 0.1);
+  const poleGeo = new THREE.CylinderGeometry(0.04, 0.05, 1.8, 6).translate(0, 0.9, 0);
+  const clothGeo = new THREE.PlaneGeometry(0.95, 0.6, 6, 1).translate(0.475, 0, 0);
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0xc98f55, roughness: 0.85 });
+  const woodDark = new THREE.MeshStandardMaterial({ color: 0x8f5f33, roughness: 0.9 });
+  const poleMat = new THREE.MeshStandardMaterial({ color: 0xe8e0d0, roughness: 0.7 });
+  const clothMats = {
+    red: new THREE.MeshBasicMaterial({ color: TEAM_COLORS.red, side: THREE.DoubleSide, toneMapped: false }),
+    blue: new THREE.MeshBasicMaterial({ color: TEAM_COLORS.blue, side: THREE.DoubleSide, toneMapped: false }),
+  };
+  const trapDisc = new THREE.MeshBasicMaterial({ color: 0x5a3d22, transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false });
+  const trapEdge = new THREE.MeshBasicMaterial({ color: 0xe0c08a, transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false });
+  disposables.push(postGeo, railGeo, poleGeo, clothGeo, woodMat, woodDark, poleMat, clothMats.red, clothMats.blue, trapDisc, trapEdge);
+  const objViews = new Map();
+
+  function buildObject(battle, o) {
+    const g = new THREE.Group();
+    const p = wpos(battle, o.x, o.y);
+    g.position.set(p.x, p.y, p.z);
+    let cloth = null;
+    if (o.kind === 'fence') {
+      const n = Math.max(2, Math.round(o.halfW * 2) + 1);
+      for (let i = 0; i < n; i++) {
+        const post = new THREE.Mesh(postGeo, woodDark);
+        post.position.x = -o.halfW + (2 * o.halfW * i) / (n - 1);
+        post.scale.y = 1.0 + (i % 2) * 0.12;
+        post.castShadow = true;
+        g.add(post);
+      }
+      for (const y of [0.35, 0.72]) {
+        const rail = new THREE.Mesh(railGeo, woodMat);
+        rail.scale.x = o.halfW * 2;
+        rail.position.y = y;
+        g.add(rail);
+      }
+    } else if (o.kind === 'decoy') {
+      const pole = new THREE.Mesh(poleGeo, poleMat);
+      g.add(pole);
+      // 偽の旗は、だます相手の色（置いた側の反対の色）
+      cloth = new THREE.Mesh(clothGeo, clothMats[o.team === 'red' ? 'blue' : 'red']);
+      cloth.position.set(0.05, 1.45, 0);
+      g.add(cloth);
+      addGround({ map: tex.ring, color: 0xdfe6ff, x: p.x, y: p.y, z: p.z, r0: 0.2, r1: 1.0, life: 0.5, op: 0.6 });
+    } else if (o.kind === 'trap') {
+      const disc = new THREE.Mesh(discGeo, trapDisc);
+      const edge = new THREE.Mesh(edgeGeo, trapEdge);
+      disc.scale.setScalar(o.radius); edge.scale.setScalar(o.radius);
+      disc.position.y = 0.04; edge.position.y = 0.05;
+      disc.renderOrder = edge.renderOrder = 1;
+      g.add(disc, edge);
+    }
+    group.add(g);
+    return { group: g, cloth, kind: o.kind, phase: rand() * 6 };
+  }
+  function syncObjects(battle) {
+    const list = battle.objects ?? [];
+    const seen = new Set(list);
+    for (const o of list) {
+      if (objViews.has(o)) continue;
+      if (o.kind === 'trap' && o.team !== own) continue; // 相手の落とし穴は描かない
+      if (o.kind !== 'fence' && o.kind !== 'decoy' && o.kind !== 'trap') continue;
+      objViews.set(o, buildObject(battle, o));
+    }
+    for (const [o, v] of objViews) {
+      if (seen.has(o)) continue;
+      group.remove(v.group);
+      objViews.delete(o);
+    }
+  }
+  function updateObjects() {
+    for (const v of objViews.values()) {
+      if (!v.cloth) continue;
+      const pos = v.cloth.geometry.attributes.position;
+      if (!v.base) v.base = Float32Array.from(pos.array);
+      for (let i = 0; i < pos.count; i++) pos.setZ(i, Math.sin(time * 5 + v.phase + v.base[i * 3] * 4) * 0.1 * v.base[i * 3]);
+      pos.needsUpdate = true;
+    }
+  }
+
+  // ---- 画面の上の帯・必殺技の閃光（HTML） ----
+  let overlay = null;
+  let activeBanners = 0;
+  const domCleanup = [];
+  function ensureOverlay() {
+    const canvas = renderer?.domElement;
+    const host = canvas?.parentElement ?? document.body;
+    if (!overlay) {
+      overlay = document.createElement('div');
+      overlay.setAttribute('data-fx-overlay', '');
+      overlay.style.cssText = 'position:fixed;pointer-events:none;overflow:hidden;z-index:40;';
+      host.appendChild(overlay);
+    }
+    const r = canvas ? canvas.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
+    overlay.style.left = `${r.left}px`; overlay.style.top = `${r.top}px`;
+    overlay.style.width = `${r.width}px`; overlay.style.height = `${r.height}px`;
+    return overlay;
+  }
+  function banner(text, team) {
+    const ov = ensureOverlay();
+    const mine = team === own;
+    const el = document.createElement('div');
+    const edge = mine ? '#ffd23f' : '#ff5a5a';
+    el.style.cssText = `position:absolute;left:0;right:0;top:${100 + activeBanners * 58}px;height:50px;display:flex;align-items:center;justify-content:center;gap:10px;`
+      + `background:linear-gradient(90deg,rgba(20,20,40,0),rgba(20,20,40,0.82) 14%,rgba(20,20,40,0.82) 86%,rgba(20,20,40,0));`
+      + `border-top:2px solid ${edge};border-bottom:2px solid ${edge};color:#fff;font:800 28px/1 system-ui,"Hiragino Sans","Noto Sans CJK JP",sans-serif;`
+      + 'letter-spacing:0.08em;text-shadow:0 2px 6px rgba(0,0,0,0.7);';
+    if (!mine) {
+      const tag = document.createElement('span');
+      tag.textContent = '敵';
+      tag.style.cssText = 'font-size:15px;background:#ff5a5a;border-radius:10px;padding:3px 9px;letter-spacing:0;';
+      el.appendChild(tag);
+    }
+    const t = document.createElement('span');
+    t.textContent = text;
+    el.appendChild(t);
+    ov.appendChild(el);
+    activeBanners++;
+    const anim = el.animate([
+      { transform: 'translateX(-60%)', opacity: 0 },
+      { transform: 'translateX(0)', opacity: 1, offset: 0.14 },
+      { transform: 'translateX(0)', opacity: 1, offset: 0.82 },
+      { transform: 'translateX(8%)', opacity: 0 },
+    ], { duration: 1500, easing: 'ease-out' });
+    const done = () => { el.remove(); activeBanners = Math.max(0, activeBanners - 1); };
+    anim.onfinish = done;
+    anim.oncancel = done;
+    domCleanup.push(el);
+    return el;
+  }
+  function ultimateFlash(id, team) {
+    const ov = ensureOverlay();
+    const look = ULTIMATE_LOOK[id] ?? { flash: 'rgba(255,255,255,0.85)' };
+    const flash = document.createElement('div');
+    flash.style.cssText = `position:absolute;inset:0;background:radial-gradient(circle at 50% 45%,#fff 0%,${look.flash} 45%,rgba(255,255,255,0) 100%);`;
+    ov.appendChild(flash);
+    const fa = flash.animate([{ opacity: 0 }, { opacity: 1, offset: 0.12 }, { opacity: 0 }], { duration: 650, easing: 'ease-out' });
+    fa.onfinish = fa.oncancel = () => flash.remove();
+    const name = ULTIMATE_BY_ID[id]?.name ?? id;
+    const big = document.createElement('div');
+    big.textContent = `${name}！`;
+    big.style.cssText = 'position:absolute;left:0;right:0;top:34%;text-align:center;color:#fff;'
+      + `font:900 44px/1.1 system-ui,"Hiragino Sans","Noto Sans CJK JP",sans-serif;letter-spacing:0.06em;-webkit-text-stroke:2px ${team === own ? '#b8590a' : '#a01818'};`
+      + 'text-shadow:0 4px 14px rgba(0,0,0,0.6),0 0 24px rgba(255,255,255,0.9);';
+    if (team !== own) {
+      const sub = document.createElement('div');
+      sub.textContent = '敵の必殺技';
+      sub.style.cssText = 'font-size:16px;-webkit-text-stroke:0;margin-bottom:6px;color:#ffd0d0;';
+      big.prepend(sub);
+    }
+    ov.appendChild(big);
+    const ba = big.animate([
+      { transform: 'scale(2.2)', opacity: 0 },
+      { transform: 'scale(1)', opacity: 1, offset: 0.18 },
+      { transform: 'scale(1.04)', opacity: 1, offset: 0.8 },
+      { transform: 'scale(1.1)', opacity: 0 },
+    ], { duration: 1700, easing: 'ease-out' });
+    ba.onfinish = ba.oncancel = () => big.remove();
+    domCleanup.push(flash, big);
+  }
+
+  // ---- 将のボーナス名（自軍だけ、発動した瞬間に頭上へ） ----
+  let seenBonuses = new Set();
+  let labelCount = 0;
+  function bonusLabel(battle, general, id) {
+    const it = labels.get();
+    if (!it) return;
+    const t = textTexture(bonusName(id));
+    it.mat.map = t.tex; it.mat.opacity = 1; it.mat.needsUpdate = true;
+    const h = 0.42;
+    it.obj.scale.set(h * t.aspect, h, 1);
+    const slot = labelCount++ % 3;
+    const p = wpos(battle, general.x, general.y, 2.35 * (general.scale ?? 1) + slot * 0.42);
+    it.obj.position.set(p.x, p.y, p.z);
+    let age = 0;
+    actors.push({
+      update(dt) {
+        age += dt;
+        const q = age / 1.7;
+        if (q >= 1) { labels.put(it); labelCount = Math.max(0, labelCount - 1); return false; }
+        it.obj.position.y = p.y + q * 0.5;
+        it.mat.opacity = q < 0.15 ? q / 0.15 : q > 0.7 ? (1 - q) / 0.3 : 1;
+        return true;
+      },
+    });
+  }
+  function checkBonuses(battle) {
+    const g = battle.units.find((u) => u.team === own && u.isGeneral);
+    if (!g || !g.alive || !Array.isArray(g.bonuses)) return;
+    const now = new Set(g.bonuses);
+    for (const id of now) if (!seenBonuses.has(id)) bonusLabel(battle, g, id);
+    seenBonuses = now;
+  }
+
+  // ---- イベント ----
+  function schemeFire(battle, e) {
+    const def = SCHEMES[e.id];
+    if (!def) return;
+    const mine = e.team === own;
+    const color = SCHEME_COLOR[e.id] ?? 0xffffff;
+    const p = wpos(battle, e.x, e.y);
+    switch (e.id) {
+      case 'kakei':
+        addSprite({ color: 0xffb04a, x: p.x, y: p.y + 0.8, z: p.z, s0: 2, s1: 6, life: 0.5, op: 0.9 });
+        areaBurst(addP, p.x, p.y, p.z, def.radius * 0.8, 20, { speed: 1.2, up: 3.5, life: 0.9, size0: 0.8, size1: 0.15, color: [0xff7a22, 0xffc04a], drag: 0.8 });
+        break;
+      case 'rakuseki': rockFall(battle, p, def.radius); break;
+      case 'bakudan': bombBurst(p, def.radius * 0.6); break;
+      case 'enmaku': areaBurst(normP, p.x, p.y, p.z, def.radius * 0.6, 14, { speed: 1.5, up: 0.5, life: 1.6, size0: 1.2, size1: 2.4, color: [0xcfd3da, 0xe9ecf1], a: 0.6, drag: 1 }); break;
+      case 'dokuen': areaBurst(normP, p.x, p.y, p.z, def.radius * 0.6, 14, { speed: 1.5, up: 0.7, life: 1.6, size0: 1.1, size1: 2.2, color: [0x9b59d6, 0xc58cff], a: 0.65, drag: 1 }); break;
+      case 'mahi':
+        areaBurst(normP, p.x, p.y, p.z, def.radius * 0.7, 14, { speed: 1.4, up: 0.6, life: 1.3, size0: 0.9, size1: 1.8, color: [0xc9e04a, 0x9b59d6], a: 0.65, drag: 1 });
+        addGround({ color: 0xe8ff6b, x: p.x, y: p.y, z: p.z, r0: 0.4, r1: def.radius, life: 0.6, op: 0.8 });
+        break;
+      case 'toki':
+        for (const u of battle.units) if (u.alive && u.team === e.team) pillar(battle, u, 0xffe27a);
+        break;
+      case 'otoshiana': case 'dokuana':
+        if (mine) { dustPuff(p, 1.2, 0x9a7048, 10); addGround({ color, x: p.x, y: p.y, z: p.z, r0: 0.3, r1: def.effectRadius, life: 0.5, op: 0.6 }); }
+        break;
+      case 'sakamogi': case 'hazeru':
+        dustPuff(p, def.halfW, 0xc98f55, 14);
+        burst(normP, p.x, p.y, p.z, 8, { speed: 2, up: 1.5, life: 0.7, size0: 0.2, size1: 0.1, color: 0xc98f55, spread: def.halfW * 0.6, gravity: 6, drag: 0.5 });
+        break;
+      case 'kagemusha': dustPuff(p, 1, 0xe8e8ff, 10); break;
+      case 'kishuu': case 'fukuhei':
+        if (mine) areaBurst(normP, p.x, p.y, p.z, def.hiddenRadius, 16, { speed: 1.4, up: 0.7, life: 1.4, size0: 0.9, size1: 1.8, color: [0xcdb48a, 0xe6d6b0], a: 0.6, drag: 1 });
+        break;
+      case 'mizuzeme': wave(battle, e.team); break;
+      default: break;
+    }
+  }
+
+  function onEvents(events, battle) {
+    if (!battle) return;
+    const byId = new Map();
+    for (const u of battle.units) byId.set(u.id, u);
+    for (const e of events ?? []) {
+      switch (e.type) {
+        case 'attack': {
+          const from = byId.get(e.from);
+          if (!from) break;
+          let to = null; // 当たった場所（ワールド）
+          if (typeof e.to === 'number') {
+            const t = byId.get(e.to);
+            if (t) to = wpos(battle, t.x, t.y, chestLift(t));
+          } else if (typeof e.to === 'string' && e.to.startsWith('fort:')) {
+            const f = FORTS[e.to.slice(5)];
+            if (f) to = wpos(battle, f.x, f.y, 1.1);
+          } else if (typeof e.to === 'string' && e.to.startsWith('object:')) {
+            const o = (battle.objects ?? []).find((x) => `object:${x.id}` === e.to);
+            if (o) to = wpos(battle, o.x, o.y, 0.6);
+          }
+          if (!to) break;
+          if (from.role === 'ranged') {
+            // キューピッド（赤）は桃色、青の弓は水色
+            const color = from.team === 'red' ? 0xff7ab8 : 0x7fd4ff;
+            const a = wpos(battle, from.x, from.y, chestLift(from) * 1.05);
+            fireBeam(a, to, color);
+          } else {
+            slash(to);
+          }
+          break;
+        }
+        case 'kill': {
+          const t = byId.get(e.to);
+          if (t) {
+            const p = wpos(battle, t.x, t.y, chestLift(t));
+            burst(addP, p.x, p.y, p.z, 8, { speed: 2.4, up: 1.2, life: 0.6, size0: 0.3, size1: 0.05, color: [0xffffff, 0xfff1b0], drag: 2 });
+          }
+          break;
+        }
+        case 'heal-zone': {
+          const h = byId.get(e.from);
+          const p = wpos(battle, e.x, e.y);
+          if (h) throwPotion(wpos(battle, h.x, h.y, 1.2), p, 0x7dff9e, () => healBurst(p));
+          else healBurst(p);
+          break;
+        }
+        case 'potion': {
+          const h = byId.get(e.from);
+          const p = wpos(battle, e.x, e.y);
+          const poison = e.potion === 'poison';
+          const land = () => (poison ? poisonBurst(p) : bombBurst(p));
+          if (h) throwPotion(wpos(battle, h.x, h.y, 1.2), p, poison ? 0xc58cff : 0xffb060, land);
+          else land();
+          break;
+        }
+        case 'scheme-cast': {
+          banner(`${schemeName(e.id)}！`, e.team);
+          const def = SCHEMES[e.id];
+          if (def && (e.team === own || !HIDDEN_FROM_ENEMY.has(e.id)) && Number.isFinite(e.x)) {
+            const p = wpos(battle, e.x, e.y);
+            const r = def.radius ?? def.effectRadius ?? def.halfW ?? def.hiddenRadius ?? 2;
+            addCastCircle(p.x, p.y, p.z, r, Math.max(0.3, def.castTicks / TICKS_PER_SEC), SCHEME_COLOR[e.id] ?? 0xffffff);
+          }
+          break;
+        }
+        case 'scheme': schemeFire(battle, e); break;
+        case 'ultimate': {
+          ultimateFlash(e.id, e.team);
+          const role = Object.keys(ULTIMATES).find((r) => ULTIMATES[r].id === e.id);
+          const color = ULTIMATE_LOOK[e.id]?.color ?? 0xffffff;
+          for (const u of battle.units) if (u.alive && u.team === e.team && u.role === role && !u.isStrategist) pillar(battle, u, color);
+          break;
+        }
+        case 'object': {
+          const p = wpos(battle, e.x, e.y);
+          if (e.action === 'place') {
+            if (e.kind === 'trap' && e.team !== own) break; // 相手の落とし穴の場所は見せない
+            if (e.kind === 'fence') dustPuff(p, 2, 0xcdb48a, 8);
+          } else if (e.action === 'trigger') {
+            dustPuff(p, 1.6, 0x9a7048, 14);
+            addGround({ color: 0xffd9a0, x: p.x, y: p.y, z: p.z, r0: 0.3, r1: 2, life: 0.4, op: 0.8 });
+          } else if (e.action === 'destroy') {
+            burst(normP, p.x, p.y, p.z, 14, { speed: 3, up: 1.6, life: 0.8, size0: 0.22, size1: 0.1, color: [0xc98f55, 0x8f5f33], spread: 1.5, gravity: 7, drag: 0.4, lift: 0.4 });
+            dustPuff(p, 1.8, 0xcdb48a, 8);
+          }
+          break;
+        }
+        default: break;
+      }
+    }
+    syncZones(battle);
+    syncObjects(battle);
+    checkBonuses(battle);
+  }
+
+  function update(dt) {
+    dt = Math.min(0.1, Math.max(0, dt));
+    time += dt;
+    for (let i = actors.length - 1; i >= 0; i--) {
+      const a = actors[i];
+      if (a.fn) { // 待ちのあとに実行
+        a.wait -= dt;
+        if (a.wait <= 0) { actors.splice(i, 1); a.fn(); }
+      } else if (!a.update(dt)) actors.splice(i, 1);
+    }
+    updateZones(dt);
+    updateObjects();
+    addP.update(dt);
+    normP.update(dt);
+  }
+
+  function dispose() {
+    for (const el of domCleanup) el.remove();
+    overlay?.remove();
+    overlay = null;
+    actors.length = 0;
+    for (const v of zoneViews.values()) group.remove(v.group);
+    for (const v of objViews.values()) group.remove(v.group);
+    zoneViews.clear(); objViews.clear();
+    for (const p of sprites.all) p.mat.dispose();
+    for (const p of grounds.all) p.mat.dispose();
+    for (const p of beams.all) { p.outerMat.dispose(); p.coreMat.dispose(); }
+    for (const p of labels.all) p.mat.dispose();
+    for (const t of labelTex.values()) t.tex.dispose();
+    addP.dispose(); normP.dispose();
+    for (const d of disposables) d.dispose();
+    parent.remove(group);
+  }
+
+  return { onEvents, update, dispose, group };
+}
