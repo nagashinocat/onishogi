@@ -151,6 +151,7 @@ const ART = {
     s += `<circle cx="262" cy="62" r="26" fill="#fff" stroke="${INK}" stroke-width="3"/><path d="M262 62 L262 44 M262 62 L276 70" stroke="${INK}" stroke-width="3" stroke-linecap="round"/>`;
     s += txt(262, 112, '時間切れ', 13);
     s += txt(262, 130, '体力で勝負', 11, '#6d6488');
+    s += txt(160, 146, '敵を全滅させても勝ち', 12, '#6d6488');
     s += `<rect x="40" y="156" width="240" height="44" rx="22" fill="${RED}" stroke="${INK}" stroke-width="2"/>${txt(160, 185, '勝利！', 22, '#fff')}`;
     return s;
   },

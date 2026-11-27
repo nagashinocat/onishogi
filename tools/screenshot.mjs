@@ -19,7 +19,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = resolve(root, 'docs/screens');
 
 export async function withBrowser(fn) {
-  const server = await createServer({ root: resolve(root, 'web'), configFile: resolve(root, 'web/vite.config.js'), server: { port: 5199, strictPort: false }, logLevel: 'error' });
+  const server = await createServer({ root: resolve(root, 'web'), configFile: resolve(root, 'web/vite.config.js'), server: { port: 5199, strictPort: false, hmr: false, watch: null }, logLevel: 'error' }); // 撮影中にファイルが変わっても読みなおさない
   await server.listen();
   const url = server.resolvedUrls.local[0];
   const browser = await puppeteer.launch({

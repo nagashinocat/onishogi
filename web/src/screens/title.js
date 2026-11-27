@@ -104,6 +104,7 @@ function mountIllustration(canvas, onDone) {
       }
     };
     frame(t0);
+    if (import.meta.env.DEV) globalThis.__title = { renderer }; // 通しの確認（戻ってきたときにも鬼が描けているか）
     finish();
   }).catch((e) => {
     console.warn('title illustration failed', e);
@@ -115,6 +116,7 @@ function mountIllustration(canvas, onDone) {
     disposed = true;
     cancelAnimationFrame(raf);
     for (const d of disposables) d.dispose();
+    if (import.meta.env.DEV && globalThis.__title?.renderer === renderer) globalThis.__title = null;
     if (renderer) {
       releaseOniModelsGpu();
       renderer.dispose();

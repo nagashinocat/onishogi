@@ -16,7 +16,8 @@ export function getOniModels() {
   return pending;
 }
 
-// 3D の画面を閉じるとき、renderer.dispose() の前に呼ぶ（使い回しのモデルを古い renderer から外す）
+// 3D の画面を閉じるとき、renderer.dispose() の前に呼ぶ（使い回しのモデルを古い renderer から外す）。
+// ほかに生きている renderer があると、そちらからも外れてしまう（いまは3Dの画面が同時に2つ開くことはない）
 export function releaseOniModelsGpu() {
   releaseTemplatesGpu(loaded);
 }

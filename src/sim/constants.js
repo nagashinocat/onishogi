@@ -13,16 +13,16 @@ export const ROLES = deepFreeze(['melee', 'balance', 'ranged', 'healer']);
 
 // speed は m/s、attackTicks は攻撃の間隔（tick）
 export const ROLE_STATS = deepFreeze({
-  melee: { hp: 140, atk: 18, range: 1.2, speed: 2.4, attackTicks: 20 },
-  balance: { hp: 220, atk: 12, range: 1.2, speed: 2.4, attackTicks: 20 },
-  ranged: { hp: 80, atk: 11, range: 9, speed: 1.6, attackTicks: 24 },
-  healer: { hp: 70, atk: 0, range: 0, speed: 1.6, attackTicks: 0 },
+  melee: { hp: 252, atk: 10, range: 1.2, speed: 2.4, attackTicks: 20 },
+  balance: { hp: 396, atk: 6.6, range: 1.2, speed: 2.4, attackTicks: 20 },
+  ranged: { hp: 144, atk: 6, range: 9, speed: 1.6, attackTicks: 24 },
+  healer: { hp: 126, atk: 0, range: 0, speed: 1.6, attackTicks: 0 },
 });
 
 // 将の体力の倍率（将が倒れると負けなので、すぐに戦いが終わらないように）
-export const GENERAL_HP_MUL = 2;
+export const GENERAL_HP_MUL = 2.5;
 
-export const STRATEGIST_STATS = deepFreeze({ hp: 70, atk: 0, range: 0, speed: 1.6, attackTicks: 0 });
+export const STRATEGIST_STATS = deepFreeze({ hp: 126, atk: 0, range: 0, speed: 1.6, attackTicks: 0 });
 
 // 左が右に強い
 export const COUNTER = deepFreeze({ melee: 'balance', balance: 'ranged', ranged: 'melee' });
@@ -41,7 +41,7 @@ export const GROWTH = deepFreeze({ perKill: 0.1, scalePerKill: 0.08, maxKills: 5
 
 // 薬師の薬。heal の perSec は1秒あたりの回復量、poison の dps は1秒あたりの継続ダメージ
 export const POTIONS = deepFreeze({
-  heal: { castRange: 6, radius: 3, perSec: 6, durationTicks: 80, cooldownTicks: 120 },
+  heal: { castRange: 6, radius: 3, perSec: 3.3, durationTicks: 80, cooldownTicks: 120 },
   poison: { castRange: 6, radius: 2.5, dps: 4, durationTicks: 80, cooldownTicks: 140 },
   bomb: { castRange: 7, radius: 1.5, damage: 20, cooldownTicks: 120 },
 });

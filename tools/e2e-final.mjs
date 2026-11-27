@@ -8,6 +8,8 @@ import { renameSync } from 'node:fs';
 import sharp from 'sharp';
 
 const VIEW = { width: 390, height: 844, deviceScaleFactor: 2 };
+const TAP_YS = [330, 300, 380, 350, 410, 320]; // 前へのタップの高さ（決まった順で、毎回同じ動き）
+let tapN = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function runFinal({ url, browser, outDir }) {
@@ -16,6 +18,7 @@ export async function runFinal({ url, browser, outDir }) {
   const smallTargets = new Map();
   const fps = {};
   const memory = [];
+  let battleStartMem = null;
   const log = (...a) => console.log('[final]', ...a);
 
   async function newPage(label) {
@@ -61,9 +64,9 @@ export async function runFinal({ url, browser, outDir }) {
   }
 
   // 文字で探して、その場所を本物のマウスでクリックする
-  async function click(page, selector, text) {
+  async function click(page, selector, text, timeout = 30000) {
     const handle = await page.waitForFunction((sel, t) => [...document.querySelectorAll(sel)]
-      .find((e) => (!t || e.textContent.includes(t)) && e.getBoundingClientRect().width > 0), { timeout: 30000, polling: 50 }, selector, text ?? null);
+      .find((e) => (!t || e.textContent.includes(t)) && e.getBoundingClientRect().width > 0), { timeout, polling: 50 }, selector, text ?? null);
     const box = await handle.asElement().boundingBox();
     await handle.dispose();
     if (!box) return false; // 押す前に画面が変わった（戦闘が終わったなど）
@@ -89,6 +92,7 @@ export async function runFinal({ url, browser, outDir }) {
     await page.waitForFunction(() => window.__battle && !document.querySelector('.bt-loading'), { timeout: 60000, polling: 50 });
     // 撮る戦闘は、操作と撮影が間に合うように開発用のつまみで 1/5 の速さにする（swiftshader は遅い）
     if (shotPrefix) await page.evaluate(() => { window.__battle.timeScale = 0.2; });
+    if (shotPrefix) battleStartMem = await page.evaluate(() => ({ ...window.__battle.renderer.info.memory }));
     if (shotPrefix) await save(page, `${shotPrefix}-start`);
     else if (!(await page.evaluate(() => !!window.__battle?.battle.result))) await click(page, '.bt-speed'); // 撮る戦闘は ×1、ほかは ×2
     await tapAt(page, 195, 380); // 前へ
@@ -110,15 +114,14 @@ export async function runFinal({ url, browser, outDir }) {
       if (shotPrefix && st.tick >= 150 && !shots.includes(`final-${shotPrefix}-mid.png`)) await save(page, `${shotPrefix}-mid`);
       if (!usedScheme && st.scheme && st.tick >= 10) {
         // 計略（場所をタップ）、続けて光っていれば必殺技（必殺技のあとは計略の鬼が使えなくなることがあるので、この順）
-        await click(page, '.bt-scheme:not(.disabled)');
-        await tapAt(page, 195, 330);
         usedScheme = true;
+        if (await click(page, '.bt-scheme:not(.disabled)', null, 3000).catch(() => false)) await tapAt(page, 195, 330);
         const t0 = await tick(page);
         let ultShotAt = null;
         if (!usedUlt && (await page.$eval('.bt-ult', (b) => b.classList.contains('ready')))) {
-          await click(page, '.bt-ult.ready');
           usedUlt = true;
-          ultShotAt = (await tick(page)) + 2;
+          // 押す前に鬼が倒れて光らなくなったら、あきらめる
+          if (await click(page, '.bt-ult.ready', null, 3000).catch(() => false)) ultShotAt = (await tick(page)) + 2;
         }
         if (process.env.E2E_DEBUG) log('after ultimate+scheme', t0, ultShotAt);
         if (shotPrefix && ultShotAt !== null) {
@@ -135,11 +138,11 @@ export async function runFinal({ url, browser, outDir }) {
         if (shotPrefix) { await waitTick(page, t0 + 62); await save(page, `${shotPrefix}-scheme`); }
         if (shotPrefix) await page.evaluate(() => { if (window.__battle) window.__battle.timeScale = 1; });
       } else if (!usedUlt && st.ult && st.tick >= 36) {
-        await click(page, '.bt-ult.ready');
         usedUlt = true;
+        await click(page, '.bt-ult.ready', null, 3000).catch(() => false);
         if (shotPrefix) { await waitTick(page, (await tick(page)) + 16); await save(page, `${shotPrefix}-ultimate`); }
       } else if (Date.now() - lastTap > 4000) {
-        await tapAt(page, 195, 300 + Math.round(Math.random() * 120));
+        await tapAt(page, 195, TAP_YS[tapN++ % TAP_YS.length]);
         lastTap = Date.now();
       }
       await sleep(300);
@@ -177,6 +180,7 @@ export async function runFinal({ url, browser, outDir }) {
   await page.waitForFunction('window.__ready === true', { timeout: 30000 });
   await sleep(500);
   fps.title = await rafRate(page, 3000);
+  const firstTitleMem = await page.evaluate(() => ({ ...window.__title.renderer.info.memory }));
   await save(page, 'title');
   await click(page, '.menu-btn', '遊び方');
   await save(page, 'howto-1');
@@ -223,8 +227,34 @@ export async function runFinal({ url, browser, outDir }) {
     if (n === 2) await page.setViewport(VIEW);
     Object.assign(memory[n - 1], await heapMB(page));
   }
+  // 捨てた戦闘のキャンバスが残っていない／ヒープが増え続けない
+  for (const m of memory) if (m.canvases > 1) errors.push(`memory: battle ${m.battle} left ${m.canvases} canvases`);
+  if (memory[2].heapMB - memory[0].heapMB > 2) errors.push(`memory: heap grew ${memory[0].heapMB} → ${memory[2].heapMB} MB`);
   await click(page, '.menu-btn', 'ステージ選択');
   await save(page, 'stages-after');
+
+  // 戻ってきても鬼が描けるか：ステージ選択 → タイトル（3Dの絵）→ ステージ1 → 戦闘
+  // （使い回しのモデルは前の renderer から外してあるので、新しい renderer がもう一度送れていることを確かめる）
+  await click(page, '.ss-back');
+  await page.waitForFunction(() => window.__title?.renderer.info.render.calls > 0, { timeout: 30000, polling: 100 });
+  const titleMem = await page.evaluate(() => ({ ...window.__title.renderer.info.memory }));
+  if (!(titleMem.geometries >= firstTitleMem.geometries && titleMem.textures >= firstTitleMem.textures && titleMem.geometries > 0)) {
+    errors.push(`return: title 3D memory ${JSON.stringify(titleMem)} vs first ${JSON.stringify(firstTitleMem)}`);
+  }
+  await save(page, 'title-return');
+  await click(page, '.menu-btn', 'ひとりで遊ぶ');
+  await click(page, '.ss-card[data-stage]');
+  await page.waitForSelector('.strategy-screen');
+  await click(page, '.st-go');
+  await page.waitForFunction(() => window.__battle && !document.querySelector('.bt-loading') && window.__battle.renderer.info.render.calls > 0, { timeout: 60000, polling: 100 });
+  const returnMem = await page.evaluate(() => ({ ...window.__battle.renderer.info.memory }));
+  if (returnMem.geometries < battleStartMem.geometries || returnMem.textures < battleStartMem.textures) {
+    errors.push(`return: battle 3D memory ${JSON.stringify(returnMem)} < first battle start ${JSON.stringify(battleStartMem)}`);
+  }
+  await save(page, 'battle-return');
+  memory.push({ battle: 'return', ...(await playBattle(page)) });
+  Object.assign(memory[3], await heapMB(page));
+  if (memory[3].canvases > 1) errors.push(`memory: return battle left ${memory[3].canvases} canvases`);
   await page.close();
 
   // ---------- 2) 作戦リンク：作る → 試し合戦 → コード ----------
@@ -287,6 +317,7 @@ export async function runFinal({ url, browser, outDir }) {
   console.log('\n===== final e2e =====');
   console.log('screens:', shots.join(', '));
   console.log('fps (requestAnimationFrame/s, swiftshader):', JSON.stringify(fps));
+  console.log('3D memory at start — first title:', JSON.stringify(firstTitleMem), 'first battle:', JSON.stringify(battleStartMem));
   console.log('memory after each battle:');
   for (const m of memory) console.log('  ', JSON.stringify(m));
   console.log('small tap targets (<44px):', smallTargets.size ? '' : 'none');
