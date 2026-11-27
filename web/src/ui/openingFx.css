@@ -12,3 +12,9 @@
 .op-name {
   background: #fff; border-radius: 12px; padding: 6px 4px; font-size: 11px; font-weight: 900; color: #3a3550; text-align: center;
 }
+/* 将ボーナスの名前（将の頭上。位置は毎フレーム openingFx.js が決める） */
+.op-gname {
+  position: absolute; left: 0; top: 0; z-index: 24; pointer-events: none; white-space: nowrap; will-change: transform, opacity;
+  font-family: var(--pop-font); font-size: 19px; font-weight: 400; color: #fff8d0; letter-spacing: 0.02em;
+  -webkit-text-stroke: 6px #e8455a; paint-order: stroke fill; text-shadow: 0 3px 0 #a82a3a, 0 0 14px var(--glow);
+}

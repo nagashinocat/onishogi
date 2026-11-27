@@ -396,11 +396,11 @@ export function mount(root, params = {}) {
     curr = snapshotUnits(battle.units);
     // 描くのは自軍に見せてよい出来事と、見えている敵だけ（sim/visibility.js）
     visibleEnemies = r.visibleEnemies;
+    if (!openingDone) startOpening(silent); // 将ボーナスの名前を開戦エフェクトに任せるため、fx.onEvents より前
     fx.onEvents(r.shown, battle, visibleEnemies);
     if (!silent) playSounds(r.shown);
     if (collected) collected.push(...r.shown);
     handleAccepted(r.accepted);
-    if (!openingDone) startOpening(silent);
     try {
       const found = discoveriesFromTick({ events: r.shown, battle, myTeam });
       if (found.length) { discovered.push(...found); pop.push(found); if (!silent) sfx.play('discovery'); }
@@ -421,7 +421,9 @@ export function mount(root, params = {}) {
     openingDone = true;
     if (silent) return;
     try {
-      opening.start(battle, openingBonuses({ battle, myTeam, known: knownAtStart }), lerpPos);
+      const items = openingBonuses({ battle, myTeam, known: knownAtStart });
+      fx.quietBonuses(items.filter((i) => i.kind === 'generalBonus').map((i) => i.id));
+      opening.start(battle, items, lerpPos);
     } catch (e) {
       console.error(e); // 演出がこわれても、戦いは続ける
     }
@@ -450,9 +452,9 @@ export function mount(root, params = {}) {
     const dt = last === null ? 0 : Math.min(0.25, Math.max(0, now - last));
     last = now;
     const events = [];
+    // 開発用：通しの確認で撮るあいだだけ遅くする（window.__battle.timeScale）
+    const devScale = import.meta.env.DEV ? (globalThis.__battle?.timeScale ?? 1) : 1;
     if (!paused && !battle.result) {
-      // 開発用：通しの確認で撮るあいだだけ遅くする（window.__battle.timeScale）
-      const devScale = import.meta.env.DEV ? (globalThis.__battle?.timeScale ?? 1) : 1;
       acc += dt * speed * devScale;
       let n = 0;
       while (acc >= STEP && !battle.result) {
@@ -463,8 +465,14 @@ export function mount(root, params = {}) {
     }
     const alpha = battle.result ? 1 : Math.min(1, acc / STEP);
     units.update(prev, curr, alpha, events, now, visibleEnemies);
-    fx.update(paused ? 0 : dt * speed);
-    opening.update(paused ? 0 : dt);
+    fx.update(paused ? 0 : dt * speed * devScale);
+    try {
+      opening.update(paused ? 0 : dt * devScale);
+    } catch (e) {
+      console.error(e); // 演出がこわれても、描画と戦いは続ける
+      opening.dispose();
+      opening = { update() {}, dispose() {}, start() {} };
+    }
     markers.update(battle, dt, now);
     sc.render(now);
     renderHud();
@@ -504,7 +512,7 @@ export function mount(root, params = {}) {
     sc.resize();
     sc.render(now);
     if (typeof params.onReady === 'function') params.onReady({ loop, scene: sc });
-    if (import.meta.env.DEV) globalThis.__battle = { loop, battle, renderer: sc.renderer }; // 通しの確認（tools/screenshot.mjs --final）用
+    if (import.meta.env.DEV) globalThis.__battle = { loop, battle, renderer: sc.renderer, opening }; // 通しの確認（tools/screenshot.mjs --final）用
     raf = requestAnimationFrame(frame);
   }).catch((e) => {
     console.error(e);

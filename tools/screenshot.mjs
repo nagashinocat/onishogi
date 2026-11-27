@@ -125,33 +125,39 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     }
   } else if (mode === '--opening') {
     // 開戦エフェクト：始まってすぐ（だいたい 0.9 秒）のところを撮る。-paused は 0.7 秒で止めて 1.5 秒待っても残っているか
-    const RICH = 'view=battle&army=rich&fresh=1';
+    const RICH = 'view=battle&army=rich&fresh=1&pause=1'; // 止めた状態で開き、ゆっくりにしてから再開する
     const FOUND = '&found=formationBonus:yumishu,formationBonus:teppeki';
+    // 開戦エフェクトの時計が at 秒になったら一時停止して撮る（撮るあいだの遅れで絵が変わらないように）。
+    // 一時停止の幕は、-paused 以外では消して撮る。-paused は止めてから 1.5 秒待って、そのまま残っているか
     const shots = [
-      [`${RICH}${FOUND}&team=red`, 'opening-red', 900],
-      [`${RICH}${FOUND}&team=blue`, 'opening-blue', 900],
-      [`${RICH}&team=red`, 'opening-hidden', 900],
-      [`${RICH}${FOUND}&team=red&map=takadai`, 'opening-paused', 700, true],
+      [`${RICH}${FOUND}&team=red`, 'opening-red', 1.25],
+      [`${RICH}${FOUND}&team=blue`, 'opening-blue', 1.25],
+      [`${RICH}&team=red`, 'opening-hidden', 1.0],
+      [`${RICH}${FOUND}&team=red&map=takadai`, 'opening-paused', 0.6, true],
     ];
     await withBrowser(async ({ url, browser }) => {
-      for (const [q, name, ms, pause] of shots) {
+      for (const [q, name, at, keepVeil] of shots) {
         const page = await browser.newPage();
         page.on('pageerror', (e) => console.error('pageerror:', e.message));
         page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
         await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
         await page.goto(`${url}?${q}`, { waitUntil: 'load' });
         await page.waitForFunction('window.__ready === true', { timeout: 60000 });
-        await new Promise((r) => setTimeout(r, ms));
-        if (pause) {
-          await page.$eval('.bt-pause', (b) => b.click());
-          await new Promise((r) => setTimeout(r, 1500));
-        }
+        await page.evaluate(() => { globalThis.__battle.timeScale = 0.1; }); // この環境の描画は遅いので、ゆっくり進めて狙った瞬間で止める
+        await page.$eval('.bt-pause', (b) => b.click()); // 再開
+        await page.waitForFunction(`(globalThis.__battle?.opening?.time ?? -1) >= ${at}`, { timeout: 30000, polling: 'raf' });
+        await page.$eval('.bt-pause', (b) => b.click());
+        const t = await page.evaluate(() => globalThis.__battle.opening.time);
+        if (keepVeil) await new Promise((r) => setTimeout(r, 1500));
+        else await page.addStyleTag({ content: '.bt-paused { display: none !important; }' });
+        await new Promise((r) => setTimeout(r, 200));
+        const t2 = await page.evaluate(() => globalThis.__battle.opening.time);
         const f = resolve(outDir, `${name}.png`);
         await page.screenshot({ path: f, type: 'png' });
         await page.close();
         await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
         renameSync(`${f}.tmp`, f);
-        console.log('saved', f);
+        console.log('saved', f, `opening time ${t.toFixed(2)} -> ${t2.toFixed(2)} after pause`);
       }
     });
   } else if (mode === '--strategy') {

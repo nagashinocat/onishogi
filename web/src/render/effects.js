@@ -1,5 +1,5 @@
 // 戦闘のエフェクト：弓の光の筋・斬撃・薬・ゾーン・地面の物・計略・必殺技・将のボーナス名。
-// createEffects(scene, viewTeam) -> { onEvents(events, battle), update(dt), dispose() }
+// createEffects(scene, viewTeam) -> { onEvents(events, battle), update(dt), dispose(), quietBonuses(ids) }
 //   onEvents … 刻みごとに、その刻みのイベントと battle を渡す（イベントが空でも毎刻み呼ぶ：ゾーン・地面の物・将のボーナスを合わせるため）
 //   update   … 毎フレーム、経った秒数（実時間）を渡す
 // 見せてよいもの／いけないもの：相手の落とし穴・相手の将のボーナス名・相手が受けたダメージの数字は出さない。
@@ -993,5 +993,10 @@ export function createEffects(target, viewTeam = 'red') {
     parent.remove(group);
   }
 
-  return { onEvents, update, dispose, group };
+  // 開戦エフェクトが大きく出す将ボーナスは、ここでは頭上の小さな名前を出さない（次の onEvents の前に呼ぶ）
+  function quietBonuses(ids) {
+    for (const id of ids ?? []) seenBonuses.add(id);
+  }
+
+  return { onEvents, update, dispose, group, quietBonuses };
 }
