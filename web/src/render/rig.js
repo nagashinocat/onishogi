@@ -435,7 +435,8 @@ export function applyPose(h, pose, side) {
   b.armL.position.set(bind.armL.x - pose.armL.px * side, bind.armL.y + pose.armL.py, bind.armL.z + pose.armL.pz);
 }
 
-// 瓶の中身を塗りかえるマテリアル（tint が null なら元の色）
+// 瓶の中身を塗りかえるマテリアル。色の画像と頂点色をかけたあと（color_fragment のあと）に塗るので、
+// 画像つきのモデルにも、頂点色だけの代わりの形にも効く
 export function makeBottleMaterial(base, tint) {
   const m = base.clone();
   const color = new THREE.Color(tint);
@@ -446,7 +447,7 @@ export function makeBottleMaterial(base, tint) {
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvBottle = bottleMask;');
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\nuniform vec3 uBottleTint;\nvarying float vBottle;')
-      .replace('#include <map_fragment>', `#include <map_fragment>
+      .replace('#include <color_fragment>', `#include <color_fragment>
         {
           float hi = max(max(diffuseColor.r, diffuseColor.g), diffuseColor.b);
           float lo = min(min(diffuseColor.r, diffuseColor.g), diffuseColor.b);
@@ -506,8 +507,9 @@ export function makeFallbackGeometry(role, team, cfg) {
   } else if (role === 'ranged') {
     add(new THREE.TorusGeometry(0.55, 0.035, 5, 16, Math.PI), 0x8a5a2a, s * 0.45, -0.15, 0.15, 0, -Math.PI / 2 * s);
   } else {
-    add(new THREE.SphereGeometry(0.2, 12, 8), team === 'blue' ? 0x3fa0ff : 0xff4060, s * 0.58, -0.1, 0.2);
-    add(new THREE.CylinderGeometry(0.06, 0.06, 0.14, 8), 0xc89a6a, s * 0.58, 0.14, 0.2);
+    // 瓶は体から離して持つ（瓶の範囲に体の色が入って、薬の色に塗られないように）
+    add(new THREE.SphereGeometry(0.2, 12, 8), team === 'blue' ? 0x3fa0ff : 0xff4060, s * 0.7, -0.1, 0.22);
+    add(new THREE.CylinderGeometry(0.06, 0.06, 0.14, 8), 0xc89a6a, s * 0.7, 0.14, 0.22);
   }
   const merged = mergeGeometries(parts);
   for (const p of parts) p.dispose();

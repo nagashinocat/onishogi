@@ -5,7 +5,7 @@
 //   node tools/screenshot.mjs "<query>" out.png  # 任意のクエリ(例 "view=scene&map=kawa")を撮って保存
 import puppeteer from 'puppeteer-core';
 import { createServer } from 'vite';
-import { mkdirSync, renameSync } from 'node:fs';
+import { mkdirSync, renameSync, unlinkSync } from 'node:fs';
 import sharp from 'sharp';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -61,7 +61,15 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       await shoot(browser, url, 'view=rig&mode=poses&set=2', resolve(outDir, 'rig-poses2.png'), { width: 1400, height: 540, deviceScaleFactor: 1 });
       await shoot(browser, url, 'view=rig&mode=potions', resolve(outDir, 'rig-potions.png'), { width: 1200, height: 380, deviceScaleFactor: 1 });
       await shoot(browser, url, 'view=rig&mode=weights', resolve(outDir, 'rig-weights.png'), { width: 1400, height: 860, deviceScaleFactor: 1 });
+      // 代わりの形：4つの姿勢と、薬師の瓶の色（回復・毒・火薬）を縦に並べて1枚にする
       await shoot(browser, url, 'view=rig&mode=poses&fallback=1', resolve(outDir, 'rig-fallback.png'), wide);
+      await shoot(browser, url, 'view=rig&mode=potions&fallback=1', resolve(outDir, 'rig-fallback-potions.tmp.png'), { width: 1400, height: 380, deviceScaleFactor: 1 });
+      const f = resolve(outDir, 'rig-fallback.png'), fp = resolve(outDir, 'rig-fallback-potions.tmp.png');
+      const top = await sharp(f).toBuffer();
+      await sharp({ create: { width: 1400, height: 1080, channels: 3, background: '#eef4f8' } })
+        .composite([{ input: top, top: 0, left: 0 }, { input: fp, top: 700, left: 0 }]).png().toFile(`${f}.tmp`);
+      renameSync(`${f}.tmp`, f);
+      unlinkSync(fp);
       await shoot(browser, url, 'view=rig&mode=battle&tick=150', resolve(outDir, 'rig-battle.png'));
       await shoot(browser, url, 'view=rig&mode=battle&tick=150&team=blue', resolve(outDir, 'rig-battle-blue.png'));
     });

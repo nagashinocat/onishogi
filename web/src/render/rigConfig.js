@@ -129,9 +129,13 @@ export const RIG_CONFIG = Object.freeze({
 export function fallbackConfig(role) {
   const side = role === 'ranged' ? 1 : -1;
   return cfg(side, {
-    armR: [[[side * 0.3, -0.22, 0.05], [side * 0.55, -0.25, 0.15], 0.16], [[side * 0.55, -0.25, 0.15], [side * 0.6, 0.55, 0.15], 0.16]],
+    armR: [
+      [[side * 0.3, -0.22, 0.05], [side * 0.55, -0.25, 0.15], 0.16],
+      [[side * 0.55, -0.25, 0.15], [side * 0.6, 0.55, 0.15], 0.16],
+      ...(role === 'healer' ? [[[side * 0.55, -0.2, 0.15], [side * 0.7, 0.05, 0.22], 0.25]] : []),
+    ],
     armL: [[[-side * 0.3, -0.22, 0.05], [-side * 0.55, -0.3, 0.2], 0.3]],
-    bottle: role === 'healer' ? { center: [-0.58, -0.05, 0.2], radius: 0.25 } : null,
+    bottle: role === 'healer' ? { center: [side * 0.7, -0.1, 0.22], radius: 0.29 } : null,
   });
 }
 

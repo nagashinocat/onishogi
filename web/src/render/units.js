@@ -37,41 +37,58 @@ export async function loadOniModels(baseUrl = import.meta.env?.BASE_URL ?? './')
   return new Map(entries);
 }
 
-// モデル1体ぶんの骨入りの元（gltf ごとに1回だけ作って使い回す：形と色の画像はすべての鬼で共有）
+function fallbackRig(team, role) {
+  const cfg = fallbackConfig(role);
+  const geometry = makeFallbackGeometry(role, team, cfg);
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
+  return { cfg, root: buildRig(geometry, material, cfg), material };
+}
+
+// モデル1体ぶんの骨入りの元（key ごとに1回だけ作って使い回す：形と色の画像はすべての鬼で共有）。
+// 読みこみに失敗したモデルや、骨入りで投げたモデルは、簡単な形の代わりにして同じように取っておく
 export function riggedTemplate(models, key) {
-  const gltf = models.get(key) ?? { fallback: true, scene: null };
+  let gltf = models.get(key);
+  if (!gltf) { gltf = { fallback: true, scene: null }; models.set(key, gltf); }
   gltf.userData ??= {};
   if (gltf.userData.oniRig) return gltf.userData.oniRig;
   const [team, role] = key.split('-');
-  let cfg = RIG_CONFIG[key];
-  let geometry = null, material = null;
+  let rig = null;
   if (!gltf.fallback && gltf.scene) {
-    gltf.scene.updateMatrixWorld(true);
-    gltf.scene.traverse((o) => {
-      if (!geometry && o.isMesh) {
-        geometry = o.geometry;
-        if (!o.matrixWorld.equals(new THREE.Matrix4())) geometry.applyMatrix4(o.matrixWorld);
-        material = o.material;
+    try {
+      let geometry = null, material = null;
+      gltf.scene.updateMatrixWorld(true);
+      gltf.scene.traverse((o) => {
+        if (!geometry && o.isMesh) {
+          geometry = o.geometry;
+          if (!o.matrixWorld.equals(new THREE.Matrix4())) geometry.applyMatrix4(o.matrixWorld);
+          material = o.material;
+        }
+      });
+      if (geometry && material) {
+        // 腕を振ると、髪と武器の継ぎ目に穴があく。裏側も描いて、穴の奥が透けて見えないようにする
+        material = material.clone();
+        material.side = THREE.DoubleSide;
+        const cfg = RIG_CONFIG[key];
+        rig = { cfg, root: buildRig(geometry, material, cfg), material };
       }
-    });
+    } catch (e) {
+      console.warn(`rig ${key} failed, using fallback`, e);
+      rig = null;
+    }
   }
-  if (material) {
-    // 腕を振ると、髪と武器の継ぎ目に穴があく。裏側も描いて、穴の奥が透けて見えないようにする
-    material = material.clone();
-    material.side = THREE.DoubleSide;
-  }
-  if (!geometry) {
-    cfg = fallbackConfig(role);
-    geometry = makeFallbackGeometry(role, team, cfg);
-    material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
-  }
-  const root = buildRig(geometry, material, cfg);
+  if (!rig) rig = fallbackRig(team, role);
   const potionMaterials = {};
   if (role === 'healer') {
-    for (const [p, tint] of Object.entries(POTION_TINT)) potionMaterials[p] = tint === null ? material : makeBottleMaterial(material, tint);
+    for (const [p, tint] of Object.entries(POTION_TINT)) potionMaterials[p] = tint === null ? rig.material : makeBottleMaterial(rig.material, tint);
   }
-  gltf.userData.oniRig = { key, cfg, root, material, potionMaterials };
+  gltf.userData.oniRig = { key, ...rig, potionMaterials };
   return gltf.userData.oniRig;
+}
+
+// 8体ぶんの骨入りの元を先に作っておく（読みこみ画面で呼べば、戦闘の始まりで止まらない）
+export function prepareOniTemplates(models) {
+  for (const key of MODEL_KEYS) riggedTemplate(models, key);
+  return models;
 }
 
 // 骨入りの元から1体ぶんを複製（形・マテリアルは共有、骨だけ別）
@@ -154,9 +171,13 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
   const views = new Map();
   const BAR_W = 0.9, BAR_H = 0.11;
 
+  // 毎フレーム呼ぶので、結果は使い回しの1つのオブジェクトに入れる（呼んだ側ですぐ読むこと）
+  const scratchW = { x: 0, z: 0 };
   function worldOf(x, y) {
     const d = fromSim(ownTeam, x, y);
-    return displayToWorld(d.x, d.y);
+    const w = displayToWorld(d.x, d.y);
+    scratchW.x = w.x; scratchW.z = w.z;
+    return scratchW;
   }
 
   for (const u of battle.units) {
@@ -215,6 +236,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
   }
 
   let lastEventTick = -Infinity;
+  const prevById = new Map();
   let lastNow = null;
 
   function startSpecial(v, now) {
@@ -274,6 +296,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
     // clone() では瓶の塗りかえ（onBeforeCompile）が写らないので作り直す
     v.fadeMat = v.tint ? makeBottleMaterial(v.tpl.material, v.tint) : v.tpl.material.clone();
     v.fadeMat.transparent = true;
+    v.fadeMat.depthWrite = false;
     v.inst.mesh.material = v.fadeMat;
   }
 
@@ -281,7 +304,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
     const dt = lastNow === null ? 0 : Math.min(0.1, Math.max(0, now - lastNow));
     lastNow = now;
     handleEvents(events, now);
-    const prevById = new Map();
+    prevById.clear();
     for (const p of prevSnapshot || []) prevById.set(p.id, p);
     const a = Math.min(1, Math.max(0, alpha));
     for (const c of currSnapshot || []) {
@@ -356,7 +379,10 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
   }
 
   function dispose() {
-    for (const v of views.values()) if (v.fadeMat) v.fadeMat.dispose();
+    for (const v of views.values()) {
+      if (v.fadeMat) v.fadeMat.dispose();
+      v.inst.mesh.skeleton.dispose(); // 鬼ごとの骨の行列テクスチャ
+    }
     parent.remove(group);
     for (const d of shared) d.dispose();
     views.clear();
