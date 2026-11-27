@@ -10,7 +10,7 @@ export const BONUSES = deepFreeze({
   senpuku: { id: 'senpuku', name: '潜伏', atkMul: 1.5, takenMul: 1 },
   shikaku: { id: 'shikaku', name: '刺客', atkMul: 1.2, takenMul: 1 },
   ichibanyari: { id: 'ichibanyari', name: '一番槍', atkMul: 1.3, takenMul: 1 },
-  jintou: { id: 'jintou', name: '陣頭指揮', atkMul: 1, takenMul: 1, allyAtkMul: 1.15 }, // allyAtkMul は近くの味方（将以外）に掛ける
+  jintou: { id: 'jintou', name: '陣頭指揮', atkMul: 1, takenMul: 1, allyAtkMul: BONUS_RULES.commandAtkMul }, // allyAtkMul は近くの味方（将以外）に掛ける
   shishi: { id: 'shishi', name: '獅子奮迅', atkMul: 1, takenMul: 1, attackRateMul: 1.3 },
   hitonowa: { id: 'hitonowa', name: '人の和', atkMul: 1, takenMul: 0.85 },
   niou: { id: 'niou', name: '仁王立ち', atkMul: 1, takenMul: 0.75 },

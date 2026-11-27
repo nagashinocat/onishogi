@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROLE_STATS } from '../src/sim/constants.js';
+import { ROLE_STATS, BONUS_RULES } from '../src/sim/constants.js';
 import { MAPS } from '../src/sim/maps.js';
 import { BONUSES, computeBonuses, bonusAtkMul, bonusTakenMul } from '../src/sim/bonuses.js';
 import { damage } from '../src/sim/combat.js';
@@ -115,12 +115,12 @@ test('一番槍：最初に当てたのが将なら300刻み atk×1.3', () => {
   assert.ok(!has(g, [g], [], plain, 101, undefined, 'ichibanyari'));
 });
 
-test('陣頭指揮：将が最前なら5m以内の味方（将以外）の atk×1.15', () => {
+test('陣頭指揮：将が最前なら5m以内の味方（将以外）の atk×commandAtkMul', () => {
   const g = mk('balance', 'red', 10, 20, { isGeneral: true });
   const near = mk('melee', 'red', 10, 17);
   const far = mk('melee', 'red', 10, 10);
   assert.ok(has(g, [g, near, far], [], plain, 0, undefined, 'jintou'));
-  assert.equal(near.atkMul, 1.15);
+  assert.equal(near.atkMul, BONUS_RULES.commandAtkMul);
   assert.equal(far.atkMul, 1);
   assert.equal(g.atkMul, 1);
   // 将より前に味方がいる

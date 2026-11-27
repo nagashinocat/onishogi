@@ -5,7 +5,7 @@ import { FORMATION_PRESETS, presetFormation } from '../src/sim/formations.js';
 import { createBattle, stepBattle } from '../src/sim/battle.js';
 import { chooseTarget } from '../src/sim/combat.js';
 import { MAPS } from '../src/sim/maps.js';
-import { FORMATION_BONUS_EFFECTS } from '../src/sim/constants.js';
+import { FORMATION_BONUS_EFFECTS, BONUS_RULES } from '../src/sim/constants.js';
 import { withPotions } from './helpers.js';
 
 // 散らばった無関係の配置（どのボーナスも成立しない）に、指定の slot だけ置きなおす
@@ -187,16 +187,16 @@ test('各ボーナスの効果の値', () => {
   const col = { 0: { dx: 1, dy: -1 }, 1: { dx: 1.1, dy: 0.4 }, 2: { dx: 0.9, dy: 1.9 } };
   assert.equal(eff(mk(roles(R, R, R, A, A, A, A, A, A, A), col), 1, 'speedMul'), 1.2);
   const f = (id) => mk(roles(R, B, A, H, R, B, A, R, B, A), {}, { formation: presetFormation(id) });
-  assert.ok(Math.abs(eff(f('gyorin'), 0, 'atkMul') - 1.1) < 1e-12); // melee
-  assert.ok(Math.abs(eff(f('gyorin'), 1, 'atkMul') - 1.15) < 1e-12); // 陣頭指揮だけ（近接の1.1は掛からない）
-  assert.equal(eff(f('kakuyoku'), 2, 'rangeMul'), 1.1);
+  assert.ok(Math.abs(eff(f('gyorin'), 0, 'atkMul') - FORMATION_BONUS_EFFECTS['preset:gyorin']) < 1e-12); // melee
+  assert.ok(Math.abs(eff(f('gyorin'), 1, 'atkMul') - BONUS_RULES.commandAtkMul) < 1e-12); // 陣頭指揮だけ（近接の1.1は掛からない）
+  assert.equal(eff(f('kakuyoku'), 2, 'rangeMul'), FORMATION_BONUS_EFFECTS['preset:kakuyoku']);
   {
     const b = battleOf(f('engetsu'));
     stepBattle(b, {});
     assert.equal(unit(b, 'red', 0).effects.find((e) => e.source === 'fb:preset:engetsu').value, 0.9); // 将ボーナスと重なるので効果で確かめる
     assert.ok(!unit(b, 'red', 1).effects.some((e) => e.source === 'fb:preset:engetsu'));
   }
-  assert.equal(eff(f('hoshi'), 1, 'speedMul'), 1.1);
+  assert.equal(eff(f('hoshi'), 1, 'speedMul'), FORMATION_BONUS_EFFECTS['preset:hoshi']);
   assert.equal(eff(f('gankou'), 2, 'atkMul'), 1.1);
   assert.equal(eff(f('chouda'), 1, 'takenMul'), 0.9);
   assert.equal(eff(f('kouyaku'), 3, 'healMul'), 1.1);
