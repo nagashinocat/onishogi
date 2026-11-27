@@ -146,9 +146,7 @@ test('逆茂木：すでに柵の中にいる鬼は出られる（入るのだ�
 test('柵の攻撃：相手がいなければ敵の柵を、射程+0.5以内なら攻撃する。体力0で消える', () => {
   const b = setup('sakamogi', [['melee', 10, 21.6], ['melee', 20, 30]]);
   fire(b, 10, 20); // 柵の縁(20.3)から青0は1.3m：射程1.2+0.5以内
-  b.units[4].x = 30; // 青0を一旦遠ざけて、柵が青の攻撃で壊れる側を確かめる
-  b.units[4].x = 10;
-  b.units.length = 5; // 赤（計略役）は柵を攻撃しない（自分の柵）。青0だけ残す
+  // 赤（計略役）は自分の柵を攻撃しない。赤の軍師と青だけ残す
   b.units = b.units.filter((u) => u.team === 'blue' || u.slot === 3);
   resolveAttacks(b);
   const f = b.objects[0];
@@ -161,13 +159,56 @@ test('柵の攻撃：相手がいなければ敵の柵を、射程+0.5以内な�
   assert.deepEqual(b.events.at(-1), { tick: 60, type: 'object', action: 'destroy', kind: 'fence', team: 'red', x: 10, y: 20 });
 });
 
-test('柵の攻撃：射程の外の柵は攻撃しない／敵が見えているときは敵を先に', () => {
+test('柵の攻撃：射程の外の柵は攻撃しない', () => {
   const b = setup('sakamogi', [['melee', 10, 23]]);
   fire(b, 10, 20);
   b.units = b.units.filter((u) => u.team === 'blue');
   resolveAttacks(b); // 柵まで2.7m
   assert.equal(b.objects[0].hp, 150);
   assert.equal(b.events.filter((e) => e.type === 'attack').length, 0);
+});
+
+test('柵の攻撃：射程内に敵がいれば、隣の柵ではなく敵を攻撃する', () => {
+  const b = setup('sakamogi', [['melee', 10, 20.8]]);
+  fire(b, 10, 20);
+  const foe = b.units[0];
+  foe.x = 10; foe.y = 21.5; // 青から0.7m
+  b.units = b.units.filter((u) => u === foe || u.team === 'blue');
+  resolveAttacks(b);
+  assert.equal(b.objects[0].hp, 150);
+  const blue = b.units.find((u) => u.team === 'blue');
+  const att = b.events.filter((e) => e.type === 'attack' && e.from === blue.id);
+  assert.equal(att.length, 1);
+  assert.equal(att[0].to, foe.id);
+});
+
+test('柵の攻撃：相手が射程の外で、まっすぐな道を柵がふさいでいれば、その柵を攻撃する', () => {
+  const b = setup('sakamogi', [['melee', 10, 20.8]]);
+  fire(b, 10, 20);
+  const foe = b.units[0];
+  foe.x = 10; foe.y = 19; // 柵の向こう、1.8m（射程1.2の外）
+  b.units = b.units.filter((u) => u === foe || u.team === 'blue');
+  resolveAttacks(b);
+  const f = b.objects[0];
+  assert.equal(f.hp, 150 - ROLE_STATS.melee.atk);
+  assert.equal(foe.hp, foe.maxHp);
+  assert.deepEqual(b.events.filter((e) => e.type === 'attack').map((e) => e.to), [`object:${f.id}`]);
+});
+
+test('影武者：旗に釣られるのは戦う鬼だけ（ヒーラー・軍師は通常の目標のまま）', () => {
+  const run = (role, extra) => {
+    const b = createBattle({ seed: 1, mapId: 'heigen', red: army(), blue: army() });
+    b.teams.blue.waypoint = { x: 10, y: 40 };
+    placeObject(b, { kind: 'decoy', team: 'red', x: 10, y: 24, radius: 10, untilTick: 999 });
+    const u = b.units.find((q) => q.team === 'blue' && q.slot === 6);
+    u.x = 10; u.y = 31;
+    if (role) { u.role = role; }
+    Object.assign(u, extra);
+    for (let t = 0; t < 40; t++) stepBattle(b, {});
+    return u.y;
+  };
+  assert.ok(run(null, {}) < 30); // 戦う鬼は旗へ
+  assert.ok(run('healer', { atk: 0, baseAtk: 0 }) > 31); // 戦わない鬼は旗を無視して離れていく
 });
 
 test('爆ぜる柵：壊れたとき半径3の敵に40ダメージ（味方と半径の外は無傷）', () => {
@@ -232,19 +273,18 @@ test('谷道を逆茂木でふさぐと、敵は柵を壊して3600刻み以内�
   assert.ok(placedAt !== null, 'fence placed');
   assert.ok(brokenAt !== null, 'fence broken');
   assert.ok(through !== null && through < 3600, `through ${through}`);
+  // 柵が敵を実際に足止めした：最初に抜けたのは、柵が壊れたあと
+  assert.ok(through >= brokenAt, `through ${through} before broken ${brokenAt}`);
 });
 
 // ---- 鏡写し ----
 test('両チームが点対称に柵・罠・影武者を置いても、毎刻み鏡写し', () => {
-  const sch = [{ id: 'sakamogi', slots: [3, 4, 5] }, { id: 'otoshiana', slots: [0, 1] }, { id: 'kagemusha', slots: [2] }];
-  const a = army({ slots: ['melee', 'melee', 'melee', 'balance', 'balance', 'balance', 'ranged', 'ranged', 'ranged', 'balance'], schemes: [] });
   // 同じ役職の枠を使うので、計略は別の枠に割り当てる
   const mixedArmy = withPotions({
     slots: ['balance', 'balance', 'melee', 'balance', 'balance', 'balance', 'ranged', 'ranged', 'melee', 'ranged'],
     formation: presetFormation('gyorin'), general: 2, strategist: 9,
     schemes: [{ id: 'sakamogi', slots: [3, 4, 5] }, { id: 'otoshiana', slots: [0, 1] }, { id: 'kagemusha', slots: [8] }],
   });
-  assert.ok(a);
   for (const mapId of ['heigen', 'tanimichi', 'mori']) {
     const b = createBattle({ seed: 5, mapId, red: mixedArmy, blue: mixedArmy });
     const red = [

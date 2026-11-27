@@ -135,7 +135,7 @@ export function stepBattle(battle, orders) {
       else moveToward(mover, target, map, dt, tick, range * 0.9, objects);
     } else {
       // 影武者の旗が近くにあれば、そちらへ。向かう先との間に敵の柵があれば、柵の中心へ（固まらないため）
-      const decoy = nearestEnemyDecoy(objects, me);
+      const decoy = me.atk > 0 ? nearestEnemyDecoy(objects, me) : null; // 旗に釣られるのは戦う鬼だけ
       const goal = decoy ?? desiredPoint(me, battle.teams[me.team], battle.armies[me.team].formation, map);
       const fence = blockingEnemyFence(objects, me, goal);
       if (fence) moveToward(mover, fence, map, dt, tick, 0, objects);
