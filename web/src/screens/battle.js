@@ -177,12 +177,15 @@ export function mount(root, params = {}) {
   const cleanups = [];
   const on = (target, type, fn, opts) => { target.addEventListener(type, fn, opts); cleanups.push(() => target.removeEventListener(type, fn, opts)); };
 
-  // ページのスクロール・拡大を止める（戦場は指で操作する）
-  const stop = (e) => e.preventDefault();
-  on(screen, 'touchmove', stop, { passive: false });
-  on(screen, 'contextmenu', stop);
-  on(document, 'gesturestart', stop, { passive: false });
-  on(screen, 'dblclick', stop);
+  // 失敗したときは、理由と「タイトルへ」を出す（行き止まりにしない）
+  function showError(text) {
+    hud.loading.replaceChildren(el('div', 'bt-error', text));
+    const back = el('button', 'bt-back', 'タイトルへ');
+    back.type = 'button';
+    back.addEventListener('click', () => showScreen('title'));
+    hud.loading.append(back);
+    if (!hud.loading.isConnected) screen.append(hud.loading);
+  }
 
   let loop;
   try {
@@ -190,12 +193,16 @@ export function mount(root, params = {}) {
     loop = createBattleLoop({ setup, myTeam, cpu });
   } catch (e) {
     console.error(e);
-    hud.loading.textContent = '戦闘を始められませんでした';
-    const back = el('button', 'bt-back', 'タイトルへ');
-    back.onclick = () => showScreen('title');
-    hud.loading.append(back);
+    showError('戦闘を始められませんでした');
     return () => { disposed = true; screen.remove(); };
   }
+
+  // ページのスクロール・拡大を止める（戦場は指で操作する）。外す処理は unmount でまとめて行う
+  const stop = (e) => e.preventDefault();
+  on(screen, 'touchmove', stop, { passive: false });
+  on(screen, 'contextmenu', stop);
+  on(document, 'gesturestart', stop, { passive: false });
+  on(screen, 'dblclick', stop);
   const { battle } = loop;
   const autoOrders = params.autoOrders ? scriptCpu(params.autoOrders) : null;
 
@@ -204,6 +211,8 @@ export function mount(root, params = {}) {
   let acc = 0, last = null, speed = 1, paused = !!params.paused;
   let selected = null; // 場所を選んでいる計略の番号
   let pendingMove = false;
+  let pendingUltimate = false; // 押した必殺技・計略が次の刻みで処理されるまで、もう一度押しても無視する
+  const pendingSchemes = new Set();
   let ending = false;
   let state = controlsState(battle, myTeam);
   let toastTimer = 0;
@@ -255,6 +264,7 @@ export function mount(root, params = {}) {
   function onScheme(i) {
     if (!canOrder()) return;
     const s = state.schemes[i];
+    if (pendingSchemes.has(i)) return;
     if (!s.enabled) { showToast(orderStatusText(s.reason)); return; }
     if (selected === i) { setSelected(null); return; }
     if (!s.needsTarget) {
@@ -262,6 +272,7 @@ export function mount(root, params = {}) {
       const st = battle.units.find((u) => u.team === myTeam && u.isStrategist);
       const p = snapOrder(st.x, st.y);
       loop.pushOrder({ kind: 'scheme', scheme: i, x: p.x, y: p.y });
+      pendingSchemes.add(i);
       setSelected(null);
       return;
     }
@@ -269,9 +280,10 @@ export function mount(root, params = {}) {
   }
 
   function onUltimate() {
-    if (!canOrder() || !state.ultimate) return;
-    if (!state.ultimate.ready) { showToast(orderStatusText(battle.ultimateUsed[myTeam] ? 'used' : 'not-enough-alive')); return; }
+    if (!canOrder() || !state.ultimate || pendingUltimate) return;
+    if (!state.ultimate.ready) { showToast(orderStatusText(battle.ultimateUsed[myTeam] ? 'ultimate-used' : 'not-enough-alive')); return; }
     loop.pushOrder({ kind: 'ultimate', role: state.ultimate.role });
+    pendingUltimate = true;
   }
 
   // ---- 戦場のタップ ----
@@ -295,6 +307,7 @@ export function mount(root, params = {}) {
     if (selected !== null) {
       const order = displayOrder(myTeam, 'scheme', p.x, p.y, { scheme: selected });
       loop.pushOrder(order);
+      pendingSchemes.add(selected);
       markers.ripple(order.x, order.y, 0xffd23f);
       setSelected(null);
       return;
@@ -335,15 +348,19 @@ export function mount(root, params = {}) {
     });
     if (selected !== null && !state.schemes[selected].enabled) setSelected(null);
     if (state.ultimate) {
-      hud.ultBtn.classList.toggle('ready', state.ultimate.ready);
-      hud.ultBtn.classList.toggle('disabled', !state.ultimate.ready);
+      const lit = state.ultimate.ready && !pendingUltimate;
+      hud.ultBtn.classList.toggle('ready', lit);
+      hud.ultBtn.classList.toggle('disabled', !lit);
     }
   }
 
   function handleAccepted(accepted) {
     for (const a of accepted) {
-      if (a.order.kind === 'move') pendingMove = false;
-      if (a.status !== 'ok') showToast(orderStatusText(a.status));
+      const kind = a.order?.kind;
+      if (kind === 'move') pendingMove = false;
+      if (kind === 'ultimate') pendingUltimate = false;
+      if (kind === 'scheme') pendingSchemes.delete(a.order.scheme);
+      if (a.status !== 'ok') showToast(orderStatusText(kind === 'ultimate' && a.status === 'used' ? 'ultimate-used' : a.status));
     }
   }
 
@@ -402,7 +419,7 @@ export function mount(root, params = {}) {
       sc = createScene(canvas, { mapId: battle.map.id, viewTeam: myTeam, pitch: BATTLE_PITCH });
     } catch (e) {
       console.error(e);
-      hud.loading.textContent = '3Dを表示できませんでした';
+      showError('3Dを表示できませんでした');
       return;
     }
     units = createUnitViews(sc, models, battle, myTeam);
@@ -431,7 +448,7 @@ export function mount(root, params = {}) {
     raf = requestAnimationFrame(frame);
   }).catch((e) => {
     console.error(e);
-    if (!disposed) hud.loading.textContent = '読みこみに失敗しました';
+    if (!disposed) showError('読みこみに失敗しました');
   });
 
   return () => {

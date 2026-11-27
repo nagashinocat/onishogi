@@ -52,6 +52,7 @@ const ORDER_STATUS = {
   'unit-lost': '計略を使う鬼が倒れています',
   'wrong-map': 'この戦場では使えません',
   'not-enough-alive': '必殺技に必要な鬼が足りません',
+  'ultimate-used': '必殺技はもう使いました',
   'not-eligible': 'この軍には必殺技がありません',
   'no-target': '必殺技を使える相手がいません',
 };

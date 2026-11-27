@@ -207,3 +207,9 @@ test('controlsState：必殺技は5体以上（将・軍師を除く）が生き
   const p = createBattleLoop({ setup: setup({ red: plain }), myTeam: 'red' });
   assert.equal(controlsState(p.battle, 'red').ultimate, null);
 });
+
+test('必殺技の使用済みは計略とちがう言葉で出す', async () => {
+  const { orderStatusText } = await import('../../web/src/game/text.js');
+  assert.equal(orderStatusText('ultimate-used'), '必殺技はもう使いました');
+  assert.notEqual(orderStatusText('used'), orderStatusText('ultimate-used'));
+});

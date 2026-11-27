@@ -92,9 +92,11 @@
   background: #1b1a24; font-size: 20px; font-weight: 800;
 }
 .bt-paused {
-  position: absolute; left: 50%; bottom: calc(var(--band-bottom) + 60px); transform: translateX(-50%);
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); opacity: 0.85;
   padding: 6px 16px; border-radius: 999px; background: #1b1a24d0; border: 1px solid #fff4;
   font-weight: 800; display: none; pointer-events: none;
 }
 .bt-paused.show { display: block; }
 .battle-screen.ended .bt-bottom button { pointer-events: none; opacity: 0.6; }
+.bt-error { font-size: 18px; font-weight: 800; text-align: center; padding: 0 24px; }
+.bt-back { min-width: 160px; font-weight: 800; }

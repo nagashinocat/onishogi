@@ -16,6 +16,7 @@ import {
 
 // モデルの高さ 1.9 → 戦場で約 2.6 m（低めの視点で顔や武器が見えるよう大きめに描く）
 export const MODEL_SCALE = 1.35;
+const IDLE_FACE_BLEND = 0.4; // 止まっているとき、カメラのほうへ振り向く割合（0..1）
 const FIGURE_H = 1.9 * MODEL_SCALE; // 大きさ1のときの頭のてっぺん（m）
 const BADGE = MODEL_SCALE / 0.72; // 体力バー・印・影の大きさ（もとの大きさ 0.72 との比、ゆるめに）
 const FEET = 0.95; // モデルの足の高さ（-0.95）を地面に合わせる
@@ -230,6 +231,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
       tpl, inst, holder, tint, body, mark, bar, barBg,
       phase: (u.id * 1.618) % (Math.PI * 2),
       heading: u.team === ownTeam ? Math.PI : 0, // 自軍は奥（-Z）、敵は手前（+Z）を向いて始まる
+      baseHeading: u.team === ownTeam ? Math.PI : 0, // 最後に動いた・攻撃した向き（止まったときの振り向きの元）
       move: 0, groundY: null,
       action: null, hitAt: -Infinity, specialAt: null, deathAt: null, gone: false,
       face: null, faceUntil: -Infinity, fadeMat: null,
@@ -329,7 +331,14 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
       let want = null;
       if (v.face && now < v.faceUntil) want = Math.atan2(v.face.x - w.x, v.face.z - w.z);
       else if (moving && dx * dx + dz * dz > 1e-8) want = Math.atan2(dx, dz);
-      if (want !== null) v.heading = angleLerp(v.heading, want, dt === 0 ? 1 : 1 - Math.exp(-dt * 12));
+      if (want !== null) {
+        v.baseHeading = want;
+        v.heading = angleLerp(v.heading, want, dt === 0 ? 1 : 1 - Math.exp(-dt * 12));
+      } else if (c.alive && !v.action && v.deathAt === null) {
+        // 止まっているあいだは、少しだけカメラ（+Z、向き 0）のほうへ振り向いて顔を見せる（見た目だけ）
+        const idle = angleLerp(v.baseHeading, 0, IDLE_FACE_BLEND);
+        v.heading = angleLerp(v.heading, idle, dt === 0 ? 1 : 1 - Math.exp(-dt * 3));
+      }
       v.body.rotation.y = v.heading;
       // 大きさ
       v.holder.scale.setScalar(lerp(p.scale ?? 1, c.scale ?? 1, a));

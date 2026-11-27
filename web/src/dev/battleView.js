@@ -2,6 +2,7 @@
 //  tick  … その刻みまで一気に進めてから表示する
 //  pause … 一時停止した状態で開く（撮影用）
 //  auto  … 自分の側にも決まった指示（移動・計略・必殺技）を出す
+//  bad   … 相手の軍をこわして、始められなかったときの画面を出す
 // ステージ（Task 7）ができたら &stage=... もここで受ける。
 import { showScreen } from '../router.js';
 import { presetFormation } from '../../../src/sim/formations.js';
@@ -40,6 +41,7 @@ export function mount(query) {
   const myTeam = query.get('team') === 'blue' ? 'blue' : 'red';
   const enemy = myTeam === 'red' ? 'blue' : 'red';
   const setup = { seed: Number(query.get('seed') || 5), mapId: query.get('map') || 'heigen', [myTeam]: DEMO_MINE, [enemy]: DEMO_ENEMY };
+  if (query.get('bad')) setup[enemy] = null; // 失敗したときの画面の確認用
   showScreen('battle', {
     setup,
     myTeam,
