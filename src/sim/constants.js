@@ -48,7 +48,8 @@ export const HEAL = POTIONS.heal;
 export const BONUS_RULES = deepFreeze({
   loneRadius: 5, nearEnemyRadius: 3, ambushIdleTicks: 100, assassinRedY: 30, assassinBlueY: 10,
   firstStrikeTicks: 300, // 一番槍が続く刻み数
-  commandRadius: 5, // 陣頭指揮が届く距離
+  commandRadius: 6, // 陣頭指揮が届く距離
+  commandAtkMul: 1.5, // 陣頭指揮：届く味方（将以外）の atk 倍率
   frenzyKills: 3, // 獅子奮迅に必要な撃破数
   unityRadius: 5, unityCount: 5, // 人の和：この距離内に生きた味方がこの数以上
   guardWallDist: 3, guardMoveEps: 0.05, // 仁王立ち：壁からの距離と、動いたとみなす距離（m）

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROLE_STATS } from '../src/sim/constants.js';
+import { ROLE_STATS, BONUS_RULES } from '../src/sim/constants.js';
 import { MAPS } from '../src/sim/maps.js';
 import { BONUSES, computeBonuses, bonusAtkMul, bonusTakenMul } from '../src/sim/bonuses.js';
 import { damage } from '../src/sim/combat.js';
@@ -115,14 +115,20 @@ test('一番槍：最初に当てたのが将なら300刻み atk×1.3', () => {
   assert.ok(!has(g, [g], [], plain, 101, undefined, 'ichibanyari'));
 });
 
-test('陣頭指揮：将が最前なら5m以内の味方（将以外）の atk×1.15', () => {
+test(`陣頭指揮：将が最前なら${BONUS_RULES.commandRadius}m以内の味方（将以外）の atk×commandAtkMul`, () => {
   const g = mk('balance', 'red', 10, 20, { isGeneral: true });
   const near = mk('melee', 'red', 10, 17);
   const far = mk('melee', 'red', 10, 10);
   assert.ok(has(g, [g, near, far], [], plain, 0, undefined, 'jintou'));
-  assert.equal(near.atkMul, 1.15);
+  assert.equal(near.atkMul, BONUS_RULES.commandAtkMul);
   assert.equal(far.atkMul, 1);
   assert.equal(g.atkMul, 1);
+  // 半径の境界：ちょうど内側（6m 未満）は強化され、外側（6m を超える）は強化されない
+  const inside = mk('melee', 'red', 10, 20 - (BONUS_RULES.commandRadius - 0.01));
+  const outside = mk('melee', 'red', 10, 20 - (BONUS_RULES.commandRadius + 0.01));
+  assert.ok(has(g, [g, inside, outside], [], plain, 0, undefined, 'jintou'));
+  assert.equal(inside.atkMul, BONUS_RULES.commandAtkMul);
+  assert.equal(outside.atkMul, 1);
   // 将より前に味方がいる
   const ahead = mk('melee', 'red', 10, 21);
   near.atkMul = 1;
