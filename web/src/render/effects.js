@@ -772,6 +772,9 @@ export function createEffects(target, viewTeam = 'red') {
 
   // ---- 将のボーナス名（自軍だけ、発動した瞬間に頭上へ） ----
   let seenBonuses = new Set();
+  let effectsClock = 0;
+  const bonusShownAt = new Map(); // 同じ名前を続けて出さない（距離で入り切りするボーナス用）
+  const BONUS_LABEL_COOLDOWN = 3;
   let labelCount = 0;
   function bonusLabel(battle, general, id) {
     const it = labels.get();
@@ -799,7 +802,12 @@ export function createEffects(target, viewTeam = 'red') {
     const g = battle.units.find((u) => u.team === own && u.isGeneral);
     if (!g || !g.alive || !Array.isArray(g.bonuses)) return;
     const now = new Set(g.bonuses);
-    for (const id of now) if (!seenBonuses.has(id)) bonusLabel(battle, g, id);
+    for (const id of now) {
+      if (seenBonuses.has(id)) continue; // 今ついたものだけ
+      if (effectsClock - (bonusShownAt.get(id) ?? -Infinity) < BONUS_LABEL_COOLDOWN) continue;
+      bonusShownAt.set(id, effectsClock);
+      bonusLabel(battle, g, id);
+    }
     seenBonuses = now;
   }
 
@@ -951,6 +959,7 @@ export function createEffects(target, viewTeam = 'red') {
   }
 
   function update(dt) {
+    effectsClock += dt;
     dt = Math.min(0.1, Math.max(0, dt));
     time += dt;
     for (let i = actors.length - 1; i >= 0; i--) {
