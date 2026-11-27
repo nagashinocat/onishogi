@@ -19,15 +19,19 @@ function run(stage, trial, seed) {
 
 for (const stage of STAGES) {
   let w = 0; let n = 0;
+  const all = [];
   const rows = [];
   for (const trial of PLAYER_TRIALS) {
     const rs = [];
     for (let s = 1; s <= seeds; s++) rs.push(run(stage, trial, s));
     const wins = rs.filter((r) => r.winner === 'red').length;
     w += wins; n += rs.length;
+    all.push(...rs);
     rows.push(`  ${trial.id.padEnd(18)} ${rs.map((r) => `${r.winner === 'red' ? 'W' : r.winner === 'blue' ? 'L' : 'D'}(${r.reason},${Math.round(r.ticks / 20)}s)`).join(' ')}`);
     if (showOrders) rows.push(`      ${rs[0].statuses.join(' ')}`);
   }
-  console.log(`${stage.id} ${stage.name} (${stage.mapId}): red wins ${w}/${n} = ${Math.round((100 * w) / n)}%`);
+  const secs = all.map((r) => r.ticks / 20).sort((x, y) => x - y);
+  const median = secs[Math.floor(secs.length / 2)];
+  console.log(`${stage.id} ${stage.name} (${stage.mapId}): red wins ${w}/${n} = ${Math.round((100 * w) / n)}%, median ${Math.round(median)}s`);
   if (!brief) console.log(rows.join('\n'));
 }
