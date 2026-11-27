@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { validateArmy } from '../src/sim/army.js';
+import { presetFormation } from '../src/sim/formations.js';
+import { ROLES, ROLE_STATS, STRATEGIST_STATS, COUNTER, COUNTER_MUL, COUNTERED_MUL, TICKS_PER_SEC, TIME_LIMIT_TICKS, MOVE_ORDER_COOLDOWN, AGGRO_RADIUS, FORT_HP, UNIT_RADIUS, GROWTH } from '../src/sim/constants.js';
+
+const ok = { slots: Array(10).fill('melee'), formation: presetFormation('gyorin'), general: 0, strategist: null, schemes: [] };
+test('正しい軍は ok', () => assert.deepEqual(validateArmy(ok), { ok: true, errors: [] }));
+test('9体は不可', () => assert.ok(validateArmy({ ...ok, slots: Array(9).fill('melee') }).errors.includes('slots-not-10')));
+test('未知の役職は不可', () => assert.ok(validateArmy({ ...ok, slots: ['cat', ...Array(9).fill('melee')] }).errors.includes('unknown-role')));
+test('ヒーラーの将は不可', () => {
+  const a = { ...ok, slots: ['healer', ...Array(9).fill('melee')] };
+  assert.ok(validateArmy(a).errors.includes('general-is-healer'));
+});
+test('将と軍師が同じ鬼は不可', () => assert.ok(validateArmy({ ...ok, strategist: 0 }).errors.includes('general-is-strategist')));
+test('火計は弓ちょうど3人', () => {
+  const s = ['ranged','ranged','ranged','ranged', ...Array(6).fill('melee')];
+  const base = { ...ok, slots: s, general: 4, strategist: 5 };
+  assert.ok(validateArmy({ ...base, schemes: [{ id: 'kakei', slots: [0,1,2] }] }).ok);
+  assert.ok(validateArmy({ ...base, schemes: [{ id: 'kakei', slots: [0,1] }] }).errors.includes('scheme-requirement'));
+  assert.ok(validateArmy({ ...base, schemes: [{ id: 'kakei', slots: [0,1,6] }] }).errors.includes('scheme-requirement'));
+  assert.ok(validateArmy({ ...base, schemes: [{ id: 'nazo', slots: [0,1,2] }] }).errors.includes('scheme-requirement'));
+});
+test('1体が2つの計略に入るのは不可', () => {
+  const s = [...Array(4).fill('melee'), ...Array(6).fill('balance')];
+  const a = { ...ok, slots: s, general: 4, strategist: 5,
+    schemes: [{ id: 'rakuseki', slots: [0,1] }, { id: 'rakuseki', slots: [1,2] }] };
+  assert.ok(validateArmy(a).errors.includes('slot-in-two-schemes'));
+});
+test('軍師は計略に入れない', () => {
+  const s = [...Array(4).fill('melee'), ...Array(6).fill('balance')];
+  const a = { ...ok, slots: s, general: 4, strategist: 0, schemes: [{ id: 'rakuseki', slots: [0,1] }] };
+  assert.ok(validateArmy(a).errors.includes('strategist-in-scheme'));
+});
+test('自作陣形：配置エリアの外や重なりは不可、名前は1〜12文字', () => {
+  const f = presetFormation('gyorin');
+  assert.ok(validateArmy({ ...ok, formation: { ...f, offsets: f.offsets.map((o, i) => i ? o : { dx: 9, dy: 0 }) } }).errors.includes('bad-formation'));
+  assert.ok(validateArmy({ ...ok, formation: { ...f, offsets: f.offsets.map((o, i) => i === 1 ? f.offsets[0] : o) } }).errors.includes('bad-formation'));
+  assert.ok(validateArmy({ ...ok, formation: { ...f, name: '' } }).errors.includes('bad-formation-name'));
+  assert.ok(validateArmy({ ...ok, formation: { ...f, name: 'あ'.repeat(13) } }).errors.includes('bad-formation-name'));
+  assert.ok(validateArmy({ ...ok, formation: { name: '猫の陣', offsets: f.offsets } }).ok);
+});
+test('軍師なしで計略は不可', () => {
+  const a = { ...ok, schemes: [{ id: 'rakuseki', slots: [1,2] }] };
+  assert.ok(validateArmy(a).errors.includes('schemes-without-strategist'));
+});
+test('presetFormation は深いコピー', () => {
+  const f = presetFormation('gyorin');
+  f.offsets[0].dx = 99;
+  assert.notEqual(presetFormation('gyorin').offsets[0].dx, 99);
+  assert.equal(presetFormation('gyorin').name, '魚鱗');
+});
+test('数値表', () => {
+  assert.deepEqual(ROLES, ['melee','balance','ranged','healer']);
+  assert.deepEqual(ROLE_STATS.ranged, { hp: 80, atk: 10, range: 9, speed: 1.6, attackTicks: 24 });
+  assert.deepEqual(STRATEGIST_STATS, { hp: 70, atk: 0, range: 0, speed: 1.6, attackTicks: 0 });
+  assert.deepEqual(COUNTER, { melee: 'balance', balance: 'ranged', ranged: 'melee' });
+  assert.deepEqual([COUNTER_MUL, COUNTERED_MUL, TICKS_PER_SEC, TIME_LIMIT_TICKS, MOVE_ORDER_COOLDOWN, AGGRO_RADIUS, FORT_HP, UNIT_RADIUS], [1.5, 0.67, 20, 3600, 200, 8, 600, 0.4]);
+  assert.deepEqual(GROWTH, { perKill: 0.1, scalePerKill: 0.08, maxKills: 5 });
+});
