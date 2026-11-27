@@ -19,6 +19,9 @@ export const ROLE_STATS = deepFreeze({
   healer: { hp: 70, atk: 0, range: 0, speed: 1.6, attackTicks: 0 },
 });
 
+// 将の体力の倍率（将が倒れると負けなので、すぐに戦いが終わらないように）
+export const GENERAL_HP_MUL = 2;
+
 export const STRATEGIST_STATS = deepFreeze({ hp: 70, atk: 0, range: 0, speed: 1.6, attackTicks: 0 });
 
 // 左が右に強い

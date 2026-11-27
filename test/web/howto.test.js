@@ -33,3 +33,27 @@ test('遊び方：各ページは短く（4行まで・1行21字まで＝390px�
   }
   assert.equal(new Set(HOWTO_PAGES.map((p) => p.art)).size, HOWTO_PAGES.length);
 });
+
+const pageText = (title) => {
+  const p = HOWTO_PAGES.find((x) => x.title === title);
+  assert.ok(p, `「${title}」のページがない`);
+  return p.lines.join('');
+};
+
+test('遊び方：遊んでいて引っかかる決まりを、そのまま書いている', () => {
+  // 勝ち方：将・砦・全滅の3つと、時間切れ
+  const win = pageText('勝ち方');
+  for (const w of ['将を討つ', '砦を落とす', '全滅']) assert.ok(win.includes(w), `勝ち方に「${w}」がない`);
+  // 必殺技：将・軍師をのぞいて同じ役職が5体、押す時に5体とも生き残っていること
+  const ult = pageText('必殺技');
+  assert.ok(ult.includes('将・軍師をのぞいて'));
+  assert.ok(ult.includes(`押す時に${ULTIMATE_RULES.minCount}体とも生き残っている`));
+  // 計略：軍師が要る、軍師か割り振った鬼が倒れると使えない
+  const sch = pageText('計略と薬');
+  assert.ok(sch.includes('計略には軍師と、割り振った鬼が必要'));
+  assert.ok(sch.includes('軍師か鬼が倒れると、その計略は使えない'));
+  // 薬：毒と火薬は1体まで
+  assert.ok(sch.includes('毒と火薬は1体まで'));
+  // 将：ヒーラーは将にできない
+  assert.ok(pageText('将と軍師').includes('ヒーラーは将にできません'));
+});

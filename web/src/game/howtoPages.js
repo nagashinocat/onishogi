@@ -24,6 +24,7 @@ export const HOWTO_PAGES = Object.freeze([
     part: '作戦', title: '将と軍師', art: 'general',
     lines: [
       '将（王冠）が討たれたら負け。',
+      'ヒーラーは将にできません。',
       '敵の将は、戦いが終わるまで秘密。',
       '軍師（扇）は戦わずに計略を使います。',
     ],
@@ -31,16 +32,18 @@ export const HOWTO_PAGES = Object.freeze([
   {
     part: '作戦', title: '計略と薬', art: 'scheme',
     lines: [
-      '計略は、必要な鬼を割り振ると使えます。',
-      'ヒーラーの薬は回復・毒・火薬の3つ。',
+      '計略には軍師と、割り振った鬼が必要。',
+      '軍師か鬼が倒れると、その計略は使えない。',
+      '薬は回復・毒・火薬。毒と火薬は1体まで。',
       '瓶の色でわかります（毒は緑、火薬は黒）。',
     ],
   },
   {
     part: '作戦', title: '必殺技', art: 'ultimate',
     lines: [
-      `将・軍師のほかに同じ役職が${ULTIMATE_RULES.minCount}体いると、`,
+      `将・軍師をのぞいて同じ役職が${ULTIMATE_RULES.minCount}体いると、`,
       'その役職の必殺技を1回だけ使えます。',
+      `押す時に${ULTIMATE_RULES.minCount}体とも生き残っている必要あり。`,
     ],
   },
   {
@@ -60,7 +63,8 @@ export const HOWTO_PAGES = Object.freeze([
   {
     part: '戦闘', title: '勝ち方', art: 'win',
     lines: [
-      '敵の将を討つか、砦を落とせば勝ち。',
+      '敵の将を討つ・砦を落とす・全滅させる、',
+      'のどれかで勝ち。',
       `${LIMIT_MIN}分たったら、残りの体力が`,
       '多いほうの勝ちです。',
     ],

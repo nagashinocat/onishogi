@@ -11,10 +11,10 @@
   background: #f4f0fb; color: #8a7cc0; border: 2px solid #e3dcf3;
 }
 .ht-part.on { background: #8a7cc0; color: #fff; border-color: #8a7cc0; }
-.ht-body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; overflow-y: auto; padding-bottom: 6dvh; }
+.ht-body { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: flex-start; overflow-y: auto; padding-top: 6px; }
 .ht-page { display: flex; flex-direction: column; align-items: center; animation: ht-in 0.22s ease-out; }
 .ht-page.from-left { animation-name: ht-in-left; }
-.ht-art { width: 100%; max-width: 360px; margin: 8px 0 4px; background: linear-gradient(#eef8ff, #e6f7ec); border-radius: 18px; padding: 8px; }
+.ht-art { width: 100%; max-width: 360px; margin: 4px 0 4px; background: linear-gradient(#eef8ff, #e6f7ec); border-radius: 18px; padding: 8px; }
 .ht-art svg { display: block; width: 100%; height: auto; }
 .ht-title { margin: 14px 0 6px; font-size: 26px; font-weight: 900; color: #3a3550; }
 .ht-line { word-break: auto-phrase; margin: 2px 0; font-size: 15px; line-height: 1.65; font-weight: 700; text-align: center; color: #4a4460; }

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FORMATION_PRESETS, FORMATION_AREA, presetFormation, formationOffset, spawnArmy, ANCHOR_FORWARD } from '../src/sim/formations.js';
 import { validateArmy } from '../src/sim/army.js';
-import { ROLE_STATS, STRATEGIST_STATS } from '../src/sim/constants.js';
+import { ROLE_STATS, STRATEGIST_STATS, GENERAL_HP_MUL } from '../src/sim/constants.js';
 import { withPotions } from './helpers.js';
 
 test('名前つき陣形は8つ、どれも validateArmy を通る形', () => {
@@ -54,11 +54,19 @@ test('ユニットの形と陣の中心', () => {
   assert.equal(r[2].hp, ROLE_STATS.melee.hp); assert.equal(r[2].baseAtk, ROLE_STATS.melee.atk);
   assert.deepEqual(r[2], {
     id: 7, team: 'red', slot: 2, role: 'melee', x: r[2].x, y: r[2].y,
-    hp: ROLE_STATS.melee.hp, maxHp: ROLE_STATS.melee.hp, baseMaxHp: ROLE_STATS.melee.hp, atk: 18, baseAtk: 18, range: 1.2, speed: ROLE_STATS.melee.speed, attackTicks: 20,
+    hp: ROLE_STATS.melee.hp, maxHp: ROLE_STATS.melee.hp, baseMaxHp: ROLE_STATS.melee.hp, atk: ROLE_STATS.melee.atk, baseAtk: ROLE_STATS.melee.atk, range: ROLE_STATS.melee.range, speed: ROLE_STATS.melee.speed, attackTicks: ROLE_STATS.melee.attackTicks,
     kills: 0, scale: 1, isGeneral: false, isStrategist: false, alive: true,
     busyUntil: 0, attackReadyAt: 0, lastDamageDealtAt: -Infinity, diedAt: null, bonuses: [], effects: [], route: [], routeProg: null, holdUntil: 0,
     atkMul: 1, takenMul: 1, speedMul: 1, rangeMul: 1, attackRateMul: 1, healMul: 1, rangedTakenMul: 1, firstHitMul: 1,
     rooted: false, noHeal: false, hiddenRadius: null, potion: null, prevX: r[2].x, prevY: r[2].y,
   });
   assert.equal(r[1].isGeneral, true);
+  // 将は体力が GENERAL_HP_MUL 倍
+  assert.equal(r[1].hp, ROLE_STATS.melee.hp * GENERAL_HP_MUL);
+  assert.equal(r[1].maxHp, ROLE_STATS.melee.hp * GENERAL_HP_MUL);
+  assert.equal(r[1].baseMaxHp, ROLE_STATS.melee.hp * GENERAL_HP_MUL);
+});
+
+test('将の体力の倍率は1より大きい（将がすぐ倒れて戦いが終わらないように）', () => {
+  assert.ok(GENERAL_HP_MUL > 1);
 });

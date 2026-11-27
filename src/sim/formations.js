@@ -1,5 +1,5 @@
 // 陣形：名前つき陣形8つと初期配置。
-import { ROLE_STATS, STRATEGIST_STATS, deepFreeze } from './constants.js';
+import { ROLE_STATS, STRATEGIST_STATS, deepFreeze, GENERAL_HP_MUL } from './constants.js';
 import { FORTS } from './maps.js';
 
 // 陣形の配置エリア（自陣の前向きを +dy とする）
@@ -120,10 +120,11 @@ export function spawnArmy(team, army, firstId) {
     const ry = ay + o.dy;
     const x0 = team === 'red' ? rx : 20 - rx;
     const y0 = team === 'red' ? ry : 40 - ry;
+    const hp = army.general === slot ? st.hp * GENERAL_HP_MUL : st.hp;
     units.push({
       id: firstId + slot, team, slot, role,
       x: x0, y: y0,
-      hp: st.hp, maxHp: st.hp, baseMaxHp: st.hp,
+      hp, maxHp: hp, baseMaxHp: hp,
       atk: st.atk, baseAtk: st.atk, range: st.range, speed: st.speed, attackTicks: st.attackTicks,
       kills: 0, scale: 1,
       isGeneral: army.general === slot, isStrategist,

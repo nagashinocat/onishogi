@@ -251,7 +251,8 @@ export function mount(root, params = {}) {
         const member = cur && cur.slots.includes(i);
         if (member) {
           p.classList.add('member');
-          tag.textContent = schemeName(assignId);
+          tag.textContent = [...schemeName(assignId)][0];
+          tag.title = schemeName(assignId);
           tag.className = 'st-tag on';
         } else if (toggleSchemeSlot(army, assignId, i) === army) {
           p.classList.add('dim');
@@ -259,7 +260,9 @@ export function mount(root, params = {}) {
           p.classList.add('can');
         }
       } else if (assigned.has(i)) {
-        tag.textContent = schemeName(assigned.get(i));
+        // 計略の頭の1文字だけを角に出す（名前を全部出すと隣の鬼に重なる）
+        tag.textContent = [...schemeName(assigned.get(i))][0];
+        tag.title = schemeName(assigned.get(i));
         tag.className = 'st-tag';
       }
       p.setAttribute('aria-label', `${roleName(role)}${isGen ? '（将）' : ''}${isStr ? '（軍師）' : ''}`);
