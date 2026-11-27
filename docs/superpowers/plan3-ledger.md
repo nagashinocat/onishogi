@@ -42,3 +42,11 @@ Ruling: battles end in ~10–30 s (general sniped fast) — too short for "watch
 Task 10b: done (b0e4ec6..36dadde) medians 63–92 s, win s1 87 → s5 27
 Task 10b: review approved (minors: self-compare strategist hp test; weak general-hp test; stale comments; tools/.e2e-dbg.tmp.mjs committed — remove in final polish)
 Task 10: fix round 1 (howto accuracy, re-upload e2e, releaseGpu test, strategy badge) commits interleaved with 10b, final 5e94382
+Task 10: re-review clean; follow-up: scheme badge first chars collide (落石/落とし穴, 毒煙/毒落とし穴, 爆弾投擲/爆ぜる柵) → Task 11 uses card-art icon badges
+Ruling: unreachable hidden schemes become stage-clear rewards (s1 影武者, s2 爆ぜる柵, s3 爆弾投擲, s4 毒落とし穴, s5 麻痺毒散布) in addition to the stage's enemy schemes — keeps discovery without changing tuned stage difficulty — cost: none
+Task 11: done (5528300..93266bc) incl. reward ruling + pop pause
+Ruling: discovering an enemy secret scheme by name (from name-only events) is intended — spec 14 'seen used by the enemy' — cost: none
+Task 11: fix round 1 addressed (b9d15e4), re-review approved; minor: reachability test greps sim source; cards-*.png need re-shoot after Task 12
+Task 11: complete (5e94382..b9d15e4)
+Task 12: done (5f01e89) Mochiy Pop One + fallbacks; glyph coverage checked; minor: pause within 0.3s hides unbounced chars; headless fallback still shows 鬨 as 開 in non-pop UI text
+PUBLISHED: artifact 92db86d2-c535-4030-ba44-9dbfeec56da7 version 1795820975-a258 (https://claude.ai/artifact/K8omndmDUVuXU1XoV6Dvv2); SHARE_BASE_URL set; check-ins stopped
