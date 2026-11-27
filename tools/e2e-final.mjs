@@ -66,8 +66,10 @@ export async function runFinal({ url, browser, outDir }) {
       .find((e) => (!t || e.textContent.includes(t)) && e.getBoundingClientRect().width > 0), { timeout: 30000, polling: 50 }, selector, text ?? null);
     const box = await handle.asElement().boundingBox();
     await handle.dispose();
+    if (!box) return false; // 押す前に画面が変わった（戦闘が終わったなど）
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     await sleep(350);
+    return true;
   }
   const tapAt = async (page, x, y) => { await page.mouse.click(x, y); await sleep(120); };
 
@@ -88,7 +90,7 @@ export async function runFinal({ url, browser, outDir }) {
     // 撮る戦闘は、操作と撮影が間に合うように開発用のつまみで 1/5 の速さにする（swiftshader は遅い）
     if (shotPrefix) await page.evaluate(() => { window.__battle.timeScale = 0.2; });
     if (shotPrefix) await save(page, `${shotPrefix}-start`);
-    else await click(page, '.bt-speed'); // 撮る戦闘は ×1、ほかは ×2
+    else if (!(await page.evaluate(() => !!window.__battle?.battle.result))) await click(page, '.bt-speed'); // 撮る戦闘は ×1、ほかは ×2
     await tapAt(page, 195, 380); // 前へ
     if (measure) fps[measure] = await rafRate(page);
     let usedScheme = false, usedUlt = false, lastTap = Date.now();
@@ -116,10 +118,20 @@ export async function runFinal({ url, browser, outDir }) {
         if (!usedUlt && (await page.$eval('.bt-ult', (b) => b.classList.contains('ready')))) {
           await click(page, '.bt-ult.ready');
           usedUlt = true;
-          ultShotAt = (await tick(page)) + 4;
+          ultShotAt = (await tick(page)) + 2;
         }
         if (process.env.E2E_DEBUG) log('after ultimate+scheme', t0, ultShotAt);
-        if (shotPrefix && ultShotAt !== null) { await waitTick(page, ultShotAt); await save(page, `${shotPrefix}-ultimate`); }
+        if (shotPrefix && ultShotAt !== null) {
+          // 見つけたその場で、文字がはっきり見えるところ（0.5秒）に止める（撮るのに時間がかかるため）。撮ったらまた動かす
+          await page.waitForFunction(() => {
+            const big = [...document.querySelectorAll('.battle-screen div')].find((d) => d.textContent.endsWith('！') && d.getAnimations().length);
+            if (!big) return false;
+            for (const an of document.getAnimations()) { an.currentTime = Math.min(500, an.effect?.getTiming().duration ?? 500); an.pause(); }
+            return true;
+          }, { timeout: 30000, polling: 20 });
+          await save(page, `${shotPrefix}-ultimate`);
+          await page.evaluate(() => { for (const a of document.getAnimations()) a.play(); });
+        }
         if (shotPrefix) { await waitTick(page, t0 + 62); await save(page, `${shotPrefix}-scheme`); }
         if (shotPrefix) await page.evaluate(() => { if (window.__battle) window.__battle.timeScale = 1; });
       } else if (!usedUlt && st.ult && st.tick >= 36) {

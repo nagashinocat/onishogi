@@ -9,7 +9,8 @@
     "build": "vite build web",
     "preview": "vite preview web",
     "assets": "node tools/build-assets.mjs",
-    "shots": "node tools/screenshot.mjs scene"
+    "shots": "node tools/screenshot.mjs scene",
+    "e2e": "node tools/screenshot.mjs --final"
   },
   "devDependencies": {
     "@gltf-transform/core": "^4.5.1",
