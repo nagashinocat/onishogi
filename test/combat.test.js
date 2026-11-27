@@ -42,10 +42,10 @@ test('敵を倒すと大きく強くなり、5体で頭打ち', () => {
   const u = mk('melee');
   for (let i = 0; i < 7; i++) applyKill(u);
   assert.equal(u.kills, 5);
-  assert.ok(Math.abs(u.atk - 18 * 1.5) < 1e-9);
+  assert.ok(Math.abs(u.atk - ROLE_STATS.melee.atk * 1.5) < 1e-9);
   assert.ok(Math.abs(u.scale - 1.4) < 1e-9);
-  assert.ok(Math.abs(u.maxHp - 120 * 1.5) < 1e-9);
-  assert.ok(Math.abs(u.hp - 120 * 1.5) < 1e-9);
+  assert.ok(Math.abs(u.maxHp - ROLE_STATS.melee.hp * 1.5) < 1e-9);
+  assert.ok(Math.abs(u.hp - ROLE_STATS.melee.hp * 1.5) < 1e-9);
 });
 
 test('chooseTarget は最も近い敵、同距離なら id が小さい方、遠すぎれば null', () => {
@@ -76,7 +76,7 @@ test('攻撃イベントと攻撃間隔', () => {
   const bt = mkBattle([a, b]);
   resolveAttacks(bt);
   assert.equal(b.hp, ROLE_STATS.balance.hp - 27);
-  assert.equal(a.hp, 120 - 12 * 0.67);
+  assert.equal(a.hp, ROLE_STATS.melee.hp - 12 * 0.67);
   assert.deepEqual(bt.events[0], { tick: 0, type: 'attack', from: a.id, to: b.id, amount: 27 });
   const n = bt.events.length;
   resolveAttacks(bt); // まだ attackReadyAt に届いていない
@@ -94,7 +94,7 @@ test('砦は敵の鬼がいないときだけ攻撃される', () => {
   b2.units[1].x = 10; b2.units[1].y = 35.9;
   resolveAttacks(b2);
   assert.equal(b2.forts.blue.hp, FORT_HP);
-  assert.equal(b2.units[1].hp, 120 - 18);
+  assert.equal(b2.units[1].hp, ROLE_STATS.melee.hp - 18);
 });
 
 test('とどめはダメージが大きい方に、一度だけ', () => {
@@ -116,5 +116,5 @@ test('busy や atk 0 の鬼は攻撃しない', () => {
   const e = mk('melee', 10, 10.5, { team: 'blue' });
   const bt = mkBattle([healer, busy, e]);
   resolveAttacks(bt);
-  assert.equal(e.hp, 120 - 0);
+  assert.equal(e.hp, ROLE_STATS.melee.hp - 0);
 });

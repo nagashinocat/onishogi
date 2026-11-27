@@ -87,23 +87,23 @@ test('火計：60刻み後に発動し、味方は燃えない', () => {
   applySchemeOrder(b, 'red', cast(b, 0, 10, 20));
   b.tick = 59;
   tickSchemes(b);
-  assert.equal(b.units[6].hp, 120);
+  assert.equal(b.units[6].hp, ROLE_STATS.melee.hp);
   assert.equal(b.fireZones.length, 0);
   b.tick = 60;
   tickSchemes(b);
   assert.deepEqual(b.events.at(-1), { tick: 60, type: 'scheme', team: 'red', id: 'kakei', x: 10, y: 20 });
   assert.deepEqual(b.fireZones, [{ team: 'red', x: 10, y: 20, untilTick: 160 }]);
-  assert.equal(b.units[6].hp, 120 - 8 / 20);
-  assert.equal(b.units[7].hp, 120 - 8 / 20);
-  assert.equal(b.units[8].hp, 120); // 半径4の外
-  assert.equal(ally.hp, 120);
+  assert.equal(b.units[6].hp, ROLE_STATS.melee.hp - 8 / 20);
+  assert.equal(b.units[7].hp, ROLE_STATS.melee.hp - 8 / 20);
+  assert.equal(b.units[8].hp, ROLE_STATS.melee.hp); // 半径4の外
+  assert.equal(ally.hp, ROLE_STATS.melee.hp);
   b.tick = 160;
   tickSchemes(b);
   assert.equal(b.fireZones.length, 0);
-  assert.ok(Math.abs(b.units[6].hp - (120 - 16 / 20)) < 1e-9); // 160 の刻みまで燃えて、その後に消える
+  assert.ok(Math.abs(b.units[6].hp - (ROLE_STATS.melee.hp - 16 / 20)) < 1e-9); // 160 の刻みまで燃えて、その後に消える
   b.tick = 161;
   tickSchemes(b);
-  assert.ok(Math.abs(b.units[6].hp - (120 - 16 / 20)) < 1e-9);
+  assert.ok(Math.abs(b.units[6].hp - (ROLE_STATS.melee.hp - 16 / 20)) < 1e-9);
 });
 
 test('落石：一度に60ダメージ、遅くする', () => {
@@ -111,9 +111,9 @@ test('落石：一度に60ダメージ、遅くする', () => {
   applySchemeOrder(b, 'red', cast(b, 1, 10, 20));
   b.tick = 60;
   tickSchemes(b);
-  assert.equal(b.units[6].hp, 60);
-  assert.equal(b.units[7].hp, 60);
-  assert.equal(b.units[8].hp, 120);
+  assert.equal(b.units[6].hp, ROLE_STATS.melee.hp - 60);
+  assert.equal(b.units[7].hp, ROLE_STATS.melee.hp - 60);
+  assert.equal(b.units[8].hp, ROLE_STATS.melee.hp);
 });
 
 test('計略中の鬼は busyUntil まで動かず攻撃しない', () => {
@@ -130,7 +130,7 @@ test('計略中の鬼は busyUntil まで動かず攻撃しない', () => {
   const foe = b.units.find((u) => u.team === 'blue');
   resolveAttacks(b);
   assert.equal(b.events.filter((e) => e.type === 'attack' && e.from === archer.id).length, 0);
-  assert.ok(foe.hp <= 120);
+  assert.ok(foe.hp <= ROLE_STATS.melee.hp);
   b.tick = 60;
   moveToward(archer, { x: 5, y: 15 }, b.map, 0.05, 60);
   assert.ok(archer.y > y0);
@@ -163,7 +163,7 @@ test('予約は軍師が途中で死んでも発動する', () => {
   b.units[5].alive = false;
   b.tick = 60;
   tickSchemes(b);
-  assert.equal(b.units[6].hp, 60);
+  assert.equal(b.units[6].hp, ROLE_STATS.melee.hp - 60);
 });
 
 test('SCHEMES データ', () => {

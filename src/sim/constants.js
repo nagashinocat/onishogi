@@ -4,7 +4,7 @@ export const ROLES = ['melee', 'balance', 'ranged', 'healer'];
 
 // speed は m/s、attackTicks は攻撃の間隔（tick）
 export const ROLE_STATS = {
-  melee: { hp: 120, atk: 18, range: 1.2, speed: 2.8, attackTicks: 20 },
+  melee: { hp: 160, atk: 18, range: 1.2, speed: 2.8, attackTicks: 20 },
   balance: { hp: 220, atk: 12, range: 1.2, speed: 2.4, attackTicks: 20 },
   ranged: { hp: 80, atk: 6, range: 9, speed: 1.6, attackTicks: 24 },
   healer: { hp: 70, atk: 0, range: 0, speed: 1.6, attackTicks: 0 },

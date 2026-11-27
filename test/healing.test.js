@@ -49,11 +49,11 @@ test('範囲内の敵は回復しない', () => {
 });
 
 test('maxHp を超えない', () => {
-  const ally = mk('melee', 'red', 10, 10, { hp: 119.9 });
+  const ally = mk('melee', 'red', 10, 10, { hp: ROLE_STATS.melee.hp - 0.1 });
   const battle = mkBattle([ally]);
   battle.healZones.push({ team: 'red', x: 10, y: 10, untilTick: 80 });
   tickHealZones(battle);
-  assert.equal(ally.hp, 120);
+  assert.equal(ally.hp, ROLE_STATS.melee.hp);
 });
 
 test('80刻みで消える', () => {
