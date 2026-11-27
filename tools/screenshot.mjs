@@ -114,6 +114,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
         return page;
       };
       const tap = async (page, sel) => {
+        await page.$eval(sel, (e) => e.scrollIntoView({ block: 'nearest' }));
         const box = await (await page.$(sel)).boundingBox();
         await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
         await new Promise((r) => setTimeout(r, 350));
