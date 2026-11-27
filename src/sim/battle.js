@@ -117,7 +117,7 @@ export function stepBattle(battle, orders) {
     const mover = { ...me };
     const detour = currentRouteTarget(units[i]);
     const target = !detour && me.atk > 0
-      ? chooseTarget(me, snap.filter((e) => e.alive && e.team === other(me.team)), map)
+      ? chooseTarget(me, snap.filter((e) => e.alive && e.team === other(me.team)), map, battle.zones)
       : null;
     if (detour) {
       moveToward(mover, detour, map, dt, tick, 0);

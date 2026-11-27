@@ -3,6 +3,7 @@
 import { deepFreeze } from './constants.js';
 import { hurtUnit } from './combat.js';
 import { addEffect } from './modifiers.js';
+import { knockback } from './movement.js';
 import { terrainAt, distanceToWall } from './maps.js';
 import { addZone, tickZones } from './zones.js';
 
@@ -16,6 +17,21 @@ export const SCHEMES = deepFreeze({
   rakuseki: {
     id: 'rakuseki', name: '落石', req: { melee: 2 }, castTicks: 60, radius: 3, damage: 60, slowTicks: 60,
     highRadiusMul: 1.5, wallRadiusMul: 1.5, wallNearDist: 3,
+  },
+  bakudan: {
+    id: 'bakudan', name: '爆弾投擲', req: { ranged: 2, bomb: 1 }, castTicks: 40, radius: 3, damage: 40, knockbackDist: 3,
+  },
+  enmaku: {
+    id: 'enmaku', name: '煙幕', req: { heal: 2 }, castTicks: 40, radius: 4, durationTicks: 160,
+  },
+  dokuen: {
+    id: 'dokuen', name: '毒煙', req: { heal: 2, poison: 1 }, castTicks: 40, radius: 4, durationTicks: 160, dps: 4,
+  },
+  mahi: {
+    id: 'mahi', name: '麻痺毒散布', req: { ranged: 2, poison: 1 }, castTicks: 40, radius: 3.5, rootTicks: 80, durationTicks: 80, dps: 4,
+  },
+  toki: {
+    id: 'toki', name: '鬨の声', req: { balance: 1, heal: 1 }, castTicks: 20, atkMul: 1.3, durationTicks: 200,
   },
 });
 
@@ -53,7 +69,58 @@ export const SCHEME_HANDLERS = {
       }
     },
   },
+  bakudan: {
+    onCast() {},
+    onFire(battle, p, def) {
+      // 先に当たる敵を全員決め、移動前の位置でまとめてダメージ → 生き残りを吹き飛ばす
+      const hit = battle.units.filter((u) => u.alive && u.team !== p.team && inRadius(u, p.x, p.y, def.radius));
+      for (const u of hit) hurtUnit(battle, u, def.damage * u.takenMul);
+      for (const u of hit) if (u.alive) knockback(u, p.x, p.y, def.knockbackDist, battle.map);
+    },
+  },
+  enmaku: {
+    onCast() {},
+    onFire(battle, p, def) { addSmoke(battle, p, def, 'enmaku'); },
+  },
+  dokuen: {
+    onCast() {},
+    onFire(battle, p, def) {
+      addSmoke(battle, p, def, 'dokuen');
+      addZone(battle, {
+        kind: 'poison', team: p.team, x: p.x, y: p.y, radius: def.radius,
+        untilTick: battle.tick + def.durationTicks, dps: def.dps, source: 'dokuen',
+      });
+    },
+  },
+  mahi: {
+    onCast() {},
+    onFire(battle, p, def) {
+      for (const u of battle.units) {
+        if (!u.alive || u.team === p.team || !inRadius(u, p.x, p.y, def.radius)) continue;
+        addEffect(u, 'root', 1, battle.tick + def.rootTicks, 'mahi');
+      }
+      addZone(battle, {
+        kind: 'poison', team: p.team, x: p.x, y: p.y, radius: def.radius,
+        untilTick: battle.tick + def.durationTicks, dps: def.dps, source: 'mahi',
+      });
+    },
+  },
+  toki: {
+    onCast() {},
+    onFire(battle, p, def) {
+      for (const u of battle.units) {
+        if (u.alive && u.team === p.team) addEffect(u, 'atk', def.atkMul, battle.tick + def.durationTicks, 'toki');
+      }
+    },
+  },
 };
+
+function addSmoke(battle, p, def, source) {
+  addZone(battle, {
+    kind: 'smoke', team: p.team, x: p.x, y: p.y, radius: def.radius,
+    untilTick: battle.tick + def.durationTicks, source,
+  });
+}
 
 const findUnit = (battle, team, slot) => battle.units.find((u) => u.team === team && u.slot === slot);
 

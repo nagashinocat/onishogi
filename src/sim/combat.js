@@ -25,7 +25,16 @@ export function canSee(unit, target, map) {
   return true;
 }
 
-export function chooseTarget(unit, enemies, map) {
+const inSmoke = (zones, p) => zones.some((z) => {
+  if (z.kind !== 'smoke') return false;
+  const dx = p.x - z.x;
+  const dy = p.y - z.y;
+  return Math.sqrt(dx * dx + dy * dy) <= z.radius;
+});
+
+// zones を渡すと煙を考える：攻撃する側か相手が煙の中にいると、遠距離は相手を狙えない
+export function chooseTarget(unit, enemies, map, zones = []) {
+  const shooterSmoked = unit.role === 'ranged' && inSmoke(zones, unit);
   let best = null;
   let bestD = Infinity;
   for (const e of enemies) {
@@ -33,6 +42,7 @@ export function chooseTarget(unit, enemies, map) {
     const d = dist(unit, e);
     if (d > Math.max(AGGRO_RADIUS, effectiveRange(unit, e, map))) continue;
     if (!canSee(unit, e, map)) continue;
+    if (unit.role === 'ranged' && (shooterSmoked || inSmoke(zones, e))) continue;
     if (d < bestD || (d === bestD && e.id < best.id)) {
       best = e;
       bestD = d;
@@ -80,7 +90,7 @@ export function resolveAttacks(battle) {
   for (const u of units) {
     if (!u.alive || !(u.atk > 0) || u.busyUntil > tick || u.attackReadyAt > tick) continue;
     const enemies = units.filter((e) => e.alive && e.team !== u.team);
-    const target = chooseTarget(u, enemies, map);
+    const target = chooseTarget(u, enemies, map, battle.zones);
     if (target) {
       if (dist(u, target) <= effectiveRange(u, target, map)) hits.push({ from: u, to: target });
       continue;

@@ -1,6 +1,6 @@
 // 移動・移動指示・壁の回避。決定性のため + - * / と Math.sqrt/min/max/abs/floor だけを使う。
 
-import { MOVE_ORDER_COOLDOWN, ROUTE_ARRIVE_DIST, UNIT_RADIUS } from './constants.js';
+import { KNOCKBACK_STEP, MOVE_ORDER_COOLDOWN, ROUTE_ARRIVE_DIST, UNIT_RADIUS } from './constants.js';
 import { terrainAt } from './maps.js';
 import { formationOffset } from './formations.js';
 
@@ -157,4 +157,33 @@ export function quantizePositions(units, map) {
       if (terrainAt(map, x, y).passable) { u.x = x; u.y = y; break; }
     }
   }
+}
+
+// 中心 (fromX, fromY) から外向きに dist だけ吹き飛ばす。0.25m 刻みで、通れない場所の手前で止まる。
+// 中心ぴったりなら、赤は -y、青は +y（点対称）。最後に snapPoint でそろえる。
+// 壁だけが相手なので、ほかのユニットの位置には左右されない（全員を同時に飛ばすのと同じ）。
+export function knockback(unit, fromX, fromY, dist, map) {
+  const dx = unit.x - fromX;
+  const dy = unit.y - fromY;
+  const d = Math.sqrt(dx * dx + dy * dy);
+  let ux = 0;
+  let uy = unit.team === 'red' ? -1 : 1;
+  if (d > 0) { ux = dx / d; uy = dy / d; }
+  const x0 = unit.x;
+  const y0 = unit.y;
+  let x = x0;
+  let y = y0;
+  let moved = 0;
+  while (moved < dist) {
+    const step = Math.min(KNOCKBACK_STEP, dist - moved);
+    const nx = x0 + ux * (moved + step);
+    const ny = y0 + uy * (moved + step);
+    if (!passableSnapped(map, nx, ny)) break;
+    x = nx;
+    y = ny;
+    moved += step;
+  }
+  const p = snapPoint(map, clamp(x, 0, map.width), clamp(y, 0, map.length));
+  unit.x = p.x;
+  unit.y = p.y;
 }

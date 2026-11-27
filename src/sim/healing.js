@@ -43,7 +43,7 @@ function planPoison(battle, healer) {
 
 function planBomb(battle, healer) {
   const enemies = battle.units.filter((e) => e.alive && e.team !== healer.team);
-  const target = chooseTarget(healer, enemies, battle.map);
+  const target = chooseTarget(healer, enemies, battle.map, battle.zones);
   if (!target || dist(healer, target) > POTIONS.bomb.castRange) return null;
   return { kind: 'bomb', x: target.x, y: target.y };
 }
