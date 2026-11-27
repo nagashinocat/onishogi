@@ -294,3 +294,92 @@ for (const role of ['melee', 'balance', 'ranged', 'healer']) {
     test(`必殺技の鏡写し：${ULTIMATES[role].id}（${mapId}）`, () => mirrorRun(role, mapId));
   }
 }
+
+// ---- 最終レビューの修正（I2・I3・I6・百発万中の stepBattle 経由） ----
+test('戦場の天使：よみがえった鬼の動きの計略（route・待ち伏せ・maneuvers・hidden・firstHit）はすべて消える', () => {
+  const b = createBattle(mk('healer'));
+  const v = u(b, 'red', 8);
+  v.route = [{ x: 3, y: 30 }];
+  v.routeProg = { head: v.route[0], best: 5, stall: 3 };
+  v.holdUntil = 600;
+  v.effects.push({ kind: 'hidden', value: 2, untilTick: 999, source: 'fukuhei' });
+  v.effects.push({ kind: 'firstHit', value: 2, untilTick: 999, source: 'fukuhei' });
+  const other = u(b, 'red', 0);
+  b.maneuvers = [
+    { id: 'fukuhei', unitId: v.id, end: { x: 3, y: 30 }, startTick: 0, phase: 'hold', holdStart: 5 },
+    { id: 'kishuu', unitId: other.id, end: { x: 1, y: 34 }, startTick: 0, phase: 'move' },
+  ];
+  kill(b, v, 20);
+  b.tick = 21;
+  assert.equal(applyUltimateOrder(b, 'red', ult('healer')), 'ok');
+  assert.equal(v.alive, true);
+  assert.deepEqual(b.maneuvers.map((m) => m.unitId), [other.id]);
+  assert.deepEqual(v.route, []);
+  assert.equal(v.routeProg, null);
+  assert.equal(v.holdUntil, 0);
+  assert.deepEqual(v.effects, []);
+  assert.equal(v.hiddenRadius, null);
+  assert.equal(v.firstHitMul, 1);
+  stepBattle(b, {});
+  assert.equal(v.hiddenRadius, null);
+  assert.equal(v.holdUntil, 0);
+});
+
+test('戦場の天使：軍師はよみがえらせない（ほかにいなければ no-target）', () => {
+  const b = createBattle(mk('healer', 'heigen', { strategist: 8 }));
+  const st = u(b, 'red', 8);
+  assert.equal(st.isStrategist, true);
+  kill(b, st, 30);
+  assert.equal(applyUltimateOrder(b, 'red', ult('healer')), 'no-target');
+  const v = u(b, 'red', 9);
+  kill(b, v, 10);
+  assert.equal(applyUltimateOrder(b, 'red', ult('healer')), 'ok');
+  assert.equal(v.alive, true);
+  assert.equal(st.alive, false);
+});
+
+test('戦場の天使：ultimate の出来事に、よみがえった鬼の id と位置が入る', () => {
+  const b = createBattle(mk('healer'));
+  const v = u(b, 'red', 9);
+  kill(b, v, 10);
+  b.tick = 11;
+  assert.equal(applyUltimateOrder(b, 'red', ult('healer')), 'ok');
+  const e = b.events.at(-1);
+  assert.deepEqual(e, { tick: 11, type: 'ultimate', team: 'red', id: 'tenshi', revived: v.id, x: v.x, y: v.y });
+});
+
+test('百発万中：stepBattle の指示から一斉射撃が当たり、両軍同時でも鏡写し', () => {
+  const b = createBattle(mk('ranged'));
+  // 弓（slot 0〜6）は x = 4,6,…,16 に並び、同じ x の 12m 先に相手の弓がいる（通常の射程9は届かない、×1.5 なら届く）
+  for (const x of b.units) {
+    const rx = 4 + x.slot * 2;
+    const ry = x.slot < 7 ? 14 : 4;
+    if (x.team === 'red') { x.x = rx; x.y = ry; } else { x.x = 20 - rx; x.y = 40 - ry; }
+    x.prevX = x.x; x.prevY = x.y;
+  }
+  const expected = new Map();
+  for (let s = 0; s < 7; s++) {
+    const r = u(b, 'red', s);
+    const foe = b.units.find((x) => x.team === 'blue' && x.x === r.x && x.y === 26);
+    expected.set(r.id, { to: foe.id, amount: damage(r, foe) * 2 });
+  }
+  const o = { tick: 0, kind: 'ultimate', role: 'ranged' };
+  const res = stepBattle(b, { red: [o], blue: [o] });
+  assert.deepEqual(res.accepted.map((a) => a.status), ['ok', 'ok']);
+  const hits = b.events.filter((e) => e.tick === 0 && e.type === 'attack');
+  for (const [from, want] of expected) {
+    const h = hits.find((e) => e.from === from);
+    assert.ok(h, `red ${from} fired`);
+    assert.equal(h.to, want.to);
+    assert.equal(h.amount, want.amount);
+  }
+  assert.equal(hits.filter((e) => e.from >= 10).length, 7);
+  for (let t = 0; t < 30 && !b.result; t++) {
+    if (t > 0) stepBattle(b, {});
+    for (let s = 0; s < 10; s++) {
+      const r = u(b, 'red', s); const bl = u(b, 'blue', s);
+      assert.equal(bl.x, 20 - r.x); assert.equal(bl.y, 40 - r.y); assert.equal(bl.hp, r.hp, `t${t} slot ${s}`);
+    }
+  }
+  assert.ok(u(b, 'blue', 0).hp < u(b, 'blue', 0).maxHp);
+});

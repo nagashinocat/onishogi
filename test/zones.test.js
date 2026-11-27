@@ -77,3 +77,21 @@ test('inZone：種類・位置・チームで判定', () => {
   tickZones(b); // smoke は何もしないが期限までは残る
   assert.equal(b.zones.length, 1);
 });
+
+test('addZone はゾーンに id を付ける（1, 2, …）', () => {
+  const b = mkBattle([]);
+  addZone(b, zone('fire', 'red'));
+  addZone(b, zone('smoke', 'blue'));
+  assert.deepEqual(b.zones.map((z) => z.id), [1, 2]);
+});
+
+test('dps のない火・毒ゾーンはダメージ0（NaN にならない）', () => {
+  const a = mk('blue', 10, 10);
+  const hp = a.hp;
+  const b = mkBattle([a]);
+  addZone(b, zone('fire', 'red', { dps: undefined }));
+  addZone(b, zone('poison', 'red', { dps: undefined }));
+  tickZones(b);
+  assert.equal(a.hp, hp);
+  assert.equal(a.alive, true);
+});

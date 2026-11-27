@@ -92,7 +92,7 @@ test('火計：60刻み後に発動し、味方は燃えない', () => {
   b.tick = 60;
   tickSchemes(b);
   assert.deepEqual(b.events.at(-1), { tick: 60, type: 'scheme', team: 'red', id: 'kakei', x: 10, y: 20 });
-  assert.deepEqual(b.zones, [{ kind: 'fire', team: 'red', x: 10, y: 20, radius: 4, untilTick: 160, dps: 8, source: 'kakei' }]);
+  assert.deepEqual(b.zones, [{ kind: 'fire', team: 'red', x: 10, y: 20, radius: 4, untilTick: 160, dps: 8, source: 'kakei', id: 1 }]);
   assert.equal(b.units[6].hp, ROLE_STATS.melee.hp - 8 / 20);
   assert.equal(b.units[7].hp, ROLE_STATS.melee.hp - 8 / 20);
   assert.equal(b.units[8].hp, ROLE_STATS.melee.hp); // 半径4の外

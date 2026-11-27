@@ -59,6 +59,7 @@ export function createBattle(input) {
     zones: [],
     objects: [],
     objectSeq: 0,
+    zoneSeq: 0,
     pendingSchemes: [],
     maneuvers: [],
     ultimateUsed: { red: false, blue: false },

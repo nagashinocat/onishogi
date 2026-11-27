@@ -95,7 +95,7 @@ test('吹き飛ばしは壁の手前で止まる', () => {
 test('煙幕：半径4の煙ゾーンを160刻み', () => {
   const b = setup('enmaku');
   fire(b, 10, 20, 40);
-  assert.deepEqual(b.zones, [{ kind: 'smoke', team: 'red', x: 10, y: 20, radius: 4, untilTick: 200, source: 'enmaku' }]);
+  assert.deepEqual(b.zones, [{ kind: 'smoke', team: 'red', x: 10, y: 20, radius: 4, untilTick: 200, source: 'enmaku', id: 1 }]);
 });
 
 test('毒煙：煙と毒（dps 4）が同じ場所に160刻み', () => {
@@ -103,7 +103,7 @@ test('毒煙：煙と毒（dps 4）が同じ場所に160刻み', () => {
   fire(b, 10, 20, 40);
   assert.deepEqual(b.zones.map((z) => z.kind).sort(), ['poison', 'smoke']);
   const p = b.zones.find((z) => z.kind === 'poison');
-  assert.deepEqual(p, { kind: 'poison', team: 'red', x: 10, y: 20, radius: 4, untilTick: 200, dps: 4, source: 'dokuen' });
+  assert.deepEqual(p, { kind: 'poison', team: 'red', x: 10, y: 20, radius: 4, untilTick: 200, dps: 4, source: 'dokuen', id: 2 });
   assert.equal(b.zones.find((z) => z.kind === 'smoke').untilTick, 200);
   approx(b.units[4].hp, ROLE_STATS.melee.hp - 4 / 20);
 });
@@ -120,7 +120,7 @@ test('麻痺毒散布：半径3.5の敵を80刻み動けなくし、毒（dps 4�
   assert.equal(roots(b.units[6]), 0); // 3.6m
   assert.equal(roots(b.units[3]), 0); // 味方
   const z = b.zones[0];
-  assert.deepEqual(z, { kind: 'poison', team: 'red', x: 10, y: 20, radius: 3.5, untilTick: 120, dps: 4, source: 'mahi' });
+  assert.deepEqual(z, { kind: 'poison', team: 'red', x: 10, y: 20, radius: 3.5, untilTick: 120, dps: 4, source: 'mahi', id: 1 });
 });
 
 test('鬨の声：生きている味方全員に atk 1.3 を200刻み', () => {

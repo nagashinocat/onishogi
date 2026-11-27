@@ -60,7 +60,7 @@ test('落とし穴：置いた直後は何も起きず、敵が半径1.5に入�
   fire(b, 10, 20);
   assert.equal(b.objects.length, 1);
   assert.equal(b.objects[0].kind, 'trap');
-  assert.deepEqual(b.events.at(-1), { tick: 60, type: 'object', action: 'place', kind: 'trap', team: 'red', x: 10, y: 20 });
+  assert.deepEqual(b.events.at(-1), { tick: 60, type: 'object', action: 'place', kind: 'trap', team: 'red', id: 1, x: 10, y: 20 });
   // 半径1.5の外（1.8）：まだ発動しない
   b.units[4].x = 10; b.units[4].y = 21.8;
   b.units[5].x = 10; b.units[5].y = 22.1;
@@ -77,7 +77,7 @@ test('落とし穴：置いた直後は何も起きず、敵が半径1.5に入�
   const e = b.units[5].effects.find((x) => x.kind === 'root');
   assert.equal(e.untilTick, 62 + 100);
   assert.equal(b.units[6].effects.length, 0);
-  assert.deepEqual(b.events.at(-1), { tick: 62, type: 'object', action: 'trigger', kind: 'trap', team: 'red', x: 10, y: 20 });
+  assert.deepEqual(b.events.at(-1), { tick: 62, type: 'object', action: 'trigger', kind: 'trap', team: 'red', id: 1, x: 10, y: 20 });
 });
 
 test('落とし穴：味方は踏んでも発動しない', () => {
@@ -156,7 +156,7 @@ test('柵の攻撃：相手がいなければ敵の柵を、射程+0.5以内な�
   f.hp = 0;
   tickObjects(b);
   assert.equal(b.objects.length, 0);
-  assert.deepEqual(b.events.at(-1), { tick: 60, type: 'object', action: 'destroy', kind: 'fence', team: 'red', x: 10, y: 20 });
+  assert.deepEqual(b.events.at(-1), { tick: 60, type: 'object', action: 'destroy', kind: 'fence', team: 'red', id: 1, x: 10, y: 20 });
 });
 
 test('柵の攻撃：射程の外の柵は攻撃しない', () => {
@@ -348,4 +348,14 @@ test('爆ぜる柵と落とし穴が同じ刻みに点対称で壊れ・発動�
     assert.ok(seen.triggertrap >= 2, `${mapId} traps ${JSON.stringify(seen)}`);
     assert.ok(seen.destroyfence >= 2, `${mapId} fences ${JSON.stringify(seen)}`);
   }
+});
+
+test('物の出来事（place・trigger・destroy）には物の id が入る', () => {
+  const b = { tick: 0, units: [mk('melee', 'blue', 0, 10, 10)], events: [], zones: [], objects: [] };
+  const trap = placeObject(b, { kind: 'trap', team: 'red', x: 10, y: 10, radius: 1.5, effectRadius: 2, damage: 1, rootTicks: 1, source: 't', poison: null });
+  const fence = placeObject(b, { kind: 'fence', team: 'red', x: 5, y: 30, halfW: 3, halfT: 0.3, hp: 0, explode: null });
+  assert.deepEqual(b.events.filter((e) => e.action === 'place').map((e) => e.id), [trap.id, fence.id]);
+  tickObjects(b);
+  assert.equal(b.events.find((e) => e.action === 'trigger').id, trap.id);
+  assert.equal(b.events.find((e) => e.action === 'destroy').id, fence.id);
 });
