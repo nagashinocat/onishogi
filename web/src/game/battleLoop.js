@@ -19,17 +19,8 @@ export function displayOrder(myTeam, kind, x, y, extra = {}) {
   return { kind, ...extra, x: s.x, y: s.y };
 }
 
-// 台本（{ tick, ...order } の配列）から、刻みごとに指示を出す CPU。Task 8 の cpu.js が来るまでの小さな代わり
-export function scriptCpu(script = []) {
-  const byTick = new Map();
-  for (const o of Array.isArray(script) ? script : []) {
-    if (!o || !Number.isInteger(o.tick)) continue;
-    const { tick, ...order } = o;
-    if (!byTick.has(tick)) byTick.set(tick, []);
-    byTick.get(tick).push(order);
-  }
-  return { ordersAt: (tick) => byTick.get(tick) ?? [] };
-}
+// 台本の CPU は cpu.js の createCpu。前からの名前 scriptCpu も残す
+export { createCpu as scriptCpu } from './cpu.js';
 
 export function createBattleLoop({ setup, myTeam = 'red', cpu = null }) {
   const battle = createBattle(setup);

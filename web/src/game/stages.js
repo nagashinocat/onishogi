@@ -1,0 +1,157 @@
+// 5つのステージ：敵の軍（青）と、敵の指示の台本。台本の座標は青のシミュレーションの座標
+// （青の砦は (10, 38)、青の陣は y≈32 から始まり、y が小さいほうへ攻めてくる）。
+// 台本の行：{ tick, kind: 'move', x, y } / { tick, kind: 'scheme', scheme: 計略の番号, x, y } / { tick, kind: 'ultimate', role }
+// 陣形の dx・dy は青から見た向き（前が +dy）。シミュレーションが赤の点対称に写す。
+import { presetFormation } from '../../../src/sim/formations.js';
+import { deepFreeze } from '../../../src/sim/constants.js';
+
+// slots と potions の短い書き方：{ melee: [..], ... } ではなく役職の配列。ヒーラーの薬は heal、ただし potions で上書き、軍師は null
+function army({ slots, formation, general, strategist = null, schemes = [], potions = {} }) {
+  return {
+    slots,
+    formation: presetFormation(formation),
+    general,
+    strategist,
+    schemes,
+    potions: slots.map((r, i) => (r === 'healer' && i !== strategist ? potions[i] ?? 'heal' : null)),
+  };
+}
+
+const M = 'melee';
+const B = 'balance';
+const R = 'ranged';
+const H = 'healer';
+
+export const STAGES = deepFreeze([
+  {
+    id: 's1',
+    name: 'はじめての合戦',
+    mapId: 'heigen',
+    story: '見わたすかぎりの平原。小手しらべに、となり村の鬼たちが攻めてきた。まずは正面からぶつかってみよう。',
+    enemyTeam: 'blue',
+    // 素直な魚鱗。計略は使わない
+    enemy: army({
+      slots: [M, M, M, B, B, R, R, R, H, H],
+      formation: 'gyorin',
+      general: 4,
+    }),
+    script: [
+      { tick: 0, kind: 'move', x: 10, y: 27 },
+      { tick: 260, kind: 'move', x: 8, y: 24 },
+      { tick: 520, kind: 'move', x: 12, y: 20 },
+      { tick: 800, kind: 'move', x: 10, y: 2 },
+    ],
+  },
+  {
+    id: 's2',
+    name: '一本道の攻防',
+    mapId: 'tanimichi',
+    story: '岩壁にはさまれた一本道。盾の鬼たちが谷の出口に逆茂木を立て、通さぬ構えだ。',
+    enemyTeam: 'blue',
+    // 盾（バランス）が5体。将は後ろのバランス
+    enemy: army({
+      slots: [B, B, R, R, B, B, M, B, H, H],
+      formation: 'kakuyoku',
+      general: 1,
+      strategist: 9,
+      schemes: [{ id: 'sakamogi', slots: [4, 5, 7] }],
+    }),
+    script: [
+      { tick: 0, kind: 'move', x: 10, y: 30 },
+      // 谷の出口（青の側）を柵でふさぐ
+      { tick: 40, kind: 'scheme', scheme: 0, x: 10, y: 25.5 },
+      { tick: 400, kind: 'move', x: 9, y: 30.5 },
+      { tick: 700, kind: 'move', x: 11, y: 30 },
+      // 長く持ちこたえたら打って出る
+      { tick: 1500, kind: 'move', x: 10, y: 2 },
+    ],
+  },
+  {
+    id: 's3',
+    name: '見下ろす弓',
+    mapId: 'takadai',
+    story: '戦場の両側に高台がある。敵は弓の鬼を集め、自分の側の高台に陣どった。高いところからの矢は遠くまで届く。',
+    enemyTeam: 'blue',
+    // 弓（遠距離）が4体。後ろの列に並べ、高台の上から撃つ
+    enemy: army({
+      slots: [M, M, B, B, B, R, R, R, R, H],
+      formation: 'gyorin',
+      general: 3,
+      strategist: 9,
+      schemes: [{ id: 'rakuseki', slots: [0, 1] }],
+    }),
+    script: [
+      // 青の側の高台（x 12〜18、y 23〜27）へ
+      { tick: 0, kind: 'move', x: 15, y: 27.5 },
+      // 高台のふもとに寄ってきた相手へ落石（詠唱 3 秒）
+      { tick: 80, kind: 'scheme', scheme: 0, x: 15, y: 22 },
+      { tick: 500, kind: 'move', x: 13, y: 25 },
+      { tick: 1000, kind: 'move', x: 10, y: 2 },
+    ],
+  },
+  {
+    id: 's4',
+    name: '森にひそむもの',
+    mapId: 'mori',
+    story: '深い森が戦場をおおう。木々のあいだに何かがひそんでいる……。森の中では、近づくまで敵の姿が見えない。',
+    enemyTeam: 'blue',
+    enemy: army({
+      slots: [M, M, M, M, B, B, R, R, R, H],
+      formation: 'gyorin',
+      general: 5,
+      strategist: 9,
+      schemes: [
+        { id: 'fukuhei', slots: [1, 2] },
+        { id: 'kakei', slots: [6, 7, 8] },
+        { id: 'kishuu', slots: [0, 3] },
+      ],
+    }),
+    script: [
+      { tick: 0, kind: 'move', x: 10, y: 26 },
+      // 森の中ほどに伏兵をひそませる
+      { tick: 10, kind: 'scheme', scheme: 0, x: 10, y: 22 },
+      // 森に入ってきた相手を焼く（森では火が大きく広がる）
+      { tick: 60, kind: 'scheme', scheme: 1, x: 10, y: 18 },
+      // 森の端をまわって、砦へ奇襲
+      { tick: 160, kind: 'scheme', scheme: 2, x: 4, y: 24 },
+      { tick: 240, kind: 'move', x: 10, y: 2 },
+      { tick: 540, kind: 'move', x: 10, y: 2 },
+    ],
+  },
+  {
+    id: 's5',
+    name: '水の陣',
+    mapId: 'kawa',
+    story: '大きな川をはさんでのにらみ合い。川の中では足が遅くなる。敵の軍師は水の流れを知りつくしているという。',
+    enemyTeam: 'blue',
+    // 近接5体（将を除く）でバーサーカー。薬師3体で毒煙
+    enemy: army({
+      slots: [M, M, M, M, B, M, H, H, H, H],
+      formation: 'gyorin',
+      general: 4,
+      strategist: 9,
+      potions: { 8: 'poison' },
+      schemes: [
+        { id: 'mizuzeme', slots: [0, 1, 2] },
+        { id: 'dokuen', slots: [6, 7, 8] },
+      ],
+    }),
+    script: [
+      { tick: 0, kind: 'move', x: 10, y: 26 },
+      // 川を渡ってくる相手を押し流す（詠唱が長いので早めに）
+      { tick: 20, kind: 'scheme', scheme: 0, x: 10, y: 20 },
+      // 手前の岸に毒煙
+      { tick: 60, kind: 'scheme', scheme: 1, x: 10, y: 17.5 },
+      // 近接がそろっているうちに必殺技（使えなければ少し待ってもう一度）
+      { tick: 160, kind: 'ultimate', role: 'melee' },
+      { tick: 200, kind: 'ultimate', role: 'melee' },
+      { tick: 200, kind: 'move', x: 10, y: 2 },
+      { tick: 240, kind: 'ultimate', role: 'melee' },
+      { tick: 500, kind: 'move', x: 10, y: 2 },
+    ],
+  },
+]);
+
+export function stageById(id) {
+  return STAGES.find((s) => s.id === id) ?? null;
+}

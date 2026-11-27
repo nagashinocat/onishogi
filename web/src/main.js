@@ -26,6 +26,12 @@ if (import.meta.env.DEV && query.get('view') === 'scene') {
 } else if (import.meta.env.DEV && query.get('view') === 'strategy') {
   // 開発用：作戦画面をすぐ開く（&map=...&team=blue&bad=1）
   import('./dev/strategyView.js').then((m) => m.mount(query));
+} else if (import.meta.env.DEV && (query.get('view') === 'title' || query.get('view') === 'stages')) {
+  // 開発用：タイトル／ステージ選択（&clear=s1,s2 でクリアの印をつけてから開く）
+  import('./game/clears.js').then(({ markCleared }) => {
+    for (const id of (query.get('clear') || '').split(',').filter(Boolean)) markCleared(id);
+    showScreen(query.get('view') === 'title' ? 'title' : 'stageSelect', { onReady: () => { window.__ready = true; } });
+  });
 } else {
   showScreen('title');
 }

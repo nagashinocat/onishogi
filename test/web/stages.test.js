@@ -1,0 +1,132 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { STAGES, stageById } from '../../web/src/game/stages.js';
+import { PLAYER_TRIALS, runStageTrial } from '../../web/src/game/stageTrials.js';
+import { createCpu } from '../../web/src/game/cpu.js';
+import { validateArmy } from '../../src/sim/army.js';
+import { ultimateRole } from '../../src/sim/ultimates.js';
+import { SCHEMES } from '../../src/sim/schemes.js';
+import { MAPS } from '../../src/sim/maps.js';
+import { TIME_LIMIT_TICKS } from '../../src/sim/constants.js';
+import { createMemoryStorage, loadClears, markCleared } from '../../web/src/game/clears.js';
+
+test('ステージは5つで、戦場は平原・谷道・高台・森・川の順', () => {
+  assert.equal(STAGES.length, 5);
+  assert.deepEqual(STAGES.map((s) => s.mapId), ['heigen', 'tanimichi', 'takadai', 'mori', 'kawa']);
+  for (const s of STAGES) {
+    assert.ok(Object.hasOwn(MAPS, s.mapId));
+    assert.equal(s.enemyTeam, 'blue');
+    assert.equal(typeof s.name, 'string');
+    assert.ok(s.story.length > 0);
+    assert.equal(stageById(s.id), s);
+  }
+  assert.equal(new Set(STAGES.map((s) => s.id)).size, 5);
+});
+
+test('5つのステージの敵軍はすべて validateArmy を通る', () => {
+  for (const s of STAGES) assert.deepEqual(validateArmy(s.enemy), { ok: true, errors: [] }, s.id);
+});
+
+test('台本の計略の番号と必殺技の役職は、その軍で使える', () => {
+  for (const s of STAGES) {
+    for (const o of s.script) {
+      assert.ok(Number.isInteger(o.tick) && o.tick >= 0 && o.tick < TIME_LIMIT_TICKS, `${s.id} tick`);
+      assert.ok(['move', 'scheme', 'ultimate'].includes(o.kind), `${s.id} kind`);
+      if (o.kind !== 'ultimate') {
+        assert.ok(o.x >= 0 && o.x <= 20 && o.y >= 0 && o.y <= 40, `${s.id} point`);
+      }
+      if (o.kind === 'scheme') {
+        const entry = s.enemy.schemes[o.scheme];
+        assert.ok(entry, `${s.id} scheme index ${o.scheme}`);
+        const maps = SCHEMES[entry.id].maps;
+        assert.ok(!maps || maps.includes(s.mapId), `${s.id} ${entry.id} map`);
+      }
+      if (o.kind === 'ultimate') assert.equal(o.role, ultimateRole(s.enemy), `${s.id} ultimate role`);
+    }
+    // 計略は1回ずつ
+    const used = s.script.filter((o) => o.kind === 'scheme').map((o) => o.scheme);
+    assert.equal(new Set(used).size, used.length, `${s.id} scheme twice`);
+  }
+});
+
+test('ステージの特色：1は計略なし、2は逆茂木、4は伏兵と火計、5は水攻め・毒煙・必殺技', () => {
+  const ids = (s) => s.script.filter((o) => o.kind === 'scheme').map((o) => s.enemy.schemes[o.scheme].id);
+  const [s1, s2, s3, s4, s5] = STAGES;
+  assert.deepEqual(s1.enemy.schemes, []);
+  assert.deepEqual(ids(s1), []);
+  assert.ok(ids(s2).includes('sakamogi'));
+  assert.ok(s2.enemy.slots.filter((r) => r === 'balance').length >= 4);
+  assert.ok(s3.enemy.slots.filter((r) => r === 'ranged').length >= 4);
+  assert.ok(ids(s4).includes('fukuhei') && ids(s4).includes('kakei'));
+  assert.ok(ids(s5).includes('mizuzeme') && ids(s5).includes('dokuen'));
+  assert.ok(s5.script.some((o) => o.kind === 'ultimate'));
+  for (const s of STAGES) assert.ok(s.script.filter((o) => o.kind === 'move').length >= 2, `${s.id} moves`);
+});
+
+test('CPU は刻みが一致した指示だけを返す（tick は取りのぞく）', () => {
+  const script = [
+    { tick: 0, kind: 'move', x: 10, y: 30 },
+    { tick: 5, kind: 'scheme', scheme: 0, x: 10, y: 25 },
+    { tick: 5, kind: 'move', x: 10, y: 20 },
+    { tick: 9, kind: 'ultimate', role: 'melee' },
+  ];
+  const cpu = createCpu(script);
+  assert.deepEqual(cpu.ordersAt(0), [{ kind: 'move', x: 10, y: 30 }]);
+  assert.deepEqual(cpu.ordersAt(1), []);
+  assert.deepEqual(cpu.ordersAt(5), [{ kind: 'scheme', scheme: 0, x: 10, y: 25 }, { kind: 'move', x: 10, y: 20 }]);
+  assert.deepEqual(cpu.ordersAt(9), [{ kind: 'ultimate', role: 'melee' }]);
+  assert.deepEqual(cpu.ordersAt(10), []);
+  // 同じ刻みを何度聞いても同じ。返した配列を書き換えても台本は変わらない
+  cpu.ordersAt(0)[0].x = 99;
+  assert.deepEqual(cpu.ordersAt(0), [{ kind: 'move', x: 10, y: 30 }]);
+  script[0].x = 77;
+  assert.deepEqual(cpu.ordersAt(0), [{ kind: 'move', x: 10, y: 30 }]);
+});
+
+test('CPU は壊れた台本の行を無視する', () => {
+  const cpu = createCpu([null, 3, { kind: 'move', x: 1, y: 2 }, { tick: 1.5, kind: 'move' }, { tick: 2, kind: 'move', x: 1, y: 2 }]);
+  assert.deepEqual(cpu.ordersAt(2), [{ kind: 'move', x: 1, y: 2 }]);
+  assert.deepEqual(createCpu(undefined).ordersAt(0), []);
+});
+
+test('クリアの印：保存して読み出せる。保存先が投げても落ちない', () => {
+  const mem = createMemoryStorage();
+  assert.deepEqual(loadClears(mem), []);
+  markCleared('s1', mem);
+  markCleared('s1', mem);
+  markCleared('s3', mem);
+  assert.deepEqual(loadClears(mem), ['s1', 's3']);
+  const broken = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
+  assert.deepEqual(loadClears(broken), []);
+  assert.doesNotThrow(() => markCleared('s2', broken));
+  mem.setItem('oni-gassen.clears', '{bad json');
+  assert.deepEqual(loadClears(mem), []);
+  mem.setItem('oni-gassen.clears', JSON.stringify(['s1', 42, 's2']));
+  assert.deepEqual(loadClears(mem), ['s1', 's2']);
+});
+
+// 各ステージは、ふつうに組んだ軍（作戦画面の最初の軍や陣形の型を変えたもの）のどれかで勝てる
+for (const stage of STAGES) {
+  test(`${stage.id}「${stage.name}」は、ふつうの軍のどれかで勝てる`, () => {
+    let won = null;
+    for (const trial of PLAYER_TRIALS) {
+      const r = runStageTrial(stage, trial, 1);
+      if (r.winner === 'red') { won = trial.id; break; }
+    }
+    assert.ok(won, `${stage.id}: no reasonable army wins`);
+  });
+}
+
+test('クリアの印：ふだんの保存先（localStorage）にも書きこむ', () => {
+  const mem = createMemoryStorage();
+  const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { value: mem, configurable: true, writable: true });
+  try {
+    markCleared('s4');
+    assert.deepEqual(JSON.parse(mem.getItem('oni-gassen.clears')), ['s4']);
+    assert.ok(loadClears().includes('s4'));
+  } finally {
+    if (before) Object.defineProperty(globalThis, 'localStorage', before);
+    else delete globalThis.localStorage;
+  }
+});

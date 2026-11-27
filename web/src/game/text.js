@@ -65,3 +65,16 @@ const ORDER_STATUS = {
   'no-target': '必殺技を使える相手がいません',
 };
 export const orderStatusText = (s) => (Object.hasOwn(ORDER_STATUS, s) ? ORDER_STATUS[s] : '指示を受け付けられませんでした');
+
+// 試合の決まり手（battle.result.reason）。outcome は自分から見た 'win' | 'lose' | 'draw'
+const RESULT_REASONS = {
+  general: ['敵の将を討ちとった！', '将が討たれた……'],
+  fort: ['敵の砦を落とした！', '砦を落とされた……'],
+  annihilation: ['敵を全滅させた！', '全滅してしまった……'],
+  timeout: ['時間切れ。残りの体力で上回った', '時間切れ。残りの体力で負けた'],
+};
+export function resultReasonText(reason, outcome) {
+  if (reason === 'mutual') return '両軍が同時にくずれた';
+  if (outcome === 'draw') return reason === 'timeout' ? '時間切れ。残りの体力が同じだった' : '';
+  return Object.hasOwn(RESULT_REASONS, reason) ? RESULT_REASONS[reason][outcome === 'win' ? 0 : 1] : '';
+}

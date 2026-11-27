@@ -4,6 +4,7 @@
 //   node tools/screenshot.mjs --rig            # 鬼の骨入り：rig-poses / rig-poses2 / rig-potions / rig-weights / rig-battle(赤・青) / rig-fallback
 //   node tools/screenshot.mjs --battle         # 戦闘画面（デモの軍）：battle-red / battle-blue / battle-start / battle-takadai-blue
 //   node tools/screenshot.mjs --strategy       # 作戦画面：strategy-default / -sheet / -assign / -error
+//   node tools/screenshot.mjs --menu           # タイトルとステージ選択：title / stages（其の一・二をクリア済みで）
 //   node tools/screenshot.mjs "<query>" out.png  # 任意のクエリ(例 "view=scene&map=kawa")を撮って保存
 import puppeteer from 'puppeteer-core';
 import { createServer } from 'vite';
@@ -143,6 +144,16 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     });
     for (const name of names) {
       const f = resolve(outDir, `strategy-${name}.png`);
+      await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
+      renameSync(`${f}.tmp`, f);
+    }
+  } else if (mode === '--menu') {
+    const shots = [['view=title', 'title'], ['view=stages&clear=s1,s2', 'stages']];
+    await withBrowser(async ({ url, browser }) => {
+      for (const [q, name] of shots) await shoot(browser, url, q, resolve(outDir, `${name}.png`));
+    });
+    for (const [, name] of shots) {
+      const f = resolve(outDir, `${name}.png`);
       await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
       renameSync(`${f}.tmp`, f);
     }

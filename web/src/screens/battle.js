@@ -7,7 +7,8 @@
 import * as THREE from 'three';
 import '../ui/battle.css';
 import { showScreen } from '../router.js';
-import { createBattleLoop, scriptCpu, displayOrder, controlsState } from '../game/battleLoop.js';
+import { createBattleLoop, displayOrder, controlsState } from '../game/battleLoop.js';
+import { createCpu } from '../game/cpu.js';
 import { fromSim, snapOrder } from '../game/coords.js';
 import { orderStatusText } from '../game/text.js';
 import { createScene, TEAM_COLORS, HIGH_HEIGHT } from '../render/scene.js';
@@ -190,7 +191,7 @@ export function mount(root, params = {}) {
 
   let loop;
   try {
-    const cpu = params.cpu ?? scriptCpu(params.cpuScript ?? []);
+    const cpu = params.cpu ?? createCpu(params.cpuScript ?? params.stage?.script ?? []);
     loop = createBattleLoop({ setup, myTeam, cpu });
   } catch (e) {
     console.error(e);
@@ -205,7 +206,7 @@ export function mount(root, params = {}) {
   on(document, 'gesturestart', stop, { passive: false });
   on(screen, 'dblclick', stop);
   const { battle } = loop;
-  const autoOrders = params.autoOrders ? scriptCpu(params.autoOrders) : null;
+  const autoOrders = params.autoOrders ? createCpu(params.autoOrders) : null;
 
   let sc = null, units = null, fx = null, markers = null;
   let prev = snapshotUnits(battle.units), curr = prev;
