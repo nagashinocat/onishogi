@@ -1,0 +1,171 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ROLE_STATS } from '../src/sim/constants.js';
+import { MAPS } from '../src/sim/maps.js';
+import { SCHEMES, applySchemeOrder, tickSchemes } from '../src/sim/schemes.js';
+import { resolveAttacks } from '../src/sim/combat.js';
+import { moveToward } from '../src/sim/movement.js';
+
+let nextId = 0;
+const mk = (role, team, slot, x, y, o = {}) => {
+  const st = ROLE_STATS[role];
+  return {
+    id: nextId++, team, slot, role, x, y,
+    hp: st.hp, maxHp: st.hp, baseMaxHp: st.hp, atk: st.atk, baseAtk: st.atk,
+    range: st.range, speed: st.speed, attackTicks: st.attackTicks,
+    kills: 0, scale: 1, isGeneral: false, isStrategist: false, alive: true,
+    busyUntil: 0, attackReadyAt: 0, lastDamageDealtAt: -Infinity, slowUntil: 0,
+    bonuses: [], atkMul: 1, takenMul: 1, ...o,
+  };
+};
+
+// red: slot0..2 弓, slot3,4 近接, slot5 軍師。blue: 敵が数体
+function setup() {
+  nextId = 0;
+  const units = [
+    mk('ranged', 'red', 0, 5, 5), mk('ranged', 'red', 1, 6, 5), mk('ranged', 'red', 2, 7, 5),
+    mk('melee', 'red', 3, 8, 5), mk('melee', 'red', 4, 9, 5),
+    mk('balance', 'red', 5, 10, 5, { isStrategist: true, atk: 0, baseAtk: 0 }),
+    mk('melee', 'blue', 0, 10, 20), mk('melee', 'blue', 1, 12, 20), mk('melee', 'blue', 2, 10, 30),
+  ];
+  const army = {
+    schemes: [{ id: 'kakei', slots: [0, 1, 2] }, { id: 'rakuseki', slots: [3, 4] }],
+    strategist: 5,
+  };
+  return {
+    tick: 0, map: MAPS.heigen, units, events: [],
+    forts: { red: { hp: 600 }, blue: { hp: 600 } },
+    armies: { red: army, blue: { schemes: [], strategist: null } },
+    schemeUsed: { red: [false, false], blue: [] },
+    pendingSchemes: [], fireZones: [],
+  };
+}
+const cast = (b, scheme, x, y) => ({ tick: b.tick, kind: 'scheme', scheme, x, y });
+
+test('計略：軍師が死んでいたら no-strategist', () => {
+  const b = setup();
+  b.units[5].alive = false;
+  assert.equal(applySchemeOrder(b, 'red', cast(b, 0, 10, 20)), 'no-strategist');
+  assert.equal(b.pendingSchemes.length, 0);
+  const b2 = setup();
+  b2.armies.red.strategist = null;
+  assert.equal(applySchemeOrder(b2, 'red', cast(b2, 0, 10, 20)), 'no-strategist');
+});
+
+test('計略：割り振った弓が1体死んでいたら unit-lost', () => {
+  const b = setup();
+  b.units[1].alive = false;
+  assert.equal(applySchemeOrder(b, 'red', cast(b, 0, 10, 20)), 'unit-lost');
+  assert.equal(b.schemeUsed.red[0], false);
+  assert.equal(b.units[0].busyUntil, 0);
+});
+
+test('計略：2回目は used。存在しない番号は bad-index', () => {
+  const b = setup();
+  assert.equal(applySchemeOrder(b, 'red', cast(b, 0, 10, 20)), 'ok');
+  assert.equal(applySchemeOrder(b, 'red', cast(b, 0, 10, 20)), 'used');
+  assert.equal(applySchemeOrder(b, 'red', cast(b, 2, 10, 20)), 'bad-index');
+  assert.equal(applySchemeOrder(b, 'red', cast(b, -1, 10, 20)), 'bad-index');
+  assert.equal(applySchemeOrder(b, 'blue', cast(b, 0, 10, 20)), 'bad-index');
+});
+
+test('ok：busyUntil と予約とイベント', () => {
+  const b = setup();
+  b.tick = 10;
+  assert.equal(applySchemeOrder(b, 'red', cast(b, 0, 10, 20)), 'ok');
+  assert.deepEqual(b.units.slice(0, 3).map((u) => u.busyUntil), [70, 70, 70]);
+  assert.equal(b.units[3].busyUntil, 0);
+  assert.deepEqual(b.pendingSchemes, [{ team: 'red', scheme: 0, id: 'kakei', x: 10, y: 20, fireTick: 70 }]);
+  assert.equal(b.schemeUsed.red[0], true);
+  assert.deepEqual(b.events, [{ tick: 10, type: 'scheme-cast', team: 'red', id: 'kakei', x: 10, y: 20 }]);
+});
+
+test('火計：60刻み後に発動し、味方は燃えない', () => {
+  const b = setup();
+  const ally = mk('melee', 'red', 6, 10.5, 20);
+  b.units.push(ally);
+  applySchemeOrder(b, 'red', cast(b, 0, 10, 20));
+  b.tick = 59;
+  tickSchemes(b);
+  assert.equal(b.units[6].hp, 120);
+  assert.equal(b.fireZones.length, 0);
+  b.tick = 60;
+  tickSchemes(b);
+  assert.deepEqual(b.events.at(-1), { tick: 60, type: 'scheme', team: 'red', id: 'kakei', x: 10, y: 20 });
+  assert.deepEqual(b.fireZones, [{ team: 'red', x: 10, y: 20, untilTick: 160 }]);
+  assert.equal(b.units[6].hp, 120 - 8 / 20);
+  assert.equal(b.units[7].hp, 120 - 8 / 20);
+  assert.equal(b.units[8].hp, 120); // 半径4の外
+  assert.equal(ally.hp, 120);
+  b.tick = 160;
+  tickSchemes(b);
+  assert.equal(b.fireZones.length, 0);
+  assert.ok(Math.abs(b.units[6].hp - (120 - 16 / 20)) < 1e-9); // 160 の刻みまで燃えて、その後に消える
+  b.tick = 161;
+  tickSchemes(b);
+  assert.ok(Math.abs(b.units[6].hp - (120 - 16 / 20)) < 1e-9);
+});
+
+test('落石：一度に60ダメージ、遅くする', () => {
+  const b = setup();
+  applySchemeOrder(b, 'red', cast(b, 1, 10, 20));
+  b.tick = 60;
+  tickSchemes(b);
+  assert.equal(b.units[6].hp, 60);
+  assert.equal(b.units[7].hp, 60);
+  assert.equal(b.units[8].hp, 120);
+});
+
+test('計略中の鬼は busyUntil まで動かず攻撃しない', () => {
+  const b = setup();
+  b.units.push(mk('melee', 'blue', 3, 5, 6)); // 弓0の目の前
+  applySchemeOrder(b, 'red', cast(b, 0, 10, 20));
+  const archer = b.units[0];
+  const x0 = archer.x, y0 = archer.y;
+  b.tick = 30;
+  moveToward(archer, { x: 5, y: 15 }, b.map, 0.05, 30);
+  assert.equal(archer.x, x0);
+  assert.equal(archer.y, y0);
+  b.units = b.units.filter((u) => u.team === 'red' || u.id === 9);
+  const foe = b.units.find((u) => u.team === 'blue');
+  resolveAttacks(b);
+  assert.equal(b.events.filter((e) => e.type === 'attack' && e.from === archer.id).length, 0);
+  assert.ok(foe.hp <= 120);
+  b.tick = 60;
+  moveToward(archer, { x: 5, y: 15 }, b.map, 0.05, 60);
+  assert.ok(archer.y > y0);
+});
+
+test('落石は遅くする（slowUntil）', () => {
+  const b = setup();
+  applySchemeOrder(b, 'red', cast(b, 1, 10, 20));
+  b.tick = 60;
+  tickSchemes(b);
+  assert.equal(b.units[6].slowUntil, 120);
+  assert.equal(b.units[8].slowUntil, 0);
+});
+
+test('計略で倒しても kill は from null で、誰も成長しない', () => {
+  const b = setup();
+  b.units[6].hp = 30;
+  applySchemeOrder(b, 'red', cast(b, 1, 10, 20));
+  b.tick = 60;
+  tickSchemes(b);
+  assert.equal(b.units[6].alive, false);
+  assert.equal(b.units[6].hp, 0);
+  assert.deepEqual(b.events.at(-1), { tick: 60, type: 'kill', from: null, to: b.units[6].id });
+  assert.ok(b.units.every((u) => u.kills === 0 && u.scale === 1));
+});
+
+test('予約は軍師が途中で死んでも発動する', () => {
+  const b = setup();
+  applySchemeOrder(b, 'red', cast(b, 1, 10, 20));
+  b.units[5].alive = false;
+  b.tick = 60;
+  tickSchemes(b);
+  assert.equal(b.units[6].hp, 60);
+});
+
+test('SCHEMES データ', () => {
+  assert.equal(SCHEMES.kakei.dps, 8);
+});

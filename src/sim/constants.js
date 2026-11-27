@@ -29,3 +29,6 @@ export const GROWTH = { perKill: 0.1, scalePerKill: 0.08, maxKills: 5 };
 
 // ヒーラーの薬エリア。perSec は1秒あたりの回復量
 export const HEAL = { castRange: 6, radius: 3, perSec: 6, durationTicks: 80, cooldownTicks: 120 };
+
+// 将のボーナスの条件。距離は中心間（m）
+export const BONUS_RULES = { loneRadius: 5, nearEnemyRadius: 3, ambushIdleTicks: 100, assassinRedY: 30, assassinBlueY: 10 };
