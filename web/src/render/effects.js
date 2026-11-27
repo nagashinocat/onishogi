@@ -786,6 +786,10 @@ export function createEffects(target, viewTeam = 'red') {
   }
 
   // ---- イベント ----
+  // いま見えている敵の id（onEvents で受けとる。null ならすべて見える）
+  let visibleEnemies = null;
+  const seen = (u) => u.team === own || !visibleEnemies || visibleEnemies.has(u.id);
+
   function schemeFire(battle, e) {
     const def = SCHEMES[e.id];
     if (!def) return;
@@ -806,7 +810,7 @@ export function createEffects(target, viewTeam = 'red') {
         addGround({ color: 0xe8ff6b, x: p.x, y: p.y, z: p.z, r0: 0.4, r1: def.radius, life: 0.6, op: 0.8 });
         break;
       case 'toki':
-        for (const u of battle.units) if (u.alive && u.team === e.team) pillar(battle, u, 0xffe27a);
+        for (const u of battle.units) if (u.alive && u.team === e.team && seen(u)) pillar(battle, u, 0xffe27a);
         break;
       case 'otoshiana': case 'dokuana':
         if (mine) { dustPuff(p, 1.2, 0x9a7048, 10); addGround({ color, x: p.x, y: p.y, z: p.z, r0: 0.3, r1: def.effectRadius, life: 0.5, op: 0.6 }); }
@@ -824,8 +828,11 @@ export function createEffects(target, viewTeam = 'red') {
     }
   }
 
-  function onEvents(events, battle) {
+  // events は見せてよい出来事だけ（battleLoop の shown）。hideCoords: true のものは、敵の場所を使わない（名前・当たったことだけ）。
+  // visible：いま見えている敵の id の Set（sim/visibility.js の visibleEnemyIds）。null ならすべて見える
+  function onEvents(events, battle, visible = null) {
     if (!battle) return;
+    visibleEnemies = visible;
     const byId = new Map();
     for (const u of battle.units) byId.set(u.id, u);
     for (const e of events ?? []) {
@@ -845,6 +852,7 @@ export function createEffects(target, viewTeam = 'red') {
             if (o) to = wpos(battle, o.x, o.y, 0.6);
           }
           if (!to) break;
+          if (e.hideCoords || !seen(from)) { slash(to); break; } // 見えない敵から：当たったところだけ
           if (from.role === 'ranged') {
             // キューピッド（赤）は桃色、青の弓は水色
             const color = from.team === 'red' ? 0xff7ab8 : 0x7fd4ff;
@@ -866,7 +874,7 @@ export function createEffects(target, viewTeam = 'red') {
         case 'heal-zone': {
           const h = byId.get(e.from);
           const p = wpos(battle, e.x, e.y);
-          if (h) throwPotion(wpos(battle, h.x, h.y, 1.2), p, 0x7dff9e, () => healBurst(p));
+          if (h && seen(h)) throwPotion(wpos(battle, h.x, h.y, 1.2), p, 0x7dff9e, () => healBurst(p));
           else healBurst(p);
           break;
         }
@@ -875,26 +883,31 @@ export function createEffects(target, viewTeam = 'red') {
           const p = wpos(battle, e.x, e.y);
           const poison = e.potion === 'poison';
           const land = () => (poison ? poisonBurst(p) : bombBurst(p));
-          if (h) throwPotion(wpos(battle, h.x, h.y, 1.2), p, poison ? 0xc58cff : 0xffb060, land);
+          if (h && seen(h)) throwPotion(wpos(battle, h.x, h.y, 1.2), p, poison ? 0xc58cff : 0xffb060, land);
           else land();
           break;
         }
         case 'scheme-cast': {
           banner(`${schemeName(e.id)}！`, e.team);
           const def = SCHEMES[e.id];
-          if (def && (e.team === own || !HIDDEN_FROM_ENEMY.has(e.id)) && Number.isFinite(e.x)) {
+          if (def && !e.hideCoords && (e.team === own || !HIDDEN_FROM_ENEMY.has(e.id)) && Number.isFinite(e.x)) {
             const p = wpos(battle, e.x, e.y);
             const r = def.radius ?? def.effectRadius ?? def.halfW ?? def.hiddenRadius ?? 2;
             addCastCircle(p.x, p.y, p.z, r, Math.max(0.3, def.castTicks / TICKS_PER_SEC), SCHEME_COLOR[e.id] ?? 0xffffff);
           }
           break;
         }
-        case 'scheme': schemeFire(battle, e); break;
+        case 'scheme': if (!e.hideCoords) schemeFire(battle, e); break;
         case 'ultimate': {
           ultimateFlash(e.id, e.team);
           const role = Object.keys(ULTIMATES).find((r) => ULTIMATES[r].id === e.id);
           const color = ULTIMATE_LOOK[e.id]?.color ?? 0xffffff;
-          for (const u of battle.units) if (u.alive && u.team === e.team && u.role === role && !u.isStrategist) pillar(battle, u, color);
+          // 敵の軍師がどれかは見せないので、敵はその役職の見えている全員に光を立てる
+          if (!e.hideCoords) {
+            for (const u of battle.units) {
+              if (u.alive && u.team === e.team && u.role === role && (u.team !== own || !u.isStrategist) && seen(u)) pillar(battle, u, color);
+            }
+          }
           break;
         }
         case 'object': {

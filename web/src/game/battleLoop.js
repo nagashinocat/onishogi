@@ -4,6 +4,7 @@ import { createBattle, stepBattle } from '../../../src/sim/battle.js';
 import { MOVE_ORDER_COOLDOWN, TICKS_PER_SEC, TIME_LIMIT_TICKS, FORT_HP, ULTIMATE_RULES } from '../../../src/sim/constants.js';
 import { SCHEMES } from '../../../src/sim/schemes.js';
 import { ULTIMATES, ultimateRole } from '../../../src/sim/ultimates.js';
+import { visibleEnemyIds, eventVisibleTo } from '../../../src/sim/visibility.js';
 import { snapOrder, toSim } from './coords.js';
 
 const other = (team) => (team === 'red' ? 'blue' : 'red');
@@ -40,9 +41,14 @@ export function createBattleLoop({ setup, myTeam = 'red', cpu = null }) {
     queue.push(order);
   }
 
-  // 1刻み進める。戻り値：この刻みのイベントと、自分の指示の受け付け結果
+  // 1刻み進める。戻り値：
+  //   events         … この刻みの出来事（すべて。記録や結果の画面用。描画には使わない）
+  //   shown          … 自分の軍に見せてよい出来事（見せない出来事は除き、場所を見せないものは hideCoords: true をつけた写し）
+  //   visibleEnemies … いま見えている敵の id（Set）
+  //   accepted       … 自分の指示の受け付け結果
+  // 見え方は「その刻みの」状態で決まるので、ここで stepBattle の直後に判定する
   function step() {
-    if (battle.result) { queue = []; return { events: [], accepted: [] }; }
+    if (battle.result) { queue = []; return { events: [], shown: [], visibleEnemies: visibleEnemyIds(battle, myTeam), accepted: [] }; }
     const tick = battle.tick;
     const mine = queue;
     queue = [];
@@ -51,10 +57,22 @@ export function createBattleLoop({ setup, myTeam = 'red', cpu = null }) {
     const { accepted } = stepBattle(battle, { [myTeam]: mine, [enemy]: theirs });
     const own = accepted.filter((a) => a.team === myTeam);
     for (const a of own) if (a.status === 'ok') recordedOrders.push({ tick, ...a.order });
-    return { events: battle.events.slice(from), accepted: own };
+    const events = battle.events.slice(from);
+    return { events, shown: visibleEvents(events, myTeam, battle), visibleEnemies: visibleEnemyIds(battle, myTeam), accepted: own };
   }
 
   return { step, battle, recordedOrders, pushOrder };
+}
+
+// team に見せてよい出来事だけ。場所を見せないものは hideCoords: true をつけた写しにする
+export function visibleEvents(events, team, battle) {
+  const out = [];
+  for (const e of events) {
+    const v = eventVisibleTo(e, team, battle);
+    if (!v.show) continue;
+    out.push(v.coords ? e : { ...e, hideCoords: true });
+  }
+  return out;
 }
 
 function schemeState(battle, team, entry, index) {

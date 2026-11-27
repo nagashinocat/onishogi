@@ -16,6 +16,7 @@ import { createUnitViews, snapshotUnits } from '../render/units.js';
 import { createEffects } from '../render/effects.js';
 import { getOniModels } from '../render/modelCache.js';
 import { terrainAt } from '../../../src/sim/maps.js';
+import { visibleEnemyIds } from '../../../src/sim/visibility.js';
 import { MOVE_ORDER_COOLDOWN, TICKS_PER_SEC } from '../../../src/sim/constants.js';
 
 const STEP = 1 / TICKS_PER_SEC;
@@ -211,6 +212,7 @@ export function mount(root, params = {}) {
   let acc = 0, last = null, speed = 1, paused = !!params.paused;
   let selected = null; // 場所を選んでいる計略の番号
   let pendingMove = false;
+  let visibleEnemies = visibleEnemyIds(battle, myTeam); // いま見えている敵の id
   let pendingUltimate = false; // 押した必殺技・計略が次の刻みで処理されるまで、もう一度押しても無視する
   const pendingSchemes = new Set();
   let ending = false;
@@ -369,8 +371,10 @@ export function mount(root, params = {}) {
     prev = curr;
     const r = loop.step();
     curr = snapshotUnits(battle.units);
-    fx.onEvents(r.events, battle);
-    if (collected) collected.push(...r.events);
+    // 描くのは自軍に見せてよい出来事と、見えている敵だけ（sim/visibility.js）
+    visibleEnemies = r.visibleEnemies;
+    fx.onEvents(r.shown, battle, visibleEnemies);
+    if (collected) collected.push(...r.shown);
     handleAccepted(r.accepted);
   }
 
@@ -405,7 +409,7 @@ export function mount(root, params = {}) {
       }
     }
     const alpha = battle.result ? 1 : Math.min(1, acc / STEP);
-    units.update(prev, curr, alpha, events, now);
+    units.update(prev, curr, alpha, events, now, visibleEnemies);
     fx.update(paused ? 0 : dt * speed);
     markers.update(battle, dt, now);
     sc.render(now);
@@ -435,9 +439,9 @@ export function mount(root, params = {}) {
       stepOnce(evs);
       now += STEP;
       fx.update(STEP);
-      units.update(prev, curr, 1, evs.splice(0), now);
+      units.update(prev, curr, 1, evs.splice(0), now, visibleEnemies);
     }
-    units.update(prev, curr, 1, evs, now);
+    units.update(prev, curr, 1, evs, now, visibleEnemies);
     markers.update(battle, 0, now);
     hud.loading.remove();
     setPaused(paused);

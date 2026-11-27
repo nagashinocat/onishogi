@@ -23,6 +23,7 @@ const ERRORS = {
   'bad-potions': '薬の割り当てが正しくありません',
   'too-many-poison': '毒は1体までです',
   'too-many-bomb': '火薬は1体までです',
+  'duplicate-scheme': '同じ計略は2つ入れられません',
 };
 
 export const ARMY_ERROR_CODES = Object.freeze(Object.keys(ERRORS));

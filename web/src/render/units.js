@@ -16,7 +16,8 @@ import {
 
 // モデルの高さ 1.9 → 戦場で約 2.6 m（低めの視点で顔や武器が見えるよう大きめに描く）
 export const MODEL_SCALE = 1.35;
-const IDLE_FACE_BLEND = 0.4; // 止まっているとき、カメラのほうへ振り向く割合（0..1）
+const VIS_FADE_SECONDS = 0.35; // 敵が見えなくなる・また見えるときの薄くなる時間
+const IDLE_FACE_BLEND = 0.85; // 止まっているとき、カメラのほうへ振り向く割合（0..1。1 で真正面）
 const FIGURE_H = 1.9 * MODEL_SCALE; // 大きさ1のときの頭のてっぺん（m）
 const BADGE = MODEL_SCALE / 0.72; // 体力バー・印・影の大きさ（もとの大きさ 0.72 との比、ゆるめに）
 const FEET = 0.95; // モデルの足の高さ（-0.95）を地面に合わせる
@@ -235,6 +236,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
       move: 0, groundY: null,
       action: null, hitAt: -Infinity, specialAt: null, deathAt: null, gone: false,
       face: null, faceUntil: -Infinity, fadeMat: null,
+      vis: 1, visTarget: 1, lx: u.x, ly: u.y, // 見え方（敵だけ変わる）と、最後に見えた位置
       wx: w.x, wz: w.z,
     });
   }
@@ -281,30 +283,45 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
           faceToward(v, w.x, w.z, now);
         }
       } else if (e.type === 'ultimate') {
+        // 敵の軍師がどれかは見せない（敵はその役職の全員を動かす）
         const role = ROLE_OF_ULTIMATE[e.id];
-        for (const v of views.values()) if (v.team === e.team && v.role === role && !v.isStrategist) startSpecial(v, now);
+        for (const v of views.values()) if (v.team === e.team && v.role === role && (!v.own || !v.isStrategist)) startSpecial(v, now);
       } else if (e.type === 'scheme-cast') {
-        for (const v of views.values()) if (v.team === e.team && v.isStrategist) startSpecial(v, now);
+        // 軍師の詠唱の動きは自軍だけ（敵の軍師がどれかは見せない）
+        for (const v of views.values()) if (v.own && v.team === e.team && v.isStrategist) startSpecial(v, now);
       }
     }
     lastEventTick = maxTick;
   }
 
-  // 倒れたら、その鬼だけ半透明にできるマテリアルへ差し替える
-  function beginDeath(v, now, instant) {
-    v.deathAt = instant ? now - DEATH_SECONDS : now;
-    v.action = null;
-    v.specialAt = null;
-    if (v.mark) v.mark.visible = false;
-    v.bar.visible = v.barBg.visible = false;
+  // その鬼だけ半透明にできるマテリアルへ差し替える（倒れたとき・敵が見えなくなるとき）
+  function ensureFade(v) {
+    if (v.fadeMat) return;
     // clone() では瓶の塗りかえ（onBeforeCompile）が写らないので作り直す
     v.fadeMat = v.tint ? makeBottleMaterial(v.tpl.material, v.tint) : v.tpl.material.clone();
     v.fadeMat.transparent = true;
     v.fadeMat.depthWrite = false;
     v.inst.mesh.material = v.fadeMat;
   }
+  function dropFade(v) {
+    if (!v.fadeMat) return;
+    v.inst.mesh.material = v.tpl.material;
+    v.fadeMat.dispose();
+    v.fadeMat = null;
+  }
 
-  function update(prevSnapshot, currSnapshot, alpha = 1, events = [], now = performance.now() / 1000) {
+  function beginDeath(v, now, instant) {
+    v.deathAt = instant ? now - DEATH_SECONDS : now;
+    v.action = null;
+    v.specialAt = null;
+    if (v.mark) v.mark.visible = false;
+    v.bar.visible = v.barBg.visible = false;
+    ensureFade(v);
+  }
+
+  // visibleEnemies：いま見えている敵の id の Set（sim/visibility.js の visibleEnemyIds）。null ならすべて見える。
+  // 見えない敵は薄くして消し、最後に見えた位置に置いたままにする（位置も動きも更新しない）
+  function update(prevSnapshot, currSnapshot, alpha = 1, events = [], now = performance.now() / 1000, visibleEnemies = null) {
     const dt = lastNow === null ? 0 : Math.min(0.1, Math.max(0, now - lastNow));
     lastNow = now;
     handleEvents(events, now);
@@ -315,13 +332,25 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
       const v = views.get(c.id);
       if (!v || v.gone) continue;
       const p = prevById.get(c.id) ?? c;
+      // 見え方：敵だけ。倒れた刻みは、その直前の見え方のまま（見えていたなら倒れるところを見せる）
+      if (!v.own && c.alive) v.visTarget = !visibleEnemies || visibleEnemies.has(c.id) ? 1 : 0;
+      if (revealed) v.visTarget = 1;
+      const fade = dt === 0 ? 1 : dt / VIS_FADE_SECONDS;
+      v.vis = v.visTarget > v.vis ? Math.min(v.visTarget, v.vis + fade) : Math.max(v.visTarget, v.vis - fade);
+      v.holder.visible = v.vis > 0.001;
+      const hidden = v.visTarget === 0;
+      if (hidden && !v.holder.visible) {
+        if (!c.alive) { v.gone = true; dropFade(v); } // 見えないところで倒れた鬼は、そのまま消す
+        continue;
+      }
       if (!c.alive && v.deathAt === null) beginDeath(v, now, !p.alive);
-      // 位置：前と今のあいだを補間
-      const x = lerp(p.x, c.x, a), y = lerp(p.y, c.y, a);
+      // 位置：前と今のあいだを補間（見えなくなっていく敵は、最後に見えた位置のまま）
+      const x = hidden ? v.lx : lerp(p.x, c.x, a), y = hidden ? v.ly : lerp(p.y, c.y, a);
+      v.lx = x; v.ly = y;
       const w = worldOf(x, y);
       const dx = w.x - v.wx, dz = w.z - v.wz;
       v.wx = w.x; v.wz = w.z;
-      const moving = Math.abs(c.x - p.x) + Math.abs(c.y - p.y) > 1e-4 && c.alive;
+      const moving = !hidden && Math.abs(c.x - p.x) + Math.abs(c.y - p.y) > 1e-4 && c.alive;
       const k = 1 - Math.exp(-dt * 8);
       v.move = lerp(v.move, moving ? 1 : 0, dt === 0 ? 1 : k);
       const gy = terrainAt(battle.map, x, y).high ? HIGH_HEIGHT : 0;
@@ -364,13 +393,13 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
       const death = v.deathAt === null ? null : (now - v.deathAt) / DEATH_SECONDS;
       const pose = computePose({ t: now, phase: v.phase, move: v.move, action, hit, death, special });
       applyPose(v.inst, pose, v.tpl.cfg.side);
-      if (v.fadeMat) v.fadeMat.opacity = pose.opacity;
+      if (death !== null || v.vis < 1) ensureFade(v);
+      else dropFade(v);
+      if (v.fadeMat) v.fadeMat.opacity = pose.opacity * v.vis;
       if (death !== null && death >= 1) {
         v.gone = true;
         v.holder.visible = false;
-        v.inst.mesh.material = v.tpl.material;
-        v.fadeMat.dispose();
-        v.fadeMat = null;
+        dropFade(v);
       }
     }
   }

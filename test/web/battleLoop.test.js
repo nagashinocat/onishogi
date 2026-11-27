@@ -213,3 +213,34 @@ test('必殺技の使用済みは計略とちがう言葉で出す', async () =>
   assert.equal(orderStatusText('ultimate-used'), '必殺技はもう使いました');
   assert.notEqual(orderStatusText('used'), orderStatusText('ultimate-used'));
 });
+
+test('step は相手の軍から見せてよい出来事だけを shown に入れる（秘密の計略は場所なし、敵の罠は出さない）', async () => {
+  const { visibleEnemyIds } = await import('../../src/sim/visibility.js');
+  const trapArmy = army({ schemes: [{ id: 'otoshiana', slots: [5, 6] }] });
+  for (const myTeam of ['red', 'blue']) {
+    const enemy = myTeam === 'red' ? 'blue' : 'red';
+    const cpu = scriptCpu([{ tick: 2, kind: 'scheme', scheme: 0, x: 10, y: 20 }]);
+    const loop = createBattleLoop({ setup: setup({ [enemy]: trapArmy, [myTeam]: trapArmy }), myTeam, cpu });
+    const shown = [];
+    const all = [];
+    for (let i = 0; i < 80; i++) {
+      if (i === 3) loop.pushOrder({ kind: 'scheme', scheme: 0, x: 10, y: 20 });
+      const r = loop.step();
+      assert.deepEqual([...r.visibleEnemies].sort(), [...visibleEnemyIds(loop.battle, myTeam)].sort());
+      all.push(...r.events);
+      shown.push(...r.shown);
+    }
+    const enemyCast = shown.find((e) => e.type === 'scheme-cast' && e.team === enemy);
+    assert.ok(enemyCast && enemyCast.hideCoords === true, `${myTeam}: enemy cast ${JSON.stringify(enemyCast)}`);
+    const myCast = shown.find((e) => e.type === 'scheme-cast' && e.team === myTeam);
+    assert.ok(myCast && !myCast.hideCoords);
+    assert.ok(all.some((e) => e.type === 'object' && e.kind === 'trap' && e.action === 'place' && e.team === enemy));
+    assert.ok(!shown.some((e) => e.type === 'object' && e.kind === 'trap' && e.action === 'place' && e.team === enemy));
+    assert.ok(shown.some((e) => e.type === 'object' && e.kind === 'trap' && e.action === 'place' && e.team === myTeam));
+    // 隠したもの以外は、元の出来事と同じ中身
+    for (const e of shown) {
+      const { hideCoords, ...rest } = e;
+      assert.ok(all.some((a) => JSON.stringify(a) === JSON.stringify(rest)));
+    }
+  }
+});
