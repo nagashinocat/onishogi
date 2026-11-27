@@ -1,0 +1,14 @@
+/* 開戦エフェクトのカード：下の操作のすぐ上に、小さく横に並べる（多いときは上に折り返す） */
+.op-cards {
+  position: absolute; left: 8px; right: 8px; bottom: calc(var(--band-bottom, 154px) + 8px); z-index: 25;
+  display: flex; flex-wrap: wrap-reverse; justify-content: center; gap: 8px; pointer-events: none;
+}
+.op-card {
+  width: 64px; border-radius: 12px; will-change: transform, opacity;
+  box-shadow: 0 0 0 3px var(--glow), 0 0 16px 3px var(--glow), 0 4px 10px #0005;
+}
+.op-card .kd-card { box-shadow: none; }
+.op-card .kd-name { font-size: 9px; letter-spacing: -0.02em; }
+.op-name {
+  background: #fff; border-radius: 12px; padding: 6px 4px; font-size: 11px; font-weight: 900; color: #3a3550; text-align: center;
+}

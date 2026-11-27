@@ -20,7 +20,9 @@ import { terrainAt } from '../../../src/sim/maps.js';
 import { visibleEnemyIds } from '../../../src/sim/visibility.js';
 import { MOVE_ORDER_COOLDOWN, TICKS_PER_SEC } from '../../../src/sim/constants.js';
 import { el } from '../ui/dom.js';
-import { discoveriesFromTick } from '../game/discovery.js';
+import { discoveriesFromTick, isKnown } from '../game/discovery.js';
+import { openingBonuses, knownSnapshot } from '../game/openingBonuses.js';
+import { createOpeningFx } from '../render/openingFx.js';
 import { createDiscoveryPop } from '../ui/cards.js';
 import { sfx, eventSounds } from '../audio/sfx.js';
 import { music } from '../audio/music.js';
@@ -174,6 +176,8 @@ export function mount(root, params = {}) {
   // 新しく見つけたカード（この試合）。見つけた瞬間に「新発見！」
   const discovered = [];
   const pop = createDiscoveryPop(screen);
+  // 開戦エフェクトに出すのは、開戦前に見つけてあったボーナスだけ（最初の刻みで見つかったものは「新発見！」で出る）
+  const knownAtStart = knownSnapshot(isKnown);
 
   let disposed = false;
   let raf = 0;
@@ -210,7 +214,8 @@ export function mount(root, params = {}) {
   const { battle } = loop;
   const autoOrders = params.autoOrders ? createCpu(params.autoOrders) : null;
 
-  let sc = null, units = null, fx = null, markers = null;
+  let sc = null, units = null, fx = null, markers = null, opening = null;
+  let openingDone = false;
   let prev = snapshotUnits(battle.units), curr = prev;
   let acc = 0, last = null, speed = 1, paused = !!params.paused;
   let selected = null; // 場所を選んでいる計略の番号
@@ -395,11 +400,30 @@ export function mount(root, params = {}) {
     if (!silent) playSounds(r.shown);
     if (collected) collected.push(...r.shown);
     handleAccepted(r.accepted);
+    if (!openingDone) startOpening(silent);
     try {
       const found = discoveriesFromTick({ events: r.shown, battle, myTeam });
       if (found.length) { discovered.push(...found); pop.push(found); if (!silent) sfx.play('discovery'); }
     } catch (e) {
       console.error(e); // 見つける楽しみがこわれても、戦いは続ける
+    }
+  }
+
+  // 開戦エフェクト：自軍の陣形ボーナス・将ボーナス（最初の刻みのあと1回。早送りで始めたときは出さない）
+  function lerpPos(id) {
+    const c = curr.find((u) => u.id === id);
+    if (!c || !c.alive) return null;
+    const p = prev.find((u) => u.id === id) ?? c;
+    const a = battle.result ? 1 : Math.min(1, acc / STEP);
+    return { x: p.x + (c.x - p.x) * a, y: p.y + (c.y - p.y) * a, scale: c.scale };
+  }
+  function startOpening(silent) {
+    openingDone = true;
+    if (silent) return;
+    try {
+      opening.start(battle, openingBonuses({ battle, myTeam, known: knownAtStart }), lerpPos);
+    } catch (e) {
+      console.error(e); // 演出がこわれても、戦いは続ける
     }
   }
 
@@ -440,6 +464,7 @@ export function mount(root, params = {}) {
     const alpha = battle.result ? 1 : Math.min(1, acc / STEP);
     units.update(prev, curr, alpha, events, now, visibleEnemies);
     fx.update(paused ? 0 : dt * speed);
+    opening.update(paused ? 0 : dt);
     markers.update(battle, dt, now);
     sc.render(now);
     renderHud();
@@ -458,6 +483,7 @@ export function mount(root, params = {}) {
     units = createUnitViews(sc, models, battle, myTeam);
     fx = createEffects(sc, myTeam);
     markers = createMarkers(sc, myTeam, battle.map);
+    opening = createOpeningFx(sc, screen, myTeam);
     on(window, 'resize', () => sc.resize());
     // 開発・撮影用：指定の刻みまで一気に進める
     const ff = Math.max(0, Math.floor(params.fastForward ?? 0) - battle.tick);
@@ -494,6 +520,7 @@ export function mount(root, params = {}) {
     pop.dispose();
     for (const c of cleanups) c();
     if (fx) fx.dispose();
+    if (opening) opening.dispose();
     if (units) units.dispose();
     if (markers) markers.dispose();
     if (sc) { releaseOniModelsGpu(); sc.dispose(); }

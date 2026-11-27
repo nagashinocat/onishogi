@@ -85,6 +85,12 @@ const SOUNDS = {
     YO.slice(2, 9).forEach((m, i) => bell(c, o, t + i * 0.055, midiHz(m), { vel: 0.13, decay: 0.5 }));
     noise(c, o, t, { type: 'highpass', freq: 6000, attack: 0.1, decay: 0.4, vel: 0.08 });
   }],
+  // 開戦のボーナスのカード：琴と鈴の「ぴろん」。n 枚目ほど高く
+  bonusCard: [0.5, (c, o, t, n) => {
+    const m = YO[(Math.max(1, n) - 1) % 7];
+    koto(c, o, t, midiHz(m), { vel: 0.22, decay: 0.45 });
+    bell(c, o, t + 0.04, midiHz(m + 12), { vel: 0.08, decay: 0.35 });
+  }],
   // 鬼が倒れる：ぽんっ
   ko: [0.25, (c, o, t, n) => {
     const p = vary(n, 0.08);
@@ -134,8 +140,8 @@ export function buildSfx(name, ctx, out, t, n = 1) {
 export function createSfx(engine = defaultEngine) {
   const limiter = createLimiter();
   const counts = new Map();
-  // 鳴らせたら true
-  function play(name) {
+  // 鳴らせたら true。nth … 音程の変え方を決める番号（省くと鳴らした回数）
+  function play(name, nth) {
     try {
       const s = SOUNDS[name];
       const ctx = engine.context();
@@ -144,7 +150,7 @@ export function createSfx(engine = defaultEngine) {
       if (!limiter.allow(name, now, s[0])) return false;
       const n = (counts.get(name) ?? 0) + 1;
       counts.set(name, n);
-      s[1](ctx, engine.sfxBus(), now + 0.005, n);
+      s[1](ctx, engine.sfxBus(), now + 0.005, Number.isFinite(nth) ? nth : n);
       return true;
     } catch (e) {
       console.warn('sfx', name, e);

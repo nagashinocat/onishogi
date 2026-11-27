@@ -8,6 +8,7 @@
 //   node tools/screenshot.mjs --result         # 結果と挑戦状：result-win / -lose / -challenge / -sender、challenge-intro / -broken / -code / -make
 //   node tools/screenshot.mjs --cards          # カード・図鑑・見つける楽しみ：cards-*.png
 //   node tools/screenshot.mjs --pop            # ポップな文字：pop-glyphs / pop-title / pop-banner-scheme / pop-ultimate / pop-discovery
+//   node tools/screenshot.mjs --opening        # 開戦エフェクト：opening-red / -blue（陣形ボーナス3つ以上）/ -hidden（隠れたボーナスは出ない）/ -paused
 //   node tools/screenshot.mjs --final          # 通しの確認：本物の流れで遊んで final-*.png を撮り、エラー・コマ数・メモリ・小さいボタンを調べる
 //   node tools/screenshot.mjs "<query>" out.png  # 任意のクエリ(例 "view=scene&map=kawa")を撮って保存
 import puppeteer from 'puppeteer-core';
@@ -122,6 +123,37 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
       renameSync(`${f}.tmp`, f);
     }
+  } else if (mode === '--opening') {
+    // 開戦エフェクト：始まってすぐ（だいたい 0.9 秒）のところを撮る。-paused は 0.7 秒で止めて 1.5 秒待っても残っているか
+    const RICH = 'view=battle&army=rich&fresh=1';
+    const FOUND = '&found=formationBonus:yumishu,formationBonus:teppeki';
+    const shots = [
+      [`${RICH}${FOUND}&team=red`, 'opening-red', 900],
+      [`${RICH}${FOUND}&team=blue`, 'opening-blue', 900],
+      [`${RICH}&team=red`, 'opening-hidden', 900],
+      [`${RICH}${FOUND}&team=red&map=takadai`, 'opening-paused', 700, true],
+    ];
+    await withBrowser(async ({ url, browser }) => {
+      for (const [q, name, ms, pause] of shots) {
+        const page = await browser.newPage();
+        page.on('pageerror', (e) => console.error('pageerror:', e.message));
+        page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
+        await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
+        await page.goto(`${url}?${q}`, { waitUntil: 'load' });
+        await page.waitForFunction('window.__ready === true', { timeout: 60000 });
+        await new Promise((r) => setTimeout(r, ms));
+        if (pause) {
+          await page.$eval('.bt-pause', (b) => b.click());
+          await new Promise((r) => setTimeout(r, 1500));
+        }
+        const f = resolve(outDir, `${name}.png`);
+        await page.screenshot({ path: f, type: 'png' });
+        await page.close();
+        await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
+        renameSync(`${f}.tmp`, f);
+        console.log('saved', f);
+      }
+    });
   } else if (mode === '--strategy') {
     // 作戦画面：strategy-default / strategy-sheet / strategy-assign / strategy-error
     const names = ['default', 'sheet', 'assign', 'error'];

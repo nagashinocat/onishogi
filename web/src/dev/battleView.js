@@ -4,9 +4,11 @@
 //  auto  … 自分の側にも決まった指示（移動・計略・必殺技）を出す
 //  bad   … 相手の軍をこわして、始められなかったときの画面を出す
 //  fresh … 見つけた記録を消してから（「新発見！」の確認用）
+//  found … 見つけたことにするカード（kind:id をカンマ区切り）
+//  army=rich … 自分の軍を、陣形ボーナスがたくさん成立する並びにする（開戦エフェクトの確認用）
 // ステージ（Task 7）ができたら &stage=... もここで受ける。
 import { showScreen } from '../router.js';
-import { forgetDiscovered } from '../game/discovery.js';
+import { forgetDiscovered, discover } from '../game/discovery.js';
 import { presetFormation } from '../../../src/sim/formations.js';
 
 const potionsFor = (slots, strategist, kinds = {}) => slots.map((r, i) => (r === 'healer' && i !== strategist ? kinds[i] ?? 'heal' : null));
@@ -26,6 +28,17 @@ export const DEMO_ENEMY = {
   potions: potionsFor(RANGED_SLOTS, 9, { 8: 'poison' }),
 };
 
+// 盾無双・ツーマンセル×3・弓衆・鉄壁が成立し、将に人の輪がつく
+const RICH_SLOTS = ['balance', 'balance', 'balance', 'melee', 'melee', 'ranged', 'ranged', 'ranged', 'healer', 'healer'];
+export const DEMO_RICH = {
+  slots: RICH_SLOTS,
+  formation: { name: '自由', offsets: [
+    { dx: -1.5, dy: 2 }, { dx: 0, dy: 2 }, { dx: 1.5, dy: 2 }, { dx: -3, dy: 1 }, { dx: -1.6, dy: 0.6 },
+    { dx: -1.5, dy: -2 }, { dx: 0, dy: -2 }, { dx: 1.5, dy: -2 }, { dx: 0, dy: 0.8 }, { dx: 3, dy: 0 },
+  ] },
+  general: 4, strategist: 9, schemes: [], potions: potionsFor(RICH_SLOTS, 9),
+};
+
 // 赤から見た台本（相手が青なら鏡写しにする）
 const ENEMY_SCRIPT_RED = [
   { tick: 20, kind: 'move', x: 10, y: 21 },
@@ -41,9 +54,13 @@ const mirror = (os) => os.map((o) => (o.kind === 'ultimate' ? { ...o } : { ...o,
 
 export function mount(query) {
   if (query.get('fresh')) forgetDiscovered();
+  for (const k of (query.get('found') || '').split(',').filter(Boolean)) {
+    const i = k.indexOf(':');
+    discover(k.slice(0, i), k.slice(i + 1));
+  }
   const myTeam = query.get('team') === 'blue' ? 'blue' : 'red';
   const enemy = myTeam === 'red' ? 'blue' : 'red';
-  const setup = { seed: Number(query.get('seed') || 5), mapId: query.get('map') || 'heigen', [myTeam]: DEMO_MINE, [enemy]: DEMO_ENEMY };
+  const setup = { seed: Number(query.get('seed') || 5), mapId: query.get('map') || 'heigen', [myTeam]: query.get('army') === 'rich' ? DEMO_RICH : DEMO_MINE, [enemy]: DEMO_ENEMY };
   if (query.get('bad')) setup[enemy] = null; // 失敗したときの画面の確認用
   showScreen('battle', {
     setup,
