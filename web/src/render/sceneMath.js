@@ -24,7 +24,8 @@ export const FIELD_CORNERS = Object.freeze([
   { x: -10, y: 0, z: -20 }, { x: 10, y: 0, z: -20 },
 ]);
 
-const PITCH = 61 * Math.PI / 180; // 水平からの見下ろし角
+// 戦闘画面の上下の操作パネルのぶんを空けた領域（画面の高さに対する割合）。844px で上 90px／下 154px。
+export const FRAME = Object.freeze({ top: 90 / 844, bottom: 154 / 844 });
 
 function maxNdc(camera, points) {
   camera.updateMatrixWorld(true);
@@ -38,35 +39,47 @@ function maxNdc(camera, points) {
   return { minY, maxY, maxX };
 }
 
-// 点がすべて画面に収まる最小の距離にカメラを置く（斜め見下ろし・左右対称・上下は中央寄せ）。
-export function fitCamera(camera, aspect, points, margin = 0.94) {
+// 点がすべて「上下の余白を除いた領域」に収まる中で最も大きく映るよう、見下ろし角と距離を決める。
+// 左右対称で、領域の中央に寄せる。画面の比率が変わっても全体が収まる。
+export function fitCamera(camera, aspect, points, { top = FRAME.top, bottom = FRAME.bottom, margin = 0.96 } = {}) {
   camera.aspect = aspect;
   camera.updateProjectionMatrix();
-  const dir = new THREE.Vector3(0, Math.sin(PITCH), Math.cos(PITCH));
-  let tz = 0;
-  const place = (dist) => {
-    const target = new THREE.Vector3(0, 0, tz);
-    camera.position.copy(target).addScaledVector(dir, dist);
-    camera.lookAt(target);
-  };
-  let dist = 20;
-  for (let i = 0; i < 6; i++) {
-    let lo = 10, hi = 400;
-    for (let k = 0; k < 40; k++) {
-      const mid = (lo + hi) / 2;
-      place(mid);
+  const yMax = 1 - 2 * top, yMin = -1 + 2 * bottom;
+  const yMid = (yMax + yMin) / 2;
+  let best = null;
+  for (let deg = 52; deg <= 78; deg += 2) {
+    const pitch = deg * Math.PI / 180;
+    const dir = new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch));
+    let tz = 0;
+    const place = (dist) => {
+      const target = new THREE.Vector3(0, 0, tz);
+      camera.position.copy(target).addScaledVector(dir, dist);
+      camera.lookAt(target);
+    };
+    let dist = 20;
+    for (let i = 0; i < 6; i++) {
+      let lo = 8, hi = 500;
+      for (let k = 0; k < 40; k++) {
+        const mid = (lo + hi) / 2;
+        place(mid);
+        const m = maxNdc(camera, points);
+        const ok = m.maxX <= margin && m.minY >= yMin && m.maxY <= yMax;
+        if (ok) hi = mid; else lo = mid;
+      }
+      dist = hi;
+      place(dist);
       const m = maxNdc(camera, points);
-      if (m.maxX <= margin && m.minY >= -margin && m.maxY <= margin) hi = mid; else lo = mid;
+      const half = dist * Math.tan(camera.fov * Math.PI / 360) / Math.sin(pitch);
+      tz -= ((m.minY + m.maxY) / 2 - yMid) * half; // 内容が領域の上に寄っていれば注視点を奥へ
     }
-    dist = hi;
-    place(dist);
-    const m = maxNdc(camera, points);
-    // 画面の上下の余りを均す：内容が上に寄っていれば(c>0)、注視点を奥(-Z)へ動かす
-    const half = dist * Math.tan(camera.fov * Math.PI / 360) / Math.sin(PITCH);
-    tz -= (m.minY + m.maxY) / 2 * half;
+    if (!best || dist < best.dist) best = { dist, pitch, tz };
   }
-  place(dist);
-  return dist;
+  const dir = new THREE.Vector3(0, Math.sin(best.pitch), Math.cos(best.pitch));
+  const target = new THREE.Vector3(0, 0, best.tz);
+  camera.position.copy(target).addScaledVector(dir, best.dist);
+  camera.lookAt(target);
+  camera.updateMatrixWorld(true);
+  return best.dist;
 }
 
 // NDC (-1〜1) の点から出る光線が地面(y=0)に当たる場所を表示座標で返す。当たらなければ null。

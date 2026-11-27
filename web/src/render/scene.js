@@ -8,14 +8,15 @@ import { displayToWorld, zoneToDisplay, fitCamera, rayToDisplay, FIELD_CORNERS, 
 export const TEAM_COLORS = Object.freeze({ red: 0xff6b6b, blue: 0x5a9bff });
 
 const COLORS = {
-  sky: 0xdff1ff,
-  outer: 0x8fd4b0,
-  ground: 0xb4ea98,
-  groundAlt: 0xa6e08a,
+  sky: 0xbfe6ff,
+  outer: 0x7fd6b4,
+  ground: 0xa8f08a,
+  groundAlt: 0x96e578,
   rock: 0xb8b3c4,
   rockTop: 0xcfcbd8,
-  high: 0xe9d9a6,
-  highTop: 0xb4e08e,
+  high: 0xa8794a,
+  highTop: 0xd2f5a0,
+  highEdge: 0xfff8d0,
   trunk: 0x9c6b4a,
   river: 0x6ec6ff,
   wood: 0xd9a066,
@@ -78,15 +79,23 @@ export function createScene(canvas, { mapId, viewTeam = 'red' }) {
   if (!map) throw new Error(`unknown map: ${mapId}`);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(COLORS.sky);
-  scene.fog = new THREE.Fog(COLORS.sky, 90, 200);
-
+  
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
   renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
+  renderer.toneMapping = THREE.NeutralToneMapping;
+  renderer.toneMappingExposure = 1.0;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const camera = new THREE.PerspectiveCamera(38, 390 / 844, 0.5, 220);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xd8f0c4, 1.35));
-  const sun = new THREE.DirectionalLight(0xfff1dc, 1.45);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0xe6f4d4, 1.1));
+  const sun = new THREE.DirectionalLight(0xfff1dc, 2.1);
   sun.position.set(-12, 24, 10);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 80 });
+  sun.shadow.radius = 4;
+  sun.shadow.bias = -0.0005;
   scene.add(sun);
 
   const gradientMap = toonGradient();
@@ -125,6 +134,7 @@ export function createScene(canvas, { mapId, viewTeam = 'red' }) {
     [toon(COLORS.dirt), toon(COLORS.dirt), toon(0xffffff, { map: gTex }), toon(COLORS.dirt), toon(COLORS.dirt), toon(COLORS.dirt)],
   );
   ground.position.y = -0.2;
+  ground.receiveShadow = true;
   root.add(ground);
 
   const rnd = lcg(0x0a1c3 + mapId.length);
@@ -140,6 +150,7 @@ export function createScene(canvas, { mapId, viewTeam = 'red' }) {
     if (z.type === 'wall') {
       const base = new THREE.Mesh(geo(new RoundedBoxGeometry(w - 0.2, WALL_HEIGHT, d - 0.2, 4, 0.7)), toon(COLORS.rock));
       base.position.set(cx, WALL_HEIGHT / 2 - 0.05, cz);
+      base.castShadow = true;
       root.add(base);
       const blobGeo = geo(new THREE.IcosahedronGeometry(1, 1));
       const n = Math.max(3, Math.round((w * d) / 14));
@@ -153,11 +164,21 @@ export function createScene(canvas, { mapId, viewTeam = 'red' }) {
       }
       blob(root, cx, cz, w + 1.6, d + 1.6);
     } else if (z.type === 'high') {
-      const base = new THREE.Mesh(geo(new RoundedBoxGeometry(w, HIGH_HEIGHT, d, 4, 0.35)), [
+      const base = new THREE.Mesh(geo(new RoundedBoxGeometry(w, HIGH_HEIGHT, d, 4, 0.3)), [
         toon(COLORS.high), toon(COLORS.high), toon(COLORS.highTop), toon(COLORS.high), toon(COLORS.high), toon(COLORS.high),
       ]);
       base.position.set(cx, HIGH_HEIGHT / 2 - 0.05, cz);
+      base.castShadow = base.receiveShadow = true;
       root.add(base);
+      // 上面のふちの白っぽい縁取り
+      const edgeMat = toon(COLORS.highEdge);
+      const topY = HIGH_HEIGHT - 0.03;
+      const t = 0.16;
+      for (const [ew, ed, ex, ez] of [[w - 0.5, t, 0, d / 2 - 0.25], [w - 0.5, t, 0, -d / 2 + 0.25], [t, d - 0.5, w / 2 - 0.25, 0], [t, d - 0.5, -w / 2 + 0.25, 0]]) {
+        const e = new THREE.Mesh(geo(new THREE.PlaneGeometry(ew, ed).rotateX(-Math.PI / 2)), edgeMat);
+        e.position.set(cx + ex, topY + 0.02, cz + ez);
+        root.add(e);
+      }
       blob(root, cx, cz, w + 1.4, d + 1.4);
     } else if (z.type === 'river') {
       const water = new THREE.Mesh(
@@ -197,19 +218,19 @@ export function createScene(canvas, { mapId, viewTeam = 'red' }) {
       for (let c = 0; c < cols; c++) {
         const x = f.cx - f.w / 2 + (c + 0.5) * (f.w / cols) + (rnd() - 0.5) * 0.9;
         const z = f.cz - f.d / 2 + (r + 0.5) * (f.d / rows) + (rnd() - 0.5) * 0.9;
-        const k = 0.85 + rnd() * 0.45;
+        const k = 0.95 + rnd() * 0.65;
         q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), rnd() * 6);
         m4.compose(p.set(x, 0, z), q, s.set(1, 1.1 * k, 1)); trunks.setMatrixAt(i, m4);
-        m4.compose(p.set(x, 0.7 * k, z), q, s.set(1.15 * k, 1.5 * k, 1.15 * k)); lower.setMatrixAt(i, m4);
-        m4.compose(p.set(x, 1.7 * k, z), q, s.set(0.85 * k, 1.3 * k, 0.85 * k)); upper.setMatrixAt(i, m4);
+        m4.compose(p.set(x, 0.7 * k, z), q, s.set(1.35 * k, 1.5 * k, 1.35 * k)); lower.setMatrixAt(i, m4);
+        m4.compose(p.set(x, 1.7 * k, z), q, s.set(1.0 * k, 1.3 * k, 1.0 * k)); upper.setMatrixAt(i, m4);
         const hue = 0.30 + rnd() * 0.05;
-        lower.setColorAt(i, col.setHSL(hue, 0.65, 0.58));
-        upper.setColorAt(i, col.setHSL(hue + 0.01, 0.65, 0.66));
-        blob(root, x, z, 2.1 * k, 2.1 * k);
+        lower.setColorAt(i, col.setHSL(hue, 0.7, 0.45));
+        upper.setColorAt(i, col.setHSL(hue + 0.01, 0.7, 0.55));
+        blob(root, x, z, 2.4 * k, 2.4 * k);
         i++;
       }
     }
-    for (const mesh of [trunks, lower, upper]) { mesh.instanceMatrix.needsUpdate = true; root.add(mesh); }
+    for (const mesh of [trunks, lower, upper]) { mesh.castShadow = true; mesh.instanceMatrix.needsUpdate = true; root.add(mesh); }
     lower.instanceColor.needsUpdate = true;
     upper.instanceColor.needsUpdate = true;
   }

@@ -62,3 +62,17 @@ test('rayToDisplay: 画面中心の下向きの光線は地面の表示座標に
   up.updateMatrixWorld(true);
   assert.equal(rayToDisplay(up, 0, 0), null);
 });
+
+test('上 90px・下 154px を空けた領域(844px 高)に戦場がほぼ収まり、縦にしっかり大きい', () => {
+  const aspect = 390 / 844;
+  const cam = new THREE.PerspectiveCamera(38, aspect, 0.1, 200);
+  fitCamera(cam, aspect, FIELD_CORNERS);
+  let minPx = Infinity, maxPx = -Infinity;
+  for (const p of FIELD_CORNERS) {
+    const n = new THREE.Vector3(p.x, p.y, p.z).project(cam);
+    const py = (1 - n.y) / 2 * 844;
+    minPx = Math.min(minPx, py); maxPx = Math.max(maxPx, py);
+  }
+  assert.ok(minPx >= 89 && maxPx <= 845 - 154, `${minPx}..${maxPx}`);
+  assert.ok(maxPx - minPx >= 480, `高さ ${maxPx - minPx}px`);
+});
