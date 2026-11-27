@@ -169,6 +169,9 @@ export function stepBattle(battle, orders) {
     return mover;
   });
   units.forEach((u, i) => { if (moved[i]) { u.x = moved[i].x; u.y = moved[i].y; } });
+  // 押し離す前にも格子へそろえる：移動の浮動小数の誤差（赤 y=1.7e-18、青 y=40 など）で、
+  // 「ぴったり重なった」かどうかが赤青で分かれないように
+  quantizePositions(units.filter((u) => u.alive), map);
   separate(units, map, battle.objects);
   quantizePositions(units.filter((u) => u.alive), map);
   for (const u of units) if (u.alive) trackRouteProgress(u, tick);

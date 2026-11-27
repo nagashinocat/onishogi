@@ -67,6 +67,9 @@ export const ROUTE_ARRIVE_DIST = 0.3;
 export const ROUTE_STALL_TICKS = 40;
 // 吹き飛ばしの刻み幅（m）。通れない場所の手前で止めるために、この幅ずつ動かす
 export const KNOCKBACK_STEP = 0.25;
+// 1/256 m 格子へ丸めるとき、目盛りが整数か x.5 にこれより近ければ（格子の単位で）ちょうどとみなす。
+// 浮動小数の1ulp（格子の単位で 1e-12 ほど）より十分大きく、ふつうの位置の差（1e-3 以上）より十分小さい
+export const GRID_TIE_EPS = 1e-7;
 
 // 地面に置く計略（柵・罠・影武者）の共通の決まり
 // fenceReachExtra: 柵を攻撃できる距離は、射程にこれを足した値（柵の縁までの距離）

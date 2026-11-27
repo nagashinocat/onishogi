@@ -1,6 +1,6 @@
 // 移動・移動指示・壁の回避。決定性のため + - * / と Math.sqrt/min/max/abs/floor だけを使う。
 
-import { KNOCKBACK_STEP, MOVE_ORDER_COOLDOWN, ROUTE_ARRIVE_DIST, ROUTE_STALL_TICKS, UNIT_RADIUS } from './constants.js';
+import { GRID_TIE_EPS, KNOCKBACK_STEP, MOVE_ORDER_COOLDOWN, ROUTE_ARRIVE_DIST, ROUTE_STALL_TICKS, UNIT_RADIUS } from './constants.js';
 import { terrainAt } from './maps.js';
 import { formationOffset } from './formations.js';
 import { fenceBlocks } from './objects.js';
@@ -17,8 +17,14 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 // 中心 c からのずれ d を 1/256 m の格子へ、符号について対称に丸める（赤と青で同じ丸めになる）
 const GRID = 256;
+// 格子の目盛り a（|ずれ| × GRID）が整数か半分（x.5）に GRID_TIE_EPS より近ければ、その値ちょうどに直す。
+// 赤と青の座標は浮動小数の丸めで1ulpずれることがあり、ちょうど x.5 の点では floor(a + 0.5) が赤青で分かれてしまうため
+const tidyGrid = (a) => {
+  const h = Math.floor(a * 2 + 0.5) / 2;
+  return Math.abs(a - h) < GRID_TIE_EPS ? h : a;
+};
 export const snapOffset = (d) => {
-  const q = Math.floor(Math.abs(d) * GRID + 0.5) / GRID;
+  const q = Math.floor(tidyGrid(Math.abs(d) * GRID) + 0.5) / GRID;
   return d < 0 ? -q : q;
 };
 const snap = (v, c) => c + snapOffset(v - c);
@@ -161,7 +167,7 @@ export function separate(units, map, objects = []) {
 // いちばん近い格子点が壁の中なら、中心からのずれの絶対値で決まる反対側の格子点を試す（赤青で同じ選び方になる）。
 const gridCandidates = (v, c) => {
   const d = v - c;
-  const a = Math.abs(d) * GRID;
+  const a = tidyGrid(Math.abs(d) * GRID);
   const lo = Math.floor(a);
   const near = Math.floor(a + 0.5);
   const s = d < 0 ? -1 : 1;

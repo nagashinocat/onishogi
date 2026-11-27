@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { MAPS, terrainAt } from '../src/sim/maps.js';
 import { MOVE_ORDER_COOLDOWN, TICKS_PER_SEC, UNIT_RADIUS } from '../src/sim/constants.js';
 import { presetFormation } from '../src/sim/formations.js';
-import { applyMoveOrder, desiredPoint, moveToward, separate } from '../src/sim/movement.js';
+import { applyMoveOrder, desiredPoint, moveToward, separate, snapPoint } from '../src/sim/movement.js';
 
 const DT = 1 / TICKS_PER_SEC;
 const mk = (o = {}) => ({
@@ -146,4 +146,15 @@ test('丸めた格子点が壁の中なら反対側の格子点へ（赤青で�
   assert.equal(r.x, 7 + 1 / 256);
   assert.equal(b.x, 13 - 1 / 256);
   assert.equal(r.y, 20);
+});
+
+test('格子のちょうど真ん中で赤青が1ulpずれても、同じ格子点へ丸める', () => {
+  const map = MAPS.heigen;
+  // 赤のずれは 519.4999999999998/256、青は 519.5/256（どちらも本来は 519.5 格子）
+  const red = { x: 12.029296874999999, y: 0 };
+  const blue = { x: 20 - 12.029296875, y: 40 };
+  assert.notEqual(20 - blue.x, red.x);
+  quantizePositions([red, blue], map);
+  assert.equal(blue.x, 20 - red.x);
+  assert.equal(snapPoint(map, 12.029296874999999, 20).x, 20 - snapPoint(map, 7.970703125, 20).x);
 });

@@ -253,3 +253,73 @@ test('毒・火薬・回復の薬師が混ざっても毎刻み点対称で引�
     assert.ok(potions > 0, `${mapId}: 薬が使われた`);
   }
 });
+
+// ---- 鏡写しの公平さ：新しいルール（薬・15の計略・将ボーナス・陣形ボーナス・必殺技）をすべて乱数で混ぜる ----
+import { fuzzArmy, fuzzOrders, mirrorOrders as mirrorAll } from './helpers.js';
+import { TIME_LIMIT_TICKS as TIME_LIMIT } from '../src/sim/constants.js';
+
+// 種は各戦場 30 個（0〜29）と、崩れが見つかった組（regressions）。
+//   heigen 275（rng 9000 を 555 にした組）：移動の誤差で赤 y=1.7e-18・青 y=40 になり、「ぴったり重なり」の判定が分かれた（刻み127）
+const FUZZ_CASES = (mapId) => [
+  ...Array.from({ length: 30 }, (_, s) => ({ s, rngSeed: 9000 + s * 31 + mapId.charCodeAt(0) })),
+  ...(mapId === 'heigen' ? [{ s: 275, rngSeed: 555 + 275 * 31 + 'h'.charCodeAt(0) }] : []),
+];
+
+for (const mapId of Object.keys(MAPS)) {
+  test(`${mapId}: 薬・計略・陣形・将・必殺技を乱数で選んだ同じ軍＋点対称の指示は毎刻み点対称で引き分け`, () => {
+    for (const { s, rngSeed } of FUZZ_CASES(mapId)) {
+      const rng = createRng(rngSeed);
+      const army = fuzzArmy(rng, { prefer: mapId === 'kawa' ? ['mizuzeme'] : [] });
+      const redOrders = fuzzOrders(rng, army, TIME_LIMIT);
+      const blueOrders = mirrorAll(redOrders);
+      const b = createBattle({ seed: s, mapId, red: army, blue: army });
+      while (!b.result) {
+        const t = b.tick;
+        const { accepted } = stepBattle(b, { red: redOrders.filter((o) => o.tick === t), blue: blueOrders.filter((o) => o.tick === t) });
+        const st = (team) => accepted.filter((a) => a.team === team).map((a) => a.status);
+        assert.deepEqual(st('blue'), st('red'), `${mapId} seed ${s} tick ${t} statuses`);
+        for (let k = 0; k < 10; k++) {
+          const r = byId(b, k), bl = byId(b, 10 + k);
+          if (bl.x !== 20 - r.x || bl.y !== 40 - r.y || bl.hp !== r.hp || bl.alive !== r.alive || bl.effects.length !== r.effects.length) {
+            assert.fail(`${mapId} seed ${s} tick ${t} slot ${k}: red ${[r.x, r.y, r.hp, r.alive, r.effects.length]} blue ${[bl.x, bl.y, bl.hp, bl.alive, bl.effects.length]} ${JSON.stringify(army)}`);
+          }
+        }
+        assert.equal(b.forts.red.hp, b.forts.blue.hp, `${mapId} seed ${s} tick ${t} forts`);
+        assert.equal(b.zones.length % 2, 0, `${mapId} seed ${s} tick ${t} zones`);
+        assert.equal(b.objects.length % 2, 0, `${mapId} seed ${s} tick ${t} objects`);
+      }
+      assert.equal(b.result.winner, 'draw', `${mapId} seed ${s} ${JSON.stringify(b.result)}`);
+    }
+  });
+}
+
+test('色の入れ替え：新しいルールを混ぜた A（赤）対 B（青）と B（赤）対 A（青）で、勝者だけが入れ替わる', () => {
+  const flip = { red: 'blue', blue: 'red', draw: 'draw' };
+  let decided = 0;
+  for (const mapId of Object.keys(MAPS)) {
+    for (let n = 0; n < 8; n++) {
+      const rng = createRng(77000 + n * 13 + mapId.charCodeAt(1));
+      const A = fuzzArmy(rng);
+      const B = fuzzArmy(rng);
+      const oA = fuzzOrders(rng, A, TIME_LIMIT);
+      const oB = mirrorAll(fuzzOrders(rng, B, TIME_LIMIT));
+      const r1 = runBattle({ seed: n, mapId, red: A, blue: B, redOrders: oA, blueOrders: oB });
+      const r2 = runBattle({ seed: n, mapId, red: B, blue: A, redOrders: mirrorAll(oB), blueOrders: mirrorAll(oA) });
+      assert.deepEqual(r2, { ...r1, winner: flip[r1.winner] }, `${mapId} #${n}`);
+      if (r1.winner !== 'draw') decided++;
+    }
+  }
+  assert.ok(decided > 0, '勝ち負けのつく組がある');
+});
+
+test('runBattle は必殺技の指示も通す', () => {
+  const army = withPotions({
+    slots: ['melee', 'melee', 'melee', 'melee', 'melee', 'melee', 'balance', 'ranged', 'healer', 'balance'],
+    formation: presetFormation('gyorin'), general: 6, strategist: null, schemes: [],
+  });
+  const S = { seed: 1, mapId: 'heigen', red: army, blue: army, redOrders: [{ tick: 5, kind: 'ultimate', role: 'melee' }], blueOrders: [] };
+  const withUlt = runBattle(S);
+  const without = runBattle({ ...S, redOrders: [] });
+  assert.equal(without.winner, 'draw');
+  assert.notDeepEqual(withUlt, without);
+});
