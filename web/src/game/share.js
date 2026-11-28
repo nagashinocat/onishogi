@@ -23,7 +23,8 @@ const VERSION = 2;
 const OLD_VERSIONS = [1];
 export const NAME_MAX = 12;
 // 符号の表（並びを変えると古いリンクが読めなくなる。足すときは末尾へ）
-export const MAP_CODES = Object.freeze(['heigen', 'tanimichi', 'takadai', 'mori', 'kawa']);
+// 'shiro'（城攻め）は計画7の戦場。まだ戦場の表になければ、読みこみで 'bad-map' になる
+export const MAP_CODES = Object.freeze(['heigen', 'tanimichi', 'takadai', 'mori', 'kawa', 'shiro']);
 export const SCHEME_CODES = Object.freeze([
   'kakei', 'rakuseki', 'bakudan', 'enmaku', 'dokuen', 'mahi', 'toki', 'otoshiana',
   'dokuana', 'sakamogi', 'hazeru', 'kagemusha', 'kishuu', 'fukuhei', 'mizuzeme',

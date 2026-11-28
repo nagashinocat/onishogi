@@ -70,7 +70,9 @@ test('符号の表は陣形技をすべて覆う', async () => {
 
 test('符号の表は計略と戦場をすべて覆う', () => {
   assert.deepEqual([...SCHEME_CODES].sort(), Object.keys(SCHEMES).sort());
-  assert.deepEqual([...MAP_CODES].sort(), Object.keys(MAPS).sort());
+  // 戦場の表のどれもが符号を持つ（符号の表には、これから足す戦場が先に入っていてもよい）
+  for (const id of Object.keys(MAPS)) assert.ok(MAP_CODES.includes(id), id);
+  assert.ok(MAP_CODES.length <= 8); // 3ビット
 });
 
 test('encode して decode すると元に戻る（指示の種類すべて）', () => {

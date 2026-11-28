@@ -7,7 +7,7 @@ import { validateArmy } from '../../src/sim/army.js';
 import { ultimateRole } from '../../src/sim/ultimates.js';
 import { SCHEMES } from '../../src/sim/schemes.js';
 import { MAPS } from '../../src/sim/maps.js';
-import { TIME_LIMIT_TICKS } from '../../src/sim/constants.js';
+import { TIME_LIMIT_TICKS, RALLY_STANCES, STANCES, SCHEME_POST } from '../../src/sim/constants.js';
 import { createMemoryStorage, loadClears, markCleared } from '../../web/src/game/clears.js';
 
 test('ステージは5つで、戦場は平原・谷道・高台・森・川の順', () => {
@@ -31,10 +31,14 @@ test('台本の計略の番号と必殺技の役職は、その軍で使える',
   for (const s of STAGES) {
     for (const o of s.script) {
       assert.ok(Number.isInteger(o.tick) && o.tick >= 0 && o.tick < TIME_LIMIT_TICKS, `${s.id} tick`);
-      assert.ok(['move', 'scheme', 'ultimate'].includes(o.kind), `${s.id} kind`);
-      if (o.kind !== 'ultimate') {
+      assert.ok(['move', 'scheme', 'ultimate', 'rally', 'formationSkill'].includes(o.kind), `${s.id} kind`);
+      if (o.kind === 'move') {
         assert.ok(o.x >= 0 && o.x <= 20 && o.y >= 0 && o.y <= 40, `${s.id} point`);
+      } else {
+        // 計略は仕掛けた場所で発動する（台本に場所は書かない）
+        assert.ok(!('x' in o) && !('y' in o), `${s.id} ${o.kind} has no point`);
       }
+      if (o.kind === 'rally') assert.ok(RALLY_STANCES.includes(o.stance), `${s.id} rally stance`);
       if (o.kind === 'scheme') {
         const entry = s.enemy.schemes[o.scheme];
         assert.ok(entry, `${s.id} scheme index ${o.scheme}`);
@@ -61,6 +65,22 @@ test('ステージの特色：1は計略なし、2は逆茂木、4は伏兵と�
   assert.ok(ids(s5).includes('mizuzeme') && ids(s5).includes('dokuen'));
   assert.ok(s5.script.some((o) => o.kind === 'ultimate'));
   for (const s of STAGES) assert.ok(s.script.filter((o) => o.kind === 'move').length >= 2, `${s.id} moves`);
+});
+
+test('ステージの敵は、動きの優先と計略の場所を持つ（場所は戦場の中、優先は10体分）', () => {
+  for (const s of STAGES) {
+    assert.equal(s.enemy.stances.length, 10, s.id);
+    assert.ok(s.enemy.stances.every((x) => STANCES.includes(x)), s.id);
+    for (const sc of s.enemy.schemes) {
+      assert.ok(sc.at && Math.abs(sc.at.dx) <= SCHEME_POST.maxAbsDx && sc.at.dy >= 0 && sc.at.dy <= SCHEME_POST.maxDy, `${s.id} ${sc.id}`);
+      // 作戦コードに入れても同じ場所に戻る（1/4 m の格子）
+      assert.equal(sc.at.dx * 4, Math.round(sc.at.dx * 4), `${s.id} ${sc.id} dx grid`);
+      assert.equal(sc.at.dy * 4, Math.round(sc.at.dy * 4), `${s.id} ${sc.id} dy grid`);
+    }
+  }
+  // 2・5は号令をかける
+  assert.ok(STAGES[1].script.some((o) => o.kind === 'rally'));
+  assert.ok(STAGES[4].script.some((o) => o.kind === 'rally'));
 });
 
 test('CPU は刻みが一致した指示だけを返す（tick は取りのぞく）', () => {
