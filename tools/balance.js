@@ -134,11 +134,13 @@ export const rateOf = (t) => (t.w + 0.5 * t.d) / Math.max(1, t.w + t.l + t.d);
 
 function mainStances(mapIds) {
   const t0 = Date.now();
-  const { bySet, matrix, bySetMap } = stanceRoundRobin(mapIds);
-  const ids = STANCE_SETS.map((s) => s.id);
+  // SETS=auto,siege,guard で一部の組み合わせだけを測る（調整中の早い確認用）
+  const sets = process.env.SETS ? STANCE_SETS.filter((s) => process.env.SETS.split(',').includes(s.id)) : STANCE_SETS;
+  const { bySet, matrix, bySetMap } = stanceRoundRobin(mapIds, [1], sets);
+  const ids = sets.map((s) => s.id);
   console.log(`stances maps=${mapIds.join(',')} (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
   console.log(`| 優先 | 全体 | ${mapIds.join(' | ')} |`);
-  for (const s of STANCE_SETS) {
+  for (const s of sets) {
     console.log(`| ${s.name} | ${pct(rateOf(bySet[s.id]))} | ${mapIds.map((m) => pct(rateOf(bySetMap[m][s.id]))).join(' | ')} |`);
   }
   console.log('対戦表（行が列に勝つ割合、引き分けは半分）');

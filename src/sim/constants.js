@@ -45,7 +45,7 @@ export const RALLY_STANCES = deepFreeze(['attack', 'siege', 'guardFort', 'guardA
 // 砦優先：敵の鬼は、この距離（m）以内に来たときだけ相手にする
 export const SIEGE_ENGAGE_RADIUS = 3;
 // 砦守り優先：自軍の砦からこの距離（m）以内の敵だけを狙う。いなければ砦の前（自軍側へこの距離 m）に戻る
-export const GUARD_FORT_RADIUS = 8;
+export const GUARD_FORT_RADIUS = 13;
 export const GUARD_FORT_FRONT = 4;
 // 味方守り優先：将か、直近 GUARD_ALLY_RECENT_TICKS 刻みにダメージを受けた味方から、この距離（m）以内の敵を優先する
 export const GUARD_ALLY_RADIUS = 6;
@@ -88,7 +88,7 @@ export const BONUS_RULES = deepFreeze({
 // bridgeHp / gateHp：橋（爆弾・落石・火計で減る）と門（敵が叩く）の体力
 export const TERRAIN_RULES = deepFreeze({
   highRangeMul: 1.4, forestRangeMul: 0.6, forestSightRange: 4,
-  downhillMeleeMul: 1.2, bushSightRange: 2, bridgeHp: 100, gateHp: 400,
+  downhillMeleeMul: 1.2, bushSightRange: 2, bridgeHp: 100, gateHp: 900,
 });
 // 道さがし（navigation.js）：cell m 間隔の格子で、まっすぐ行けないときだけ回り道を探す。
 // 縦横の一歩の重さ orthCost、斜めは diagCost。敵の門を通る一歩は gateCost を足す（ほかに道がなければ門を壊しに行く）。
