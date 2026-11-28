@@ -4,11 +4,11 @@ import * as THREE from 'three';
 import { base64ToArrayBuffer } from './b64.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { terrainAt, FORTS } from '../../../src/sim/maps.js';
+import { FORTS } from '../../../src/sim/maps.js';
 import { ULTIMATES } from '../../../src/sim/ultimates.js';
 import { fromSim } from '../game/coords.js';
 import { displayToWorld } from './sceneMath.js';
-import { HIGH_HEIGHT } from './scene.js';
+import { groundHeight } from './terrainLayout.js';
 import { RIG_CONFIG, MODEL_KEYS, fallbackConfig, modelKey } from './rigConfig.js';
 import {
   buildRig, rigHandles, applyPose, computePose, makeBottleMaterial, makeFallbackGeometry,
@@ -396,7 +396,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
       const moving = !hidden && Math.abs(c.x - p.x) + Math.abs(c.y - p.y) > 1e-4 && c.alive;
       const k = 1 - Math.exp(-dt * 8);
       v.move = lerp(v.move, moving ? 1 : 0, dt === 0 ? 1 : k);
-      const gy = terrainAt(battle.map, x, y).high ? HIGH_HEIGHT : 0;
+      const gy = groundHeight(battle.map, x, y, battle.objects); // 坂はなめらかに、浅瀬は少し沈む、橋の上は橋の高さ
       v.groundY = v.groundY === null ? gy : lerp(v.groundY, gy, 1 - Math.exp(-dt * 10));
       v.holder.position.set(w.x, v.groundY, w.z);
       // 向き：攻撃した相手 → 移動の方向

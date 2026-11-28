@@ -12,9 +12,8 @@ import { cardEl } from '../ui/cards.js';
 import { cardOf } from '../game/discovery.js';
 import { bonusLinks, limitOpeningCards } from '../game/openingBonuses.js';
 import { fromSim } from '../game/coords.js';
-import { terrainAt } from '../../../src/sim/maps.js';
 import { displayToWorld } from './sceneMath.js';
-import { HIGH_HEIGHT } from './scene.js';
+import { groundHeight } from './terrainLayout.js';
 import { MODEL_SCALE } from './units.js';
 import { sfx } from '../audio/sfx.js';
 
@@ -70,7 +69,7 @@ export function createOpeningFx(sc, container, viewTeam = 'red') {
   function ground(p, out = gA) {
     const d = fromSim(viewTeam, p.x, p.y);
     const w = displayToWorld(d.x, d.y);
-    const h = map && terrainAt(map, p.x, p.y).high ? HIGH_HEIGHT : 0;
+    const h = map ? Math.max(0, groundHeight(map, p.x, p.y)) : 0;
     return out.set(w.x, h + LIFT, w.z);
   }
 

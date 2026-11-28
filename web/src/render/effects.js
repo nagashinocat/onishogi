@@ -7,14 +7,16 @@
 // 軽く保つため、形・マテリアル・スプライトは使い回し（プール）、粒の数には上限をつける。
 import { popChars, prefersReducedMotion } from '../ui/popFont.js';
 import * as THREE from 'three';
-import { terrainAt, FORTS } from '../../../src/sim/maps.js';
+import { FORTS } from '../../../src/sim/maps.js';
+import { groundHeight } from './terrainLayout.js';
+import { createMapObjects } from './mapObjects.js';
 import { SCHEMES } from '../../../src/sim/schemes.js';
 import { ULTIMATES } from '../../../src/sim/ultimates.js';
 import { FORMATION_SKILL_NAMES } from '../../../src/sim/formationSkills.js';
 import { TICKS_PER_SEC, POTIONS } from '../../../src/sim/constants.js';
 import { fromSim } from '../game/coords.js';
 import { displayToWorld } from './sceneMath.js';
-import { HIGH_HEIGHT, TEAM_COLORS } from './scene.js';
+import { TEAM_COLORS } from './scene.js';
 import { MODEL_SCALE } from './units.js';
 import { schemeName, bonusName } from '../game/text.js';
 import { LOB } from '../audio/sfx.js';
@@ -301,7 +303,7 @@ export function createEffects(target, viewTeam = 'red') {
   }
 
   // 擬音の文字（ポカッ・ズバッ…）：小さくぽんと出て 0.5 秒で消える。数字は出さない
-  const POP_COLOR = { 'ポカッ': '#ff8a3c', 'ズバッ': '#4ab8ff', 'カン！': '#ffc400', 'ペチッ': '#ff6fa5', 'ドン': '#d4743a', 'ボフン': '#9a8cff', 'キラリン': '#35c98a', 'ポコポコ': '#9b59d6', 'ぷしゅ〜': '#6fa3ff' };
+  const POP_COLOR = { 'ポカッ': '#ff8a3c', 'ズバッ': '#4ab8ff', 'カン！': '#ffc400', 'ペチッ': '#ff6fa5', 'ドン': '#d4743a', 'ボフン': '#9a8cff', 'キラリン': '#35c98a', 'ポコポコ': '#9b59d6', 'ぷしゅ〜': '#6fa3ff', 'ドボーン！': '#2f86d8', 'バキーン！': '#c0612b' };
   const popTex = new Map();
   const popSprites = makePool(POP_MAX, () => {
     const mat = new THREE.SpriteMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false });
@@ -369,7 +371,7 @@ export function createEffects(target, viewTeam = 'red') {
   }
 
   // ---- 座標 ----
-  const groundH = (battle, x, y) => (battle && battle.map && terrainAt(battle.map, x, y).high ? HIGH_HEIGHT : 0);
+  const groundH = (battle, x, y) => (battle && battle.map ? Math.max(0, groundHeight(battle.map, x, y, battle.objects)) : 0);
   function wpos(battle, x, y, lift = 0) {
     const d = fromSim(own, x, y);
     const w = displayToWorld(d.x, d.y);
@@ -739,6 +741,51 @@ export function createEffects(target, viewTeam = 'red') {
   const trapEdge = new THREE.MeshBasicMaterial({ color: 0xe0c08a, transparent: true, opacity: 0.35, depthWrite: false, toneMapped: false });
   disposables.push(postGeo, railGeo, poleGeo, clothGeo, woodMat, woodDark, poleMat, clothMats.red, clothMats.blue, trapDisc, trapEdge);
   const objViews = new Map();
+  // 橋と門（両軍に見える。体力のバーつき）。戦場がわかる最初の onEvents で作る
+  let mapObjs = null;
+  function ensureMapObjects(battle) {
+    if (mapObjs || !(battle.map?.objects?.length)) return mapObjs;
+    const worldOf = (x, y, lift = 0) => { const d = fromSim(own, x, y); const w = displayToWorld(d.x, d.y); return { x: w.x, y: lift, z: w.z }; };
+    mapObjs = createMapObjects({ group, worldOf, rand, lacquer: battle.map.id === 'shiro' });
+    return mapObjs;
+  }
+  // 大きな知らせの文字（橋が落ちた・門が破られた）：ボーナス名と同じ字で、物の上に少し長く出す
+  function noticeLabel(battle, text, x, y, lift) {
+    if (cleanShot()) return;
+    const it = labels.get();
+    if (!it) return;
+    const t = textTexture(text);
+    it.mat.map = t.tex; it.mat.opacity = 1; it.mat.needsUpdate = true;
+    const h = 0.62;
+    it.obj.scale.set(h * t.aspect, h, 1);
+    const p = wpos(battle, x, y, lift);
+    let age = 0;
+    actors.push({
+      update(dt) {
+        age += dt;
+        const q = age / 2.2;
+        if (q >= 1) { labels.put(it); return false; }
+        const pop = q < 0.08 ? 0.6 + 0.4 * (q / 0.08) : 1;
+        it.obj.scale.set(h * t.aspect * pop, h * pop, 1);
+        it.obj.position.set(p.x, p.y + q * 0.4, p.z);
+        it.mat.opacity = q > 0.75 ? (1 - q) / 0.25 : 1;
+        return true;
+      },
+    });
+  }
+  // 橋が落ちた：水しぶきと波の輪
+  function bridgeSplash(p, o) {
+    const r = o ? Math.max(o.halfW, o.halfT) : 1.5;
+    burst(normP, p.x, p.y, p.z, 26, { speed: 3.2, up: 2.2, life: 0.9, size0: 0.32, size1: 0.12, color: [0xffffff, 0xbfe8ff, 0x7fc8ff], spread: r * 0.6, gravity: 8, drag: 0.4 });
+    for (let i = 0; i < 3; i++) later(i * 0.25, () => addGround({ map: tex.ring, color: 0xe6f7ff, x: p.x, y: 0.02, z: p.z, r0: 0.4, r1: r + 1.2 + i * 0.6, life: 0.9, op: 0.9 }));
+    dustPuff(p, r, 0xf0fbff, 10);
+  }
+  // 門が壊れた：木のかけらと土煙
+  function gateBurst(p) {
+    burst(normP, p.x, p.y + 1, p.z, 22, { speed: 4, up: 1.8, life: 1.0, size0: 0.28, size1: 0.12, color: [0xc98f55, 0x8f5f33, 0x3a3640], spread: 1.2, gravity: 8, drag: 0.4, lift: 0.4 });
+    dustPuff(p, 2.2, 0xcdb48a, 16);
+    addGround({ color: 0xffe0a0, x: p.x, y: 0, z: p.z, r0: 0.4, r1: 3, life: 0.5, op: 0.8 });
+  }
 
   function buildObject(battle, o) {
     const g = new THREE.Group();
@@ -988,7 +1035,9 @@ export function createEffects(target, viewTeam = 'red') {
     visibleEnemies = visible;
     const byId = new Map();
     for (const u of battle.units) byId.set(u.id, u);
-    for (const p of eventPops(events, { own, byId, seen })) spawnPop(battle, p, byId);
+    ensureMapObjects(battle);
+    const shownObjects = [...(battle.objects ?? []).filter((o) => o.kind !== 'trap'), ...(mapObjs ? [...mapObjs.views.values()].map((v) => v.o) : [])];
+    for (const p of eventPops(events, { own, byId, seen, objects: shownObjects })) spawnPop(battle, p, byId);
     for (const e of events ?? []) {
       switch (e.type) {
         case 'attack': {
@@ -1002,8 +1051,9 @@ export function createEffects(target, viewTeam = 'red') {
             const f = FORTS[e.to.slice(5)];
             if (f) to = wpos(battle, f.x, f.y, 1.1);
           } else if (typeof e.to === 'string' && e.to.startsWith('object:')) {
-            const o = (battle.objects ?? []).find((x) => `object:${x.id}` === e.to);
-            if (o) to = wpos(battle, o.x, o.y, 0.6);
+            const o = (battle.objects ?? []).find((x) => `object:${x.id}` === e.to) ?? mapObjs?.find(Number(e.to.slice(7)));
+            if (o) to = wpos(battle, o.x, o.y, o.kind === 'gate' ? 1.0 : 0.6);
+            if (o && mapObjs) mapObjs.hit(o.id);
           }
           if (!to) break;
           if (e.hideCoords || !seen(from)) { slash(to); break; } // 見えない敵から：当たったところだけ
@@ -1074,6 +1124,12 @@ export function createEffects(target, viewTeam = 'red') {
           } else if (e.action === 'trigger') {
             dustPuff(p, 1.6, 0x9a7048, 14);
             addGround({ color: 0xffd9a0, x: p.x, y: p.y, z: p.z, r0: 0.3, r1: 2, life: 0.4, op: 0.8 });
+          } else if (e.action === 'destroy' && e.kind === 'bridge') {
+            bridgeSplash(p, mapObjs?.find(e.id));
+            noticeLabel(battle, '橋が落ちた！', e.x, e.y, 1.9);
+          } else if (e.action === 'destroy' && e.kind === 'gate') {
+            gateBurst(p);
+            noticeLabel(battle, e.team === own ? '門が破られた！' : '門を破った！', e.x, e.y, 3.4);
           } else if (e.action === 'destroy') {
             burst(normP, p.x, p.y, p.z, 14, { speed: 3, up: 1.6, life: 0.8, size0: 0.22, size1: 0.1, color: [0xc98f55, 0x8f5f33], spread: 1.5, gravity: 7, drag: 0.4, lift: 0.4 });
             dustPuff(p, 1.8, 0xcdb48a, 8);
@@ -1085,6 +1141,7 @@ export function createEffects(target, viewTeam = 'red') {
     }
     syncZones(battle);
     syncObjects(battle);
+    mapObjs?.sync(battle);
     checkBonuses(battle);
   }
 
@@ -1101,6 +1158,7 @@ export function createEffects(target, viewTeam = 'red') {
     }
     updateZones(dt);
     updateObjects();
+    mapObjs?.update(dt);
     addP.update(dt);
     normP.update(dt);
   }
@@ -1113,6 +1171,8 @@ export function createEffects(target, viewTeam = 'red') {
     for (const v of zoneViews.values()) group.remove(v.group);
     for (const v of objViews.values()) group.remove(v.group);
     zoneViews.clear(); objViews.clear();
+    mapObjs?.dispose();
+    mapObjs = null;
     for (const p of sprites.all) p.mat.dispose();
     for (const p of grounds.all) p.mat.dispose();
     for (const p of beams.all) { p.outerMat.dispose(); p.coreMat.dispose(); }

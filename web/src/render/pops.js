@@ -11,6 +11,7 @@ export const POP_LIFE = 0.5;    // 出ている長さ（秒）
 export const POP_WORD = {
   attack: 'ポカッ', slash: 'ズバッ', shield: 'カン！', arrow: 'ペチッ', fortHit: 'ドン',
   explosion: 'ボフン', bombLob: 'ボフン', poisonLob: 'ポコポコ', heal: 'キラリン', poison: 'ポコポコ', ko: 'ぷしゅ〜',
+  bridgeFall: 'ドボーン！', gateBreak: 'バキーン！',
 };
 
 // 出しすぎないようにする（時刻は秒）。key … 同じ相手（鬼の id・砦の名前）
@@ -36,6 +37,11 @@ export function eventPops(events, { own, byId, seen = () => true, objects = [] }
   const out = [];
   const visible = (u) => u && (u.team === own || seen(u));
   for (const e of events ?? []) {
+    // 橋が落ちた・門が壊れた（どちらも両軍に見える）
+    if (e.type === 'object' && e.action === 'destroy' && (e.kind === 'bridge' || e.kind === 'gate')) {
+      out.push({ word: POP_WORD[e.kind === 'bridge' ? 'bridgeFall' : 'gateBreak'], x: e.x, y: e.y, lift: e.kind === 'bridge' ? 1.0 : 2.4, key: `object:${e.id}:destroy` });
+      continue;
+    }
     for (const [name] of eventSounds([e], { own, byId, seen })) {
       const word = POP_WORD[name];
       if (!word) continue;
@@ -46,6 +52,10 @@ export function eventPops(events, { own, byId, seen = () => true, objects = [] }
         } else if (typeof e.to === 'string' && e.to.startsWith('fort:')) {
           const f = FORTS[e.to.slice(5)];
           if (f) out.push({ word, x: f.x, y: f.y, lift: 1.3, key: e.to });
+        } else if (typeof e.to === 'string' && e.to.startsWith('object:')) {
+          // objects：いま描いている物（門・橋・柵）。相手の落とし穴は渡さないこと
+          const o = objects.find((x) => `object:${x.id}` === e.to);
+          if (o && o.kind !== 'trap') out.push({ word, x: o.x, y: o.y, lift: o.kind === 'gate' ? 1.4 : 0.7, key: e.to });
         }
       } else if (e.type === 'kill') {
         const t = byId.get(e.to);

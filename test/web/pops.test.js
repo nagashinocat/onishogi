@@ -48,3 +48,17 @@ test('見えない敵の場所には出さない：見えない鬼への当た�
   assert.deepEqual(words([{ type: 'potion', from: 1, potion: 'poison', x: 4, y: 4 }]), ['ポコポコ']);
   assert.deepEqual(words([{ type: 'heal-zone', from: 1, x: 4, y: 4 }]), ['キラリン']);
 });
+
+test('擬音：門を叩くとドン、橋が落ちるとドボーン！、門が壊れるとバキーン！（両軍に見せる）', () => {
+  const objects = [{ id: 7, kind: 'gate', team: 'blue', x: 10, y: 27 }];
+  const c = { ...ctx, objects };
+  const pops = eventPops([{ type: 'attack', from: 1, to: 'object:7' }], c);
+  assert.deepEqual(pops.map((p) => [p.word, p.x, p.y]), [['ドン', 10, 27]]);
+  // 見えない敵が自分の門を叩いても、門の場所に出してよい（門は両軍に見える）
+  assert.deepEqual(words([{ type: 'attack', from: 13, to: 'object:7' }], c), ['ドン']);
+  assert.deepEqual(words([{ type: 'object', action: 'destroy', kind: 'bridge', id: 3, x: 4, y: 20 }], c), ['ドボーン！']);
+  assert.deepEqual(words([{ type: 'object', action: 'destroy', kind: 'gate', team: 'blue', id: 7, x: 10, y: 27 }], c), ['バキーン！']);
+  // 柵がこわれたときは今までどおり字を出さない
+  assert.deepEqual(words([{ type: 'object', action: 'destroy', kind: 'fence', team: 'blue', id: 9, x: 10, y: 20 }], c), []);
+  assert.ok(POP_WORD.bridgeFall && POP_WORD.gateBreak);
+});

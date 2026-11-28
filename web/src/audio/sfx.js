@@ -215,6 +215,8 @@ export function eventSounds(events, { own, byId, seen = () => true }) {
       case 'attack': {
         const from = byId.get(e.from);
         if (!from) break;
+        // 門・橋・柵を叩く音（場所は両軍に見えているので、見えない鬼からでも同じ音）
+        if (typeof e.to === 'string' && e.to.startsWith('object:')) { out.push(['fortHit']); break; }
         if (e.hideCoords || !seen(from)) { out.push(['attack']); break; }
         if (from.role === 'ranged') { out.push(['arrow']); break; }
         if (typeof e.to === 'string' && e.to.startsWith('fort:')) { out.push(['fortHit']); break; }
