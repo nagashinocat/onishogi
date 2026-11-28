@@ -2,6 +2,7 @@
 // 使い方：
 //   node tools/screenshot.mjs scene            # 5つの戦場(赤視点)＋青視点1枚を docs/screens/scene-*.png に保存
 //   node tools/screenshot.mjs --rig            # 鬼の骨入り：rig-poses / rig-poses2 / rig-potions / rig-weights / rig-battle(赤・青) / rig-fallback
+//   node tools/screenshot.mjs --looks [maps]   # 戦場の見た目：look-<map>.png / look-<map>-blue.png（重ねの文字なし・戦闘中）
 //   node tools/screenshot.mjs --battle         # 戦闘画面（デモの軍）：battle-red / battle-blue / battle-start / battle-takadai-blue
 //   node tools/screenshot.mjs --strategy       # 作戦画面：strategy-default / -sheet / -assign / -error
 //   node tools/screenshot.mjs --menu           # タイトルとステージ選択：title / stages（其の一・二をクリア済みで）
@@ -73,6 +74,24 @@ export async function shoot(browser, url, query, file, viewport = { width: 390, 
   console.log('saved', file);
 }
 
+// 重ねの文字を消した撮影：戦いは止めない（開戦や見つけたときの演出、ポップの文字、一時停止の帯を消す）。上下の操作パネルは残す
+export const CLEAN_CSS = '.battle-screen > *:not(.bt-canvas):not(.bt-top):not(.bt-bottom) { display: none !important; }';
+export async function shootClean(browser, url, query, file, { settleMs = 2500, viewport } = {}) {
+  const page = await browser.newPage();
+  page.on('pageerror', (e) => console.error('pageerror:', e.message));
+  page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
+  await page.setViewport(viewport ?? { width: 390, height: 844, deviceScaleFactor: 2 });
+  await page.evaluateOnNewDocument(() => { globalThis.__cleanShot = true; }); // 3D のポップの文字・ボーナス名も出さない
+  await page.goto(`${url}?${query}`, { waitUntil: 'load' });
+  await page.waitForFunction('window.__ready === true', { timeout: 60000 });
+  await page.addStyleTag({ content: CLEAN_CSS });
+  await new Promise((r) => setTimeout(r, settleMs));
+  mkdirSync(dirname(file), { recursive: true });
+  await page.screenshot({ path: file, type: 'png' });
+  await page.close();
+  console.log('saved', file);
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [, , mode, out] = process.argv;
   if (mode === 'scene') {
@@ -108,6 +127,16 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
       renameSync(`${f}.tmp`, f);
     }
+  } else if (mode === '--looks') {
+    // 戦場の見た目（plan 7 Task 1）：5つの戦場 × 赤・青。止めずに戦わせたまま、上下の操作パネル以外の文字（ポップ・新発見・帯）を消して撮る
+    const only = out ? out.split(',') : null;
+    await withBrowser(async ({ url, browser }) => {
+      for (const map of ['heigen', 'tanimichi', 'takadai', 'mori', 'kawa'].filter((m) => !only || only.includes(m))) {
+        for (const team of ['red', 'blue']) {
+          await shootClean(browser, url, `view=battle&team=${team}&map=${map}&tick=150&auto=1`, resolve(outDir, `look-${map}${team === 'blue' ? '-blue' : ''}.png`));
+        }
+      }
+    });
   } else if (mode === '--battle') {
     const shots = [
       ['view=battle&team=red&tick=165&auto=1&pause=1', 'battle-red'],

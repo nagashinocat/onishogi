@@ -19,6 +19,9 @@ import { schemeName, bonusName } from '../game/text.js';
 import { LOB } from '../audio/sfx.js';
 import { createPopLimiter, eventPops, POP_LIFE, POP_MAX } from './pops.js';
 
+// 撮影用（開発のみ）：window.__cleanShot が true なら、ポップの文字とボーナス名を出さない（tools/screenshot.mjs --looks）
+const cleanShot = () => !!(import.meta.env?.DEV && globalThis.__cleanShot);
+
 const PARTICLE_CAP = 420;
 const SPRITE_CAP = 56;
 const GROUND_CAP = 28;
@@ -331,6 +334,7 @@ export function createEffects(target, viewTeam = 'red') {
     return t;
   }
   function spawnPop(battle, p, byId) {
+    if (cleanShot()) return;
     if (p.delay) { later(p.delay, () => spawnPop(battle, { ...p, delay: 0 }, byId)); return; }
     if (!popLimiter.allow(p.key, effectsClock)) return;
     const it = popSprites.get();
@@ -898,6 +902,7 @@ export function createEffects(target, viewTeam = 'red') {
   const BONUS_LABEL_COOLDOWN = 3;
   let labelCount = 0;
   function bonusLabel(battle, general, id) {
+    if (cleanShot()) return;
     const it = labels.get();
     if (!it) return;
     const t = textTexture(bonusName(id));

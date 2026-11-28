@@ -417,6 +417,19 @@ export function mount(root, params = {}) {
     const a = battle.result ? 1 : Math.min(1, acc / STEP);
     return { x: p.x + (c.x - p.x) * a, y: p.y + (c.y - p.y) * a, scale: c.scale };
   }
+  // 森の葉を、自軍の鬼のまわりだけすかす（相手の鬼は渡さない：隠れている敵は隠れたまま）
+  function revealOwn() {
+    const pts = [];
+    for (const u of curr) {
+      if (u.team !== myTeam || !u.alive) continue;
+      const p = lerpPos(u.id);
+      if (!p) continue;
+      const d = fromSim(myTeam, p.x, p.y);
+      const w = displayToWorld(d.x, d.y);
+      pts.push({ x: w.x, z: w.z });
+    }
+    sc.setRevealPoints(pts);
+  }
   function startOpening(silent) {
     openingDone = true;
     if (silent) return;
@@ -473,6 +486,7 @@ export function mount(root, params = {}) {
       opening = { update() {}, dispose() {}, start() {} };
     }
     markers.update(battle, dt, now);
+    revealOwn();
     sc.render(now);
     renderHud();
     if (battle.result) finish();
@@ -509,6 +523,7 @@ export function mount(root, params = {}) {
     setPaused(paused);
     renderHud();
     sc.resize();
+    revealOwn();
     sc.render(now);
     if (typeof params.onReady === 'function') params.onReady({ loop, scene: sc });
     if (import.meta.env.DEV) globalThis.__battle = { loop, battle, renderer: sc.renderer, opening, units, scene: sc }; // 通しの確認（tools/screenshot.mjs --final）・不具合の調べ（units の見た目の大きさ）用

@@ -42,3 +42,68 @@ test('遠景の稜線は毎回同じ形で、幅いっぱいに続く', () => {
     for (const p of a) assert.ok(Number.isFinite(p.y) && p.y >= 0 && p.y <= 4 * 1.6, `${kind} y=${p.y}`);
   }
 });
+
+// ---- createAtmosphere を node で動かす（canvas はにせもの、renderer は releaseGpu.test.js と同じ「にせの renderer」） ----
+import * as THREE from 'three';
+import { createAtmosphere } from '../../web/src/render/atmosphere.js';
+
+function fakeCanvasDocument() {
+  const gradient = { addColorStop() {} };
+  const ctx = new Proxy({}, { get: (_, k) => (k === 'createLinearGradient' || k === 'createRadialGradient' ? () => gradient : () => {}), set: () => true });
+  return { createElement: () => ({ width: 0, height: 0, getContext: () => ctx }) };
+}
+
+function fakeRenderer() {
+  const gpu = new Set();
+  const onDispose = (e) => { gpu.delete(e.target); e.target.removeEventListener('dispose', onDispose); };
+  const upload = (obj) => { if (!gpu.has(obj)) { gpu.add(obj); obj.addEventListener('dispose', onDispose); } };
+  function render(root) {
+    root.traverse((o) => {
+      if (o.geometry) upload(o.geometry);
+      if (o.isInstancedMesh) upload(o);
+      for (const m of [o.material].flat().filter(Boolean)) {
+        upload(m);
+        for (const v of Object.values(m)) if (v && v.isTexture) upload(v);
+        for (const u of Object.values(m.uniforms ?? {})) if (u.value?.isTexture) upload(u.value);
+      }
+    });
+  }
+  return { gpu, render, getDrawingBufferSize: (v) => v.set(390, 844) };
+}
+
+function build(mapId, patch = {}) {
+  globalThis.document ??= fakeCanvasDocument();
+  const scene = new THREE.Scene();
+  const root = new THREE.Group();
+  scene.add(root);
+  const renderer = fakeRenderer();
+  const camera = new THREE.PerspectiveCamera(38, 390 / 844, 0.5, 220);
+  const look = { ...MAP_LOOKS[mapId], ...patch };
+  const forestRects = mapId === 'mori' ? [{ cx: 0, cz: 0, w: 20, d: 12 }] : [];
+  const riverRects = mapId === 'kawa' ? [{ cx: 0, cz: 0, w: 20, d: 3 }] : [];
+  const atm = createAtmosphere({ scene, root, renderer, camera, look, isFree: () => true, forestRects, riverRects });
+  return { scene, root, renderer, atm };
+}
+
+test('createAtmosphere：粒の設定が 200 を超えても 200 個までしか作らない', () => {
+  const big = { ...MAP_LOOKS.heigen.particles, count: 5000 };
+  const { root, atm } = build('heigen', { particles: big });
+  assert.equal(atm.particleCount, MAX_PARTICLES);
+  let points = null;
+  root.traverse((o) => { if (o.isPoints) points = o; });
+  assert.equal(points.geometry.attributes.aSeed.count, MAX_PARTICLES);
+  atm.update(1.5); // 時間を進めても落ちない
+});
+
+test('createAtmosphere：dispose で形・マテリアル・画像をすべて GPU から外す（5つの戦場）', () => {
+  for (const id of MAP_IDS) {
+    const { root, renderer, atm, scene } = build(id);
+    renderer.render(root);
+    assert.ok(renderer.gpu.size > 10, `${id}: uploaded ${renderer.gpu.size}`);
+    assert.ok([...renderer.gpu].some((o) => o.isTexture) || id === 'heigen' || id === 'tanimichi' || id === 'takadai', `${id}: textures uploaded`);
+    atm.dispose();
+    const left = [...renderer.gpu].map((o) => o.type || o.constructor.name);
+    assert.deepEqual(left, [], `${id}: not released`);
+    assert.equal(scene.background, null);
+  }
+});

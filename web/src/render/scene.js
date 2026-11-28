@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { MAPS, FORTS, FORT_RADIUS } from '../../../src/sim/maps.js';
 import { displayToWorld, zoneToDisplay, fitCamera, rayToDisplay, makeHeightAt, FIELD_CORNERS, FIELD } from './sceneMath.js';
-import { MAP_LOOKS, createAtmosphere, addSway } from './atmosphere.js';
+import { MAP_LOOKS, createAtmosphere, addSway, createSharedUniforms, REVEAL_MAX } from './atmosphere.js';
 
 const FOREST_LEAF_OPACITY = 0.55;
 
@@ -133,7 +133,6 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
   const OUTER_FAR = -23.5, OUTER_NEAR = 70;
   const outer = new THREE.Mesh(geo(new THREE.PlaneGeometry(160, OUTER_NEAR - OUTER_FAR).rotateX(-Math.PI / 2)), toon(C.outer));
   outer.position.set(0, -0.02, (OUTER_NEAR + OUTER_FAR) / 2);
-  outer.receiveShadow = true;
   root.add(outer);
   const gTex = groundTexture(C.ground, C.groundAlt);
   disposables.push(gTex);
@@ -216,7 +215,7 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
   }
 
   // 森：円柱＋円錐のインスタンス描画（葉は風で揺れる）
-  const swayUniforms = { uTime: { value: 0 } };
+  const swayUniforms = createSharedUniforms(); // 揺れの時刻と、葉をすかす自軍の位置（atmosphere と共有）
   for (const f of forestRects) {
     const spacing = 2.3;
     const cols = Math.max(1, Math.floor(f.w / spacing));
@@ -226,7 +225,7 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
     const coneGeo = geo(new THREE.ConeGeometry(1, 1, 8).translate(0, 0.5, 0));
     const trunks = new THREE.InstancedMesh(trunkGeo, toon(C.trunk), count);
     // 葉は少し透かす（森の中の自軍の鬼が見えるように。敵が隠れるかどうかはシミュレーションが決める）
-    const leafMat = (amp) => { const m = toon(0xffffff); m.transparent = true; m.opacity = FOREST_LEAF_OPACITY; m.depthWrite = false; return addSway(m, swayUniforms, amp); };
+    const leafMat = (amp) => { const m = toon(0xffffff); m.transparent = true; m.opacity = FOREST_LEAF_OPACITY; m.depthWrite = false; return addSway(m, swayUniforms, amp, 1, { reveal: true }); };
     const lower = new THREE.InstancedMesh(coneGeo, leafMat(look.sway * 0.25), count);
     const upper = new THREE.InstancedMesh(coneGeo, leafMat(look.sway * 0.35), count);
     lower.renderOrder = upper.renderOrder = 4;
@@ -336,7 +335,7 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
   const fortsW = [displayToWorld(FORTS.red.x, FORTS.red.y), displayToWorld(FORTS.red.x, FORTS.blue.y)];
   const isFree = (x, z) => !blocked.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1)
     && fortsW.every((f) => (x - f.x) ** 2 + (z - f.z) ** 2 > (FORT_RADIUS + 1.3) ** 2);
-  const atmosphere = createAtmosphere({ scene, root, renderer, camera, look, isFree, forestRects, riverRects });
+  const atmosphere = createAtmosphere({ scene, root, renderer, camera, look, isFree, forestRects, riverRects, uniforms: swayUniforms });
 
   const wide = [...FIELD_CORNERS,
     { x: -10, y: 3.3, z: 20 }, { x: 10, y: 3.3, z: 20 }, { x: -10, y: 3.3, z: -20 }, { x: 10, y: 3.3, z: -20 }];
@@ -352,7 +351,6 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
   }
 
   function render(t = 0) {
-    swayUniforms.uTime.value = t;
     atmosphere.update(t);
     for (const f of flags) {
       const pos = f.cloth.geometry.attributes.position;
@@ -363,6 +361,15 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
       pos.needsUpdate = true;
     }
     renderer.render(scene, camera);
+  }
+
+  // 森の葉をすかす場所（自軍の鬼のワールド座標 {x, z} の配列）。相手の鬼は渡さないこと（隠れている敵を見せない）
+  function setRevealPoints(points = []) {
+    const arr = swayUniforms.uReveal.value;
+    for (let i = 0; i < REVEAL_MAX; i++) {
+      const p = points[i];
+      if (p) arr[i].set(p.x, 0, p.z, 1); else arr[i].w = 0;
+    }
   }
 
   // 画面の座標(clientX/Y) -> 地面(y=0)との交点を「表示の座標」で返す。
@@ -391,5 +398,5 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
 
   fitCamera(camera, 390 / 844, wide, { pitchDeg: pitch });
   resize();
-  return { scene, camera, renderer, resize, render, pick, dispose, root };
+  return { scene, camera, renderer, resize, render, pick, dispose, root, setRevealPoints };
 }

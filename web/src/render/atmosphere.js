@@ -31,7 +31,7 @@ export const MAP_LOOKS = Object.freeze({
     sky: [[0, '#8c7ad6'], [0.08, '#e88db4'], [0.14, '#ffb48a'], [0.19, '#ffe0a3'], [1, '#ffe9c2']],
     hemi: { sky: 0xffe4cc, ground: 0xe8d2e6, intensity: 1.2 },
     sun: { color: 0xffd3a8, intensity: 2.0, pos: [-18, 15, -14] },
-    ground: { a: 0xc4f094, b: 0xb6e686, outer: 0xdcd2cc, dirt: 0xf2d6b8 },
+    ground: { a: 0xecd6b2, b: 0xe4cca6, outer: 0xd0bcb0, dirt: 0xf4dcc4 },
     rock: 0xc7b3c4, rockTop: 0xdcc6cf,
     leafHue: [0.24, 0.05],
     sunDisc: { color: '#fff1c2', glow: '#ffbf8a', x: 9, size: 5.5 },
@@ -40,7 +40,7 @@ export const MAP_LOOKS = Object.freeze({
       { kind: 'rocky', seed: 22, color: '#b48aaf', z: -34, y: -6.6, height: 3.4, width: 130 },
       { kind: 'rocky', seed: 23, color: '#9c7a96', z: -24.5, y: -1.8, height: 2.2, width: 110 },
     ],
-    grass: { count: 180, inField: 0.06, colors: ['#a8d878', '#b8dc82', '#9acd6c'], height: 0.55 },
+    grass: { count: 180, inField: 0.06, colors: ['#c8c07a', '#bdb46e', '#d2c88a'], height: 0.55 },
     flowers: { count: 30, inField: 0.1, colors: ['#ffe39a', '#ffd0a8'] },
     particles: { kind: 'sparkle', count: 50, colors: ['#ffe2a8', '#ffc58f', '#fff4d6'], size: 0.26 },
     sway: 0.08,
@@ -50,7 +50,7 @@ export const MAP_LOOKS = Object.freeze({
     sky: [[0, '#6fb7f0'], [0.1, '#a6d6f5'], [0.17, '#f4ecd6'], [1, '#fbf1dc']],
     hemi: { sky: 0xfff6e6, ground: 0xf0e2c8, intensity: 1.12 },
     sun: { color: 0xffe6c4, intensity: 2.1, pos: [-14, 22, 8] },
-    ground: { a: 0xd2ec8c, b: 0xc4e27c, outer: 0xe6d8a8, dirt: 0xeed2a2 },
+    ground: { a: 0xf2de8a, b: 0xead47e, outer: 0xe2c68c, dirt: 0xf0d6a6 },
     high: 0xb7814c, highTop: 0xf0e08e,
     leafHue: [0.05, 0.08],
     ridges: [
@@ -70,7 +70,7 @@ export const MAP_LOOKS = Object.freeze({
     sky: [[0, '#a8d8c8'], [0.12, '#d4eee2'], [0.2, '#eef8f0'], [1, '#f2faf4']],
     hemi: { sky: 0xf2fff6, ground: 0xd8ecd2, intensity: 1.2 },
     sun: { color: 0xfff6d8, intensity: 1.9, pos: [-10, 24, 12] },
-    ground: { a: 0x9fe88e, b: 0x8edb7e, outer: 0x84cfa2, dirt: 0xe4d6ae },
+    ground: { a: 0x86cc7a, b: 0x7ec472, outer: 0x6eb98a, dirt: 0xd8cca4 },
     leafHue: [0.33, 0.05],
     ridges: [
       { kind: 'treesPine', seed: 41, color: '#bfe0d2', z: -44, y: -12.0, height: 4.6, width: 150 },
@@ -78,7 +78,7 @@ export const MAP_LOOKS = Object.freeze({
       { kind: 'treesPine', seed: 43, color: '#5fb38e', z: -24.5, y: -1.8, height: 2.8, width: 110 },
     ],
     mist: { count: 7, color: '#ffffff', opacity: 0.5 },
-    beams: { count: 4, color: '#fff7c8', opacity: 0.2 },
+    beams: { count: 4, color: '#fff7c8', opacity: 0.14 },
     grass: { count: 220, inField: 0.06, colors: ['#6cc472', '#7ed07a', '#64b86a'], height: 0.65 },
     flowers: { count: 30, inField: 0.06, colors: ['#ffffff', '#e2f6ff'] },
     particles: { kind: 'firefly', count: 70, colors: ['#f2ff8a', '#d8ff7a', '#fffbb0'], size: 0.4 },
@@ -89,10 +89,10 @@ export const MAP_LOOKS = Object.freeze({
     sky: [[0, '#7cbff0'], [0.1, '#a9d9f7'], [0.18, '#e6f5ff'], [1, '#eef9ff']],
     hemi: { sky: 0xf4fbff, ground: 0xd6efe0, intensity: 1.15 },
     sun: { color: 0xfffaf0, intensity: 2.1, pos: [-12, 24, 10] },
-    ground: { a: 0x9ef08e, b: 0x8de480, outer: 0x78d4ae, dirt: 0xe0d0aa },
+    ground: { a: 0x96dca2, b: 0x8cd398, outer: 0x78cdb0, dirt: 0xd8ccae },
     river: 0x63c0ff,
     leafHue: [0.31, 0.05],
-    rainbow: { opacity: 0.4 },
+    rainbow: { opacity: 0.55 },
     ridges: [
       { kind: 'round', seed: 51, color: '#aed2ee', z: -44, y: -12.0, height: 4.6, width: 150 },
       { kind: 'round', seed: 52, color: '#93d2c0', z: -34, y: -6.0, height: 2.8, width: 130 },
@@ -194,12 +194,34 @@ function softDiscTexture() {
 }
 
 // 草木の揺れ：頂点シェーダーで、ワールドの x 方向に風が吹くように揺らす。geometry の y が高いほど大きく揺れる
-export function addSway(material, uniforms, amp, top = 1) {
+// reveal：uniforms.uReveal（vec4 の配列。xz が地面の位置、w>0.5 で有効）のまわりで、カメラから見て手前をすかす（森の葉の下の自軍が見えるように）
+export const REVEAL_MAX = 12;
+export function createSharedUniforms() {
+  return { uTime: { value: 0 }, uReveal: { value: Array.from({ length: REVEAL_MAX }, () => new THREE.Vector4()) } };
+}
+export function addSway(material, uniforms, amp, top = 1, { reveal = false } = {}) {
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = uniforms.uTime;
     shader.uniforms.uSway = { value: amp };
+    if (reveal) {
+      shader.uniforms.uReveal = uniforms.uReveal;
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>\nuniform vec4 uReveal[${REVEAL_MAX}];\nvarying vec3 vSwayW;`)
+        .replace('#include <opaque_fragment>', `{
+  // 画面でこの点の奥にある地面（鬼の胸の高さ）を求め、自軍の鬼に近いほど葉をすかす
+  vec3 dir = vSwayW - cameraPosition;
+  float k = (vSwayW.y - 0.6) / max(0.001, -dir.y);
+  vec2 g = vSwayW.xz + dir.xz * k;
+  float f = 1.0;
+  for (int i = 0; i < ${REVEAL_MAX}; i++) {
+    if (uReveal[i].w > 0.5) f = min(f, smoothstep(1.0, 2.4, distance(g, uReveal[i].xz)));
+  }
+  diffuseColor.a *= mix(0.1, 1.0, f);
+}
+#include <opaque_fragment>`);
+    }
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uTime;\nuniform float uSway;')
+      .replace('#include <common>', `#include <common>\nuniform float uTime;\nuniform float uSway;${reveal ? '\nvarying vec3 vSwayW;' : ''}`)
       .replace('#include <project_vertex>', `
 vec4 mvPosition = vec4( transformed, 1.0 );
 #ifdef USE_INSTANCING
@@ -213,10 +235,11 @@ vec4 mvPosition = vec4( transformed, 1.0 );
   mvPosition.x += (sin(ph) + 0.35 * sin(ph * 2.3 + 1.0)) * uSway * hh * (mvPosition.y + 0.3);
   mvPosition.z += cos(ph * 0.7) * uSway * 0.4 * hh * (mvPosition.y + 0.3);
 }
+${reveal ? 'vSwayW = (modelMatrix * mvPosition).xyz;' : ''}
 mvPosition = modelViewMatrix * mvPosition;
 gl_Position = projectionMatrix * mvPosition;`);
   };
-  material.customProgramCacheKey = () => `sway${amp}`;
+  material.customProgramCacheKey = () => `sway${amp}/${top}/${reveal}`;
   return material;
 }
 
@@ -285,10 +308,9 @@ void main() {
 }`;
 
 // root：地形を置くグループ。isFree(wx, wz)：草や花を置いてよい地面か（壁・高台・川・砦は避ける）
-export function createAtmosphere({ scene, root, renderer, camera, look, isFree, forestRects = [], riverRects = [] }) {
+export function createAtmosphere({ scene, root, renderer, camera, look, isFree, forestRects = [], riverRects = [], uniforms = createSharedUniforms() }) {
   const disposables = [];
   const track = (o) => { disposables.push(o); return o; };
-  const uniforms = { uTime: { value: 0 } };
   const rnd = lcg(0x5eed + look.name.length * 131);
   const updaters = [];
 
@@ -558,7 +580,7 @@ export function createAtmosphere({ scene, root, renderer, camera, look, isFree, 
 
   // 舞う粒（1回の描画）
   const pc = look.particles;
-  const n = Math.min(pc.count, MAX_PARTICLES);
+  const n = Math.max(0, Math.min(pc.count, MAX_PARTICLES)); // 設定が多すぎても 200 まで
   const pg = track(new THREE.BufferGeometry());
   const seeds = new Float32Array(n * 4), colors = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
