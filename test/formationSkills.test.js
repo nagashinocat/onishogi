@@ -139,10 +139,15 @@ test('シールドバッシュ：前列のバランスが2m突き出し、正面
   assert.equal(front.y, y0 + 2 + FS.tatemusou.knockbackDist);
   assert.ok(front.rooted);
   assert.equal(fx(front, 'skill:tatemusou').find((e) => e.kind === 'root').untilTick, FS.tatemusou.rootTicks);
-  assert.equal(behind.hp, behind.maxHp);
+  // 後ろ・横の敵には当たらない（後ろの敵は槍衾の近接がふつうに叩くことがある）
+  const shields = [0, 1, 2].map((s) => u(b, 'red', s).id);
+  assert.ok(!b.events.some((e) => e.type === 'attack' && shields.includes(e.from) && (e.to === behind.id || e.to === side.id)));
   assert.equal(side.hp, side.maxHp);
-  for (let t = 1; t < 8; t++) stepBattle(b, {});
-  assert.ok(shield.y >= y0 + FS.tatemusou.thrustDist - 0.05, `突き出し ${shield.y - y0}`);
+  assert.equal(behind.rooted, false);
+  let most = shield.y - y0;
+  for (let t = 1; t < 8; t++) { stepBattle(b, {}); most = Math.max(most, shield.y - y0); }
+  // 駆けるのは着く手前（dashArriveDist）まで。ふつうの足なら7刻みで 0.84m
+  assert.ok(most >= FS.tatemusou.thrustDist - FS.dashArriveDist, `突き出し ${most}`);
   for (let t = 8; t < FS.tatemusou.rootTicks + 1; t++) stepBattle(b, {});
   assert.equal(front.rooted, false);
 });
@@ -221,8 +226,10 @@ test('突撃：槍衾の近接が前へ4m駆け、最初の一撃 ×2', () => {
     assert.equal(m.dash.y, y0[0] + FS.yarabusuma.dashDist);
     assert.equal(fx(m, 'skill:yarabusuma').find((e) => e.kind === 'firstHit').value, FS.yarabusuma.firstHitMul);
   }
-  for (let t = 1; t < 20; t++) stepBattle(b, {});
-  melee.forEach((m, i) => assert.ok(m.y >= y0[i] + FS.yarabusuma.dashDist - 0.05, `slot ${m.slot} ${m.y - y0[i]}`));
+  const most = melee.map((m, i) => m.y - y0[i]);
+  for (let t = 1; t < 20; t++) { stepBattle(b, {}); melee.forEach((m, i) => { most[i] = Math.max(most[i], m.y - y0[i]); }); }
+  // ふつうの足なら20刻みで 2.4m
+  most.forEach((d, i) => assert.ok(d >= FS.yarabusuma.dashDist - FS.dashArriveDist, `slot ${melee[i].slot} ${d}`));
   assert.ok(melee.every((m) => !m.dash));
 });
 

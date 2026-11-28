@@ -153,3 +153,26 @@ export const ULTIMATE_RULES = deepFreeze({
   hyappatsu: { volleyMul: 2, rangeMul: 1.5, durationTicks: 200, atk: 1.3 }, // 一斉射撃の倍率・射程倍率・その後の atk
   tenshi: { hpRatio: 0.5 }, // よみがえったときの体力の割合
 });
+
+// 陣形技（成り立っている陣形ボーナスごとに1試合1回）。durationTicks・rootTicks・dashTicks は「使った刻みから数えて」。
+// 距離は m、倍率は effects の倍率。駆ける技（dash）は通常の移動で dashSpeedMul 倍の足で向かい、dashTicks か着いたら終わる
+export const FORMATION_SKILLS = deepFreeze({
+  dashArriveDist: 0.3, // 駆ける先にこの距離（m）まで来たら終わる
+  // シールドバッシュ：前へ thrustDist 突き出す。正面（前 0〜reach、横 halfWidth 以内）の敵に damage×被ダメ、前へ knockbackDist、rootTicks の足止め
+  tatemusou: { thrustDist: 2, dashSpeedMul: 3, dashTicks: 20, reach: 3, halfWidth: 1.2, damage: 15, knockbackDist: 3, rootTicks: 10 },
+  phalanx: { durationTicks: 80, rangedTaken: 0 }, // 亀甲の構え（そのあいだ動かない）
+  twoman: { firstHitMul: 2 }, // 連携攻撃：次の一撃
+  yarabusuma: { dashDist: 4, dashSpeedMul: 2, dashTicks: 40, firstHitMul: 2 }, // 突撃
+  yumishu: { volleyMul: 1.5 }, // 一斉射
+  teppeki: { radius: 4, heal: 80 }, // 守護の薬
+  ittoppa: { durationTicks: 60, speed: 2, taken: 0.8 }, // 突進
+  yuugeki: { flankGap: 2, dashSpeedMul: 2, dashTicks: 120 }, // 回りこみ：敵の陣の端から横へ flankGap
+  'preset:gyorin': { durationTicks: 60, speed: 1.3, atk: 1.2 }, // くさび突撃
+  'preset:kakuyoku': { flankGap: 2, dashSpeedMul: 1.6, dashTicks: 120 }, // 包みこみ
+  'preset:engetsu': { radius: 4, rootTicks: 20 }, // 大将の一喝
+  'preset:hoshi': { dashSpeedMul: 1.6, dashTicks: 200 }, // 一番乗り
+  'preset:houen': { durationTicks: 80, taken: 0.7 }, // 円陣
+  'preset:gankou': { durationTicks: 80, range: 1.3 }, // 斜め撃ち
+  'preset:chouda': { durationTicks: 60, speed: 1.3 }, // 蛇行
+  'preset:kouyaku': { durationTicks: 100, heal: 1.5 }, // 連環
+});

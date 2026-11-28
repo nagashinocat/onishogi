@@ -14,6 +14,7 @@ import { applySchemeOrder, initSchemePosts, tickSchemes } from './schemes.js';
 import { applyUltimateOrder, guardPoint, resolveVolleys } from './ultimates.js';
 import { blockingEnemyFence } from './objects.js';
 import { applyRallyOrder, attackChoice, stanceMove } from './stances.js';
+import { applyFormationSkill, resolveFormationSkills, settleDashes } from './formationSkills.js';
 
 const TEAMS = ['red', 'blue'];
 const other = (team) => (team === 'red' ? 'blue' : 'red');
@@ -66,6 +67,9 @@ export function createBattle(input) {
     maneuvers: [],
     ultimateUsed: { red: false, blue: false },
     pendingVolleys: [],
+    // 陣形技：使った技（id → true）と、両軍の指示が出そろってから当てる技
+    formationSkillUsed: { red: {}, blue: {} },
+    pendingFormationSkills: [],
     guards: { red: null, blue: null },
     firstStrike: null,
     events: [],
@@ -82,6 +86,7 @@ function applyOrder(battle, team, order) {
     return ROLES.includes(order.role) ? applyUltimateOrder(battle, team, order) : 'bad-order';
   }
   if (order && order.kind === 'rally') return applyRallyOrder(battle, team, order);
+  if (order && order.kind === 'formationSkill') return applyFormationSkill(battle, team, order);
   if (order && order.kind === 'scheme') {
     // 仕掛ける計略：試合前に決めた場所で発動する（指示の x, y は使わない）
     const place = Number.isInteger(order.scheme) ? battle.schemePlaces[team][order.scheme] : undefined;
@@ -137,6 +142,8 @@ export function stepBattle(battle, orders) {
 
   // 一斉射撃（百発万中）は両軍の指示が出そろってから、同時に撃つ
   resolveVolleys(battle);
+  // 陣形技も同じく、両軍の分を同じ状態から決めて同時に当てる
+  resolveFormationSkills(battle);
 
   // 2. 修正値（将ボーナス → 陣形ボーナス → 効果）
   recomputeModifiers(battle);
@@ -155,6 +162,10 @@ export function stepBattle(battle, orders) {
       moveToward(mover, detour, map, dt, tick, 0, objects);
     } else if (me.holdUntil > tick) {
       // 待ち伏せ中：その場で止まる（攻撃は resolveAttacks が届く相手にする）
+    } else if (me.dash) {
+      // 陣形技で駆ける：ふつうの移動で、足を dash.speedMul 倍にして向かう（攻撃は届く相手にする）
+      mover.speedMul = (me.speedMul ?? 1) * me.dash.speedMul;
+      moveToward(mover, me.dash, map, dt, tick, me.dash.stop, objects);
     } else if (guard) {
       // 近衛兵：将のまわりの持ち場へ（攻撃は届く相手にする）
       moveToward(mover, guard, map, dt, tick, 0, objects);
@@ -186,11 +197,14 @@ export function stepBattle(battle, orders) {
   separate(units, map, battle.objects);
   quantizePositions(units.filter((u) => u.alive), map);
   for (const u of units) if (u.alive) trackRouteProgress(u, tick);
+  settleDashes(battle);
 
   // 4〜7. 攻撃・薬師・計略とゾーン（回復エリア・火）
   resolveAttacks(battle, attackChoice);
   resolveApothecaries(battle);
   tickSchemes(battle);
+  // この刻みに倒れた鬼の陣形技の dash は消す（よみがえっても駆けださないように）
+  for (const u of units) if (!u.alive) u.dash = null;
 
   // 8. 勝敗
   battle.result = judge(battle);

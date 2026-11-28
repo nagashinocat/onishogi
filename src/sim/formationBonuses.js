@@ -169,7 +169,8 @@ const EFFECTS = {
   'preset:kouyaku': [{ kind: 'heal', value: V['preset:kouyaku'], who: isRole('healer') }],
 };
 
-function isActive(fb, mine) {
+// 成り立っているか（mine は同じ軍の鬼）。陣形技（formationSkills.js）も使う
+export function isActive(fb, mine) {
   if (fb.id.startsWith('preset:')) return mine.filter((u) => u.alive).length >= R.presetMinAlive;
   const us = fb.slots.map((s) => mine.find((u) => u.slot === s));
   if (!us.every((u) => u && u.alive)) return false;
