@@ -1,4 +1,4 @@
-// 効果音：短く、気持ちよく。ファイルを使わず synth.js の部品で組む。
+// 効果音：かわいく、軽く、短く、高めにはずむ（ポカッ・ズバッ・カン！・ペチッ…）。ファイルを使わず synth.js の部品で組む。
 // 同じ音は鳴らしすぎない：1種類につき同時に最大4つ、50ms 以内の重なりは間引く（createLimiter）。
 // 戦闘の出来事 → 音は eventSounds（見せてよい出来事だけを受けとり、相手の隠れた計略は帯の音だけ）。
 import { engine as defaultEngine } from './engine.js';
@@ -29,40 +29,49 @@ const vary = (n, amt = 0.06) => 1 + amt * (((n * 7) % 5) - 2) / 2;
 const YO = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93]; // ヨナ抜き長音階（ハ）
 
 const SOUNDS = {
-  // 近接の打撃：低いドスッ＋はじけるノイズ
-  attack: [0.18, (c, o, t, n) => {
+  // 近接（金棒）ポカッ：やわらかい打撃。高めの音が下がる
+  attack: [0.14, (c, o, t, n) => {
     const p = vary(n);
-    tone(c, o, t, { wave: 'sine', f0: 210 * p, f1: 70 * p, glide: 0.09, decay: 0.13, vel: 0.6 });
-    noise(c, o, t, { type: 'lowpass', freq: 2400, freq1: 500, sweep: 0.05, decay: 0.05, vel: 0.45 });
+    tone(c, o, t, { wave: 'sine', f0: 760 * p, f1: 320 * p, glide: 0.07, attack: 0.002, decay: 0.09, vel: 0.5 });
+    tone(c, o, t, { wave: 'triangle', f0: 1500 * p, f1: 700 * p, glide: 0.04, decay: 0.03, vel: 0.1 });
+    noise(c, o, t, { type: 'lowpass', freq: 2200, freq1: 700, sweep: 0.03, decay: 0.025, vel: 0.14 });
   }],
-  // 盾で受ける：カキン
-  shield: [0.3, (c, o, t, n) => {
+  // 剣 ズバッ：軽い風切りと、高いチッ
+  slash: [0.16, (c, o, t, n) => {
+    noise(c, o, t, { type: 'bandpass', freq: 2200, freq1: 7500, sweep: 0.07, q: 1.4, attack: 0.006, decay: 0.07, vel: 0.2 });
+    tone(c, o, t + 0.045, { wave: 'sine', f0: 3300 * vary(n, 0.05), f1: 2600, glide: 0.04, attack: 0.001, decay: 0.05, vel: 0.17 });
+  }],
+  // 盾で受ける カン！：明るい金属のピン
+  shield: [0.24, (c, o, t, n) => {
     const p = vary(n, 0.04);
-    for (const [f, d, v] of [[1720, 0.22, 0.16], [2630, 0.16, 0.12], [3910, 0.1, 0.08]]) tone(c, o, t, { wave: 'triangle', f0: f * p, decay: d, vel: v });
-    noise(c, o, t, { type: 'bandpass', freq: 4500, q: 3, decay: 0.04, vel: 0.35 });
-    tone(c, o, t, { wave: 'sine', f0: 160, f1: 90, glide: 0.05, decay: 0.06, vel: 0.25 });
+    for (const [f, d, v] of [[2300, 0.2, 0.2], [3500, 0.13, 0.12], [6300, 0.07, 0.07]]) tone(c, o, t, { wave: 'sine', f0: f * p, decay: d, vel: v });
+    noise(c, o, t, { type: 'highpass', freq: 5000, decay: 0.015, vel: 0.2 });
   }],
-  // 弓：ヒュッ＋ピン
-  arrow: [0.28, (c, o, t, n) => {
-    noise(c, o, t, { type: 'bandpass', freq: 700, freq1: 3600, sweep: 0.11, q: 2, attack: 0.03, decay: 0.08, vel: 0.28 });
-    tone(c, o, t + 0.1, { wave: 'sine', f0: 1900 * vary(n, 0.05), f1: 1500, glide: 0.08, decay: 0.12, vel: 0.22 });
+  // 弓 ヒュン→ペチッ
+  arrow: [0.25, (c, o, t, n) => {
+    tone(c, o, t, { wave: 'sine', f0: 2600, f1: 1100, glide: 0.1, attack: 0.01, decay: 0.07, vel: 0.1 });
+    noise(c, o, t, { type: 'bandpass', freq: 5000, freq1: 2200, sweep: 0.1, q: 2, attack: 0.015, decay: 0.07, vel: 0.1 });
+    const h = t + 0.12;
+    tone(c, o, h, { wave: 'sine', f0: 950 * vary(n, 0.06), f1: 520, glide: 0.03, attack: 0.001, decay: 0.05, vel: 0.28 });
+    noise(c, o, h, { type: 'highpass', freq: 3200, decay: 0.02, vel: 0.15 });
   }],
-  // 回復：チャイムの三和音（上がる）
-  heal: [0.7, (c, o, t) => {
-    [76, 79, 84].forEach((m, i) => bell(c, o, t + i * 0.07, midiHz(m), { vel: 0.17, decay: 0.55 }));
+  // 回復 キラリン：高い鈴が駆け上がる
+  heal: [0.55, (c, o, t) => {
+    [84, 88, 91, 96].forEach((m, i) => {
+      tone(c, o, t + i * 0.055, { wave: 'sine', f0: midiHz(m), decay: 0.28, vel: 0.15 });
+      tone(c, o, t + i * 0.055, { wave: 'sine', f0: midiHz(m) * 2.76, decay: 0.08, vel: 0.04 });
+    });
   }],
-  // 毒：ぽこぽこ泡
-  poison: [0.6, (c, o, t, n) => {
-    const base = 260 * vary(n, 0.1);
-    [0, 0.07, 0.16, 0.22, 0.33].forEach((d, i) => tone(c, o, t + d, { wave: 'sine', f0: base * (1 + (i % 3) * 0.3), f1: base * (2.2 + (i % 2) * 0.6), glide: 0.05, attack: 0.003, decay: 0.06, vel: 0.22 }));
-    noise(c, o, t, { type: 'lowpass', freq: 500, attack: 0.05, decay: 0.35, vel: 0.15 });
+  // 毒 ポコポコ：泡のぽこぽこ
+  poison: [0.45, (c, o, t, n) => {
+    const base = 330 * vary(n, 0.1);
+    [0, 0.085, 0.155, 0.25].forEach((d, i) => tone(c, o, t + d, { wave: 'sine', f0: base * (1 + (i % 2) * 0.25), f1: base * 2.1, glide: 0.04, attack: 0.002, decay: 0.05, vel: 0.22 }));
   }],
-  // 爆発：ドーン（低いうなり＋ざらざら）
-  explosion: [1.0, (c, o, t, n) => {
+  // 爆発 ボフン：やわらかい煙のふくらみ
+  explosion: [0.38, (c, o, t, n) => {
     const p = vary(n, 0.05);
-    tone(c, o, t, { wave: 'sine', f0: 110 * p, f1: 32, glide: 0.5, attack: 0.004, decay: 0.7, vel: 0.85 });
-    noise(c, o, t, { type: 'lowpass', freq: 3000, freq1: 160, sweep: 0.6, q: 0.8, decay: 0.85, vel: 0.75 });
-    noise(c, o, t, { type: 'highpass', freq: 1800, decay: 0.08, vel: 0.3 });
+    tone(c, o, t, { wave: 'sine', f0: 230 * p, f1: 70, glide: 0.18, attack: 0.004, decay: 0.24, vel: 0.55 });
+    noise(c, o, t, { type: 'lowpass', freq: 1500, freq1: 250, sweep: 0.2, q: 0.7, attack: 0.008, decay: 0.22, vel: 0.3 });
   }],
   // 計略の帯：銅鑼＋太鼓
   scheme: [1.2, (c, o, t) => {
@@ -91,11 +100,18 @@ const SOUNDS = {
     koto(c, o, t, midiHz(m), { vel: 0.22, decay: 0.45 });
     bell(c, o, t + 0.04, midiHz(m + 12), { vel: 0.08, decay: 0.35 });
   }],
-  // 鬼が倒れる：ぽんっ
-  ko: [0.25, (c, o, t, n) => {
+  // 鬼が倒れる ぷしゅ〜：空気が抜けて下がる
+  ko: [0.42, (c, o, t, n) => {
     const p = vary(n, 0.08);
-    tone(c, o, t, { wave: 'sine', f0: 320 * p, f1: 1250 * p, glide: 0.05, attack: 0.002, decay: 0.12, vel: 0.4 });
-    tone(c, o, t + 0.05, { wave: 'triangle', f0: 900 * p, f1: 420 * p, glide: 0.1, decay: 0.12, vel: 0.15 });
+    tone(c, o, t, { wave: 'triangle', f0: 1150 * p, f1: 260 * p, glide: 0.32, attack: 0.004, decay: 0.3, vel: 0.2, lp: 2600 });
+    noise(c, o, t, { type: 'bandpass', freq: 4200, freq1: 1300, sweep: 0.3, q: 1.2, attack: 0.01, decay: 0.28, vel: 0.1 });
+  }],
+  // 砦に当たる ドン：丸い音
+  fortHit: [0.3, (c, o, t, n) => {
+    const p = vary(n, 0.04);
+    tone(c, o, t, { wave: 'sine', f0: 170 * p, f1: 66, glide: 0.13, attack: 0.003, decay: 0.24, vel: 0.65 });
+    tone(c, o, t, { wave: 'triangle', f0: 340 * p, f1: 150, glide: 0.05, decay: 0.07, vel: 0.15 });
+    noise(c, o, t, { type: 'lowpass', freq: 700, decay: 0.035, vel: 0.2 });
   }],
   // 砦が壊れる：木がくだける音を重ねて、長いドーン
   fortCrash: [2.2, (c, o, t) => {
@@ -106,12 +122,11 @@ const SOUNDS = {
   }],
   // 移動指示のタップ：ぴこっ
   tap: [0.12, (c, o, t) => {
-    tone(c, o, t, { wave: 'sine', f0: 880, f1: 1320, glide: 0.04, attack: 0.002, decay: 0.08, vel: 0.22 });
+    tone(c, o, t, { wave: 'sine', f0: 760, f1: 1250, glide: 0.04, attack: 0.002, decay: 0.07, vel: 0.2 });
   }],
-  // ボタン：小さく「ポン」
-  click: [0.08, (c, o, t) => {
-    tone(c, o, t, { wave: 'triangle', f0: 1050, f1: 820, glide: 0.03, attack: 0.001, decay: 0.045, vel: 0.17 });
-    ka(c, o, t, { vel: 0.08 });
+  // ボタン：ぽこっ（泡がはじける）
+  click: [0.1, (c, o, t) => {
+    tone(c, o, t, { wave: 'sine', f0: 430, f1: 800, glide: 0.04, attack: 0.001, decay: 0.065, vel: 0.22 });
   }],
   // 勝ち：三味線の上りとドン
   win: [1.4, (c, o, t) => {
@@ -183,8 +198,9 @@ export function eventSounds(events, { own, byId, seen = () => true }) {
         if (!from) break;
         if (e.hideCoords || !seen(from)) { out.push(['attack']); break; }
         if (from.role === 'ranged') { out.push(['arrow']); break; }
+        if (typeof e.to === 'string' && e.to.startsWith('fort:')) { out.push(['fortHit']); break; }
         const to = typeof e.to === 'number' ? byId.get(e.to) : null;
-        out.push([to && to.role === 'balanced' && seen(to) ? 'shield' : 'attack']);
+        out.push([to && to.role === 'balanced' && seen(to) ? 'shield' : from.role === 'balanced' ? 'slash' : 'attack']);
         break;
       }
       case 'kill': out.push(['ko']); break;
