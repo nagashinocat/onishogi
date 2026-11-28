@@ -182,13 +182,15 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
         await shoot(browser, url, 'view=strategy&stage=6', f('stage6-strategy'));
         await shootClean(browser, url, 'view=battle&stage=6&tick=200&pause=1', f('stage6-siege'), { settleMs: 800 });
         await shootClean(browser, url, 'view=battle&stage=6&team=blue&tick=200&pause=1', f('stage6-siege-blue'), { settleMs: 800 });
-        await shootAtTick(browser, url, 'view=battle&stage=6&tick=230', f('stage6-gate-break'), { tick: 244, afterMs: 300, hideDom: true });
+        // 門は守りがいると長くもつ（計画6・7の調整で gateHp 900）ので、撮影では青の門の体力を 0 にして、次の刻みで壊す
+        const breakGate = `{ const b = window.__loop.battle; const g = b.objects.find((o) => o.kind === 'gate' && o.team === 'blue'); g.hp = 0; }`;
+        await shootAtTick(browser, url, 'view=battle&stage=6&tick=230', f('stage6-gate-break'), { tick: 244, afterMs: 300, evaluate: breakGate, hideDom: true });
         // 橋が落ちる瞬間：川の戦場で、手前の左の橋の体力を 0 にして、次の刻みで落とす（落ちかた・水しぶき・文字はふだんどおりの処理）
         const dropBridge = `{ const b = window.__loop.battle; const br = b.objects.filter((o) => o.kind === 'bridge').sort((p, q) => p.x - q.x)[0]; br.hp = 0; }`;
         for (const team of ['red', 'blue']) {
           await shootAtTick(browser, url, `view=battle&team=${team}&map=kawa&tick=60`, f(`terrain-bridge-fall${team === 'blue' ? '-blue' : ''}`), { tick: 70, afterMs: 450, evaluate: dropBridge, hideDom: true });
         }
-        await shootAtTick(browser, url, 'view=battle&stage=6&team=blue&tick=230', f('stage6-gate-break-blue'), { tick: 244, afterMs: 300, hideDom: true });
+        await shootAtTick(browser, url, 'view=battle&stage=6&team=blue&tick=230', f('stage6-gate-break-blue'), { tick: 244, afterMs: 300, evaluate: breakGate, hideDom: true });
         // ステージ6では、落石＋火計で青の橋が落ちる（刻み 349 ごろ）
         await shootAtTick(browser, url, 'view=battle&stage=6&tick=330', f('stage6-bridge-fall'), { tick: 349, afterMs: 400, hideDom: true });
       }
