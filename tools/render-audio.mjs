@@ -54,6 +54,14 @@ await withBrowser(async ({ url, browser }) => {
       ['sfx-all', sfx.SFX_NAMES.length * 1.1 + 1, (ctx, c) => sfx.SFX_NAMES.forEach((n, i) => sfx.buildSfx(n, ctx, c.se, 0.1 + i * 1.1))],
       ['horagai', 2.6, (ctx, c) => sfx.buildSfx('horagai', ctx, c.se, 0.1)],
       ['horagai-mix', 5, (ctx, c) => { music.scheduleTrack(ctx, c.bgm, 'battle', 0.05, 5); sfx.buildSfx('horagai', ctx, c.se, 1.2); }],
+      // 吹っ飛ばし技（計画8）：ブンッ・ドンッ・ドーン（溜め→着弾）・見えない弓からの着弾だけ
+      ['knock-skills', 5, (ctx, c) => ['spin', 'shove', 'powerShot', 'powerShotHit'].forEach((n, i) => sfx.buildSfx(n, ctx, c.se, 0.2 + i * 1.2))],
+      ['knock-mix', 6, (ctx, c) => {
+        music.scheduleTrack(ctx, c.bgm, 'battle', 0.05, 6);
+        let n = 0;
+        for (let t = 0.3; t < 5.8; t += 0.23) sfx.buildSfx(['attack', 'arrow', 'attack'][n % 3], ctx, c.se, t, ++n);
+        sfx.buildSfx('spin', ctx, c.se, 0.8); sfx.buildSfx('shove', ctx, c.se, 2.0); sfx.buildSfx('powerShot', ctx, c.se, 3.1); sfx.buildSfx('spin', ctx, c.se, 4.6, 2);
+      }],
       ['battle-mix', 8, (ctx, c) => {
         music.scheduleTrack(ctx, c.bgm, 'battle', 0.05, 8);
         let n = 0;

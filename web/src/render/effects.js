@@ -130,7 +130,7 @@ function makeTextures() {
       for (let j = 0; j <= 24; j++) {
         const q = j / 24, a = a0 + q * 2.1, r = s * (0.22 + 0.24 * q);
         g.globalAlpha = 0.35 + 0.65 * q;
-        g.beginPath(); g.arc(s / 2 + Math.cos(a) * r, s / 2 + Math.sin(a) * r, 1.5 + 5.5 * Math.sin(q * Math.PI), 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.arc(s / 2 + Math.cos(a) * r, s / 2 + Math.sin(a) * r, 2.5 + 7.5 * Math.sin(q * Math.PI), 0, Math.PI * 2); g.fill();
       }
     }
     g.globalAlpha = 1;
@@ -420,7 +420,8 @@ export function createEffects(target, viewTeam = 'red') {
     });
   }
   // rotY / rotV：地面の上での向き（ラジアン）と回る速さ。vx / vz：地面の上を進む速さ（ワールド m/秒）
-  function addGround({ map = tex.ring, color = 0xffffff, x, y, z, r0 = 0.3, r1 = 2, life = 0.5, op = 0.9, add = false, rotY = 0, rotV = 0, vx = 0, vz = 0 }) {
+  // hold：大きいほど、消える直前まで濃いまま（1 でまっすぐ薄くなる）
+  function addGround({ map = tex.ring, color = 0xffffff, x, y, z, r0 = 0.3, r1 = 2, life = 0.5, op = 0.9, add = false, rotY = 0, rotV = 0, vx = 0, vz = 0, hold = 1 }) {
     const it = grounds.get();
     if (!it) return;
     it.mat.map = map; it.mat.color.setHex(color); it.mat.blending = add ? THREE.AdditiveBlending : THREE.NormalBlending;
@@ -438,7 +439,7 @@ export function createEffects(target, viewTeam = 'red') {
         it.obj.scale.set(r, 1, r);
         it.obj.rotation.y = rotY + rotV * age;
         it.obj.position.x += vx * dt; it.obj.position.z += vz * dt;
-        it.mat.opacity = op * (1 - p);
+        it.mat.opacity = op * (1 - (hold === 1 ? p : Math.pow(p, hold)));
         return true;
       },
     });
@@ -613,17 +614,20 @@ export function createEffects(target, viewTeam = 'red') {
       addSprite({ map: tex.star, color, x: p.x, y: p.y, z: p.z, s0: 0.32, s1: 0.1, life: 0.36, op: 1, vx: Math.cos(a) * sp, vy: 0.8 + rand(), vz: Math.sin(a) * sp, rotV: 4 });
     }
   }
-  // 回転斬り：足もとに回るつむじ風の輪、胸の高さで回る白い弧、まわりを回る風の粒
+  // 回転斬り：足もとに回るつむじ風の輪、胸の高さで回る白い弧、まわりを回る風の粒。
+  // 明るい草の上でも見えるよう、足し算の光ではなく、色のついた絵で描く
   function spinFx(battle, from, hits, byId) {
     const p = wpos(battle, from.x, from.y);
     const c = chestLift(from);
-    addGround({ map: tex.swirl, color: 0xe6fbff, x: p.x, y: p.y, z: p.z, r0: 0.7, r1: 2.6, life: 0.5, op: 1, rotY: rand() * 6, rotV: -11 });
-    addGround({ map: tex.ring, color: 0xffffff, x: p.x, y: p.y, z: p.z, r0: 0.5, r1: 2.4, life: 0.34, op: 0.85 });
-    for (let k = 0; k < 3; k++) addSprite({ map: tex.arc, color: 0xd8f6ff, x: p.x, y: p.y + c, z: p.z, s0: 1.7, s1: 2.7, life: 0.34, op: 1, add: true, rot: (k * Math.PI * 2) / 3, rotV: -16 });
+    addGround({ map: tex.swirl, color: 0x3cbcf0, x: p.x, y: p.y, z: p.z, r0: 1.4, r1: 3.0, life: 0.6, op: 1, rotY: rand() * 6, rotV: -10, hold: 3 });
+    addGround({ map: tex.ring, color: 0xffffff, x: p.x, y: p.y, z: p.z, r0: 0.8, r1: 2.7, life: 0.45, op: 1, hold: 2 });
+    for (let k = 0; k < 3; k++) {
+      addSprite({ map: tex.arc, color: k === 1 ? 0xbfeeff : 0xffffff, x: p.x, y: p.y + c * (0.7 + 0.3 * k), z: p.z, s0: 2.0, s1: 3.0, life: 0.4, op: 1, rot: (k * Math.PI * 2) / 3, rotV: -15 });
+    }
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2, r = 0.8 + rand() * 0.2, sp = 3.6 + rand();
       const cx = Math.cos(a), cz = Math.sin(a);
-      addP.emit({ x: p.x + cx * r, y: p.y + 0.25 + rand() * c, z: p.z + cz * r, vx: cz * sp + cx * 1.1, vy: 0.3, vz: -cx * sp + cz * 1.1, life: 0.4, size0: 0.34, size1: 0.06, color: i % 2 ? 0xffffff : 0xbfefff, a: 0.9, drag: 2.5 });
+      normP.emit({ x: p.x + cx * r, y: p.y + 0.25 + rand() * c, z: p.z + cz * r, vx: cz * sp + cx * 1.1, vy: 0.3, vz: -cx * sp + cz * 1.1, life: 0.4, size0: 0.45, size1: 0.1, color: i % 2 ? 0xffffff : 0x9fe2ff, a: 0.95, drag: 2.5 });
     }
     for (const h of hits) {
       const t = byId.get(h.to);
@@ -632,7 +636,7 @@ export function createEffects(target, viewTeam = 'red') {
       knockSpark(wpos(battle, q.x, q.y, chestLift(t)));
     }
   }
-  // 盾押し：盾のところが光り、前へ走る衝撃波の弧。押された鬼は土煙を上げて滑る
+  // 盾押し：盾のところが光り、前へ走る衝撃波の弧（地面と、盾の前の大きな弧）。押された鬼は土煙を上げて滑る
   function shoveFx(battle, from, hits, byId) {
     const d = from.team === 'red' ? 1 : -1;
     const q0 = before(from);
@@ -641,11 +645,15 @@ export function createEffects(target, viewTeam = 'red') {
     const dx = f.x - a.x, dz = f.z - a.z, len = Math.hypot(dx, dz) || 1;
     const ux = dx / len, uz = dz / len;
     const rotY = Math.atan2(-ux, -uz); // 弧のふくらみ（板の -Z）を前へ
-    addGround({ map: tex.arc, color: 0xfff1b8, x: f.x, y: f.y, z: f.z, r0: 0.9, r1: 2.1, life: 0.36, op: 1, add: true, rotY, vx: ux * 4, vz: uz * 4 });
-    later(0.07, () => addGround({ map: tex.arc, color: 0xffffff, x: f.x, y: f.y, z: f.z, r0: 0.7, r1: 1.7, life: 0.3, op: 0.7, add: true, rotY, vx: ux * 5, vz: uz * 5 }));
-    addSprite({ map: tex.glow, color: 0xffe08a, x: a.x + ux * 0.9, y: a.y + chestLift(from), z: a.z + uz * 0.9, s0: 1.6, s1: 0.4, life: 0.22, op: 1, add: true });
-    addSprite({ map: tex.ring, color: 0xffffff, x: a.x + ux * 0.9, y: a.y + chestLift(from), z: a.z + uz * 0.9, s0: 0.4, s1: 1.8, life: 0.3, op: 0.9 });
-    dustPuff(a, 0.6, 0xcdb48a, 6);
+    const ch = chestLift(from);
+    addGround({ map: tex.arc, color: 0xff9a20, x: f.x, y: f.y, z: f.z, r0: 1.3, r1: 2.6, life: 0.45, op: 1, rotY, vx: ux * 4, vz: uz * 4, hold: 3 });
+    later(0.07, () => addGround({ map: tex.arc, color: 0xffffff, x: f.x, y: f.y, z: f.z, r0: 1.0, r1: 2.2, life: 0.36, op: 1, rotY, vx: ux * 5, vz: uz * 5, hold: 2 }));
+    // 盾の前の大きな弧：画面の上下で前を向く（自軍は上、敵は下へふくらむ）
+    const rot = from.team === own ? 0 : Math.PI;
+    addSprite({ map: tex.arc, color: 0xffc23a, x: a.x + ux * 1.1, y: a.y + ch, z: a.z + uz * 1.1, s0: 1.6, s1: 3.0, life: 0.34, op: 1, rot, vx: ux * 3, vz: uz * 3 });
+    addSprite({ map: tex.glow, color: 0xfff0b0, x: a.x + ux * 0.9, y: a.y + ch, z: a.z + uz * 0.9, s0: 1.8, s1: 0.4, life: 0.24, op: 1, add: true });
+    addSprite({ map: tex.ring, color: 0xffffff, x: a.x + ux * 0.9, y: a.y + ch, z: a.z + uz * 0.9, s0: 0.4, s1: 2.0, life: 0.3, op: 0.95 });
+    dustPuff(a, 0.6, 0xcdb48a, 8);
     for (const h of hits) {
       const t = byId.get(h.to);
       if (!t) continue;
@@ -654,7 +662,7 @@ export function createEffects(target, viewTeam = 'red') {
       knockSpark({ x: s0.x, y: s0.y + chestLift(t), z: s0.z }, 0xffe7a0);
       for (let i = 0; i < 4; i++) later(i * 0.08, () => {
         const k = 1 - (1 - (i + 1) / 4) * (1 - (i + 1) / 4);
-        dustPuff({ x: s0.x + (s1.x - s0.x) * k, y: s0.y + (s1.y - s0.y) * k, z: s0.z + (s1.z - s0.z) * k }, 0.4, 0xcdb48a, 4);
+        dustPuff({ x: s0.x + (s1.x - s0.x) * k, y: s0.y + (s1.y - s0.y) * k, z: s0.z + (s1.z - s0.z) * k }, 0.5, 0xcdb48a, 6);
       });
     }
   }
@@ -669,6 +677,7 @@ export function createEffects(target, viewTeam = 'red') {
     }
     burst(addP, b.x, b.y, b.z, 14, { speed: 4, up: 0.7, life: 0.45, size0: 0.32, size1: 0.05, color: [0xffd23f, 0xfff1b0, 0xffffff], drag: 3 });
   }
+  const trailDot = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0.4, size0: 0.42, size1: 0.05, color: 0xffffff, a: 1, gravity: 0, drag: 2 };
   // 太くて光る矢：先が相手まで伸び（flight 秒）、通ったあとに光の粒を残す
   function thickArrow(a, b, flight) {
     const it = beams.get();
@@ -694,8 +703,13 @@ export function createEffects(target, viewTeam = 'red') {
         it.outerMat.opacity = 0.95 * (1 - tail);
         it.coreMat.opacity = 1 - tail * 0.7;
         if (head < 1) {
-          const hx = a.x + dx * head, hy = a.y + dy * head, hz = a.z + dz * head;
-          for (let k = 0; k < 2; k++) addP.emit({ x: hx, y: hy, z: hz, vx: (rand() - 0.5) * 0.6, vy: 0.4 + rand() * 0.4, vz: (rand() - 0.5) * 0.6, life: 0.4, size0: 0.42, size1: 0.05, color: k ? 0xffe27a : 0xffffff, a: 1, drag: 2 });
+          // 毎フレーム出す粒は、使い回しの入れ物で渡す（emit はその場で写す）
+          const o = trailDot;
+          o.x = a.x + dx * head; o.y = a.y + dy * head; o.z = a.z + dz * head;
+          for (let k = 0; k < 2; k++) {
+            o.vx = (rand() - 0.5) * 0.6; o.vy = 0.4 + rand() * 0.4; o.vz = (rand() - 0.5) * 0.6; o.color = k ? 0xffe27a : 0xffffff;
+            addP.emit(o);
+          }
         }
         return true;
       },

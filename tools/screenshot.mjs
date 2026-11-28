@@ -13,6 +13,7 @@
 //   node tools/screenshot.mjs --stances        # 計画6：stance-sheet（動きの優先のシート）/ stance-place（計略の場所の地図）/ stance-battle（号令・陣形技）/ stance-battle-blue
 //   node tools/screenshot.mjs --final          # 通しの確認：本物の流れで遊んで final-*.png を撮り、エラー・コマ数・メモリ・小さいボタンを調べる
 //   node tools/screenshot.mjs --terrain        # 計画7 Task 3：terrain-<map>(-blue).png（地形・重ねの文字なし）と stage6-*.png（城攻め）
+//   node tools/screenshot.mjs --knock          # 計画8 Task 2：吹っ飛ばし技 knock-spin / knock-shove / knock-powershot（＋ -blue）。重ねの文字なし・技の途中で止めて撮る
 //   node tools/screenshot.mjs "<query>" out.png  # 任意のクエリ(例 "view=scene&map=kawa")を撮って保存
 import puppeteer from 'puppeteer-core';
 import { createServer } from 'vite';
@@ -206,6 +207,58 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
         }
       }
     });
+  } else if (mode === '--knock') {
+    // 吹っ飛ばし技：デモの戦い（view=battle と同じ軍・台本）を node で先に進めて、自軍が技を出す刻みを探す（見せてよい当たりがいちばん多いもの）。
+    // 撮るときはその少し前から、ゆっくり（timeScale）にして、鬼の動きの時計も止められるようにし（shotClock）、技の途中で一時停止して撮る
+    const { createBattleLoop } = await import('../web/src/game/battleLoop.js');
+    const { createCpu } = await import('../web/src/game/cpu.js');
+    const bv = await import('../web/src/dev/battleView.js');
+    const SHOTS = [['spin', 'knock-spin', 0.2], ['shove', 'knock-shove', 0.16], ['powerShot', 'knock-powershot', 0.37]];
+    const pick = (myTeam, skill) => {
+      const enemy = myTeam === 'red' ? 'blue' : 'red';
+      const loop = createBattleLoop({ setup: { seed: 5, mapId: 'heigen', [myTeam]: bv.DEMO_MINE, [enemy]: bv.DEMO_ENEMY }, myTeam, cpu: createCpu(enemy === 'red' ? bv.ENEMY_SCRIPT_RED : bv.mirror(bv.ENEMY_SCRIPT_RED)) });
+      const auto = createCpu(myTeam === 'red' ? bv.MY_SCRIPT_RED : bv.mirror(bv.MY_SCRIPT_RED));
+      let best = null;
+      while (!loop.battle.result && loop.battle.tick < 900) {
+        for (const o of auto.ordersAt(loop.battle.tick)) loop.pushOrder(o);
+        const t = loop.battle.tick;
+        for (const e of loop.step().shown) {
+          if (e.type === 'autoSkill' && e.team === myTeam && e.skill === skill && t >= 60 && (!best || e.hits.length > best.n)) best = { tick: t, n: e.hits.length };
+        }
+      }
+      return best;
+    };
+    const files = [];
+    await withBrowser(async ({ url, browser }) => {
+      for (const team of ['red', 'blue']) {
+        for (const [skill, name, age] of SHOTS.filter(([k]) => !out || out.split(',').includes(k))) {
+          const at = pick(team, skill);
+          if (!at) { console.error(`no ${skill} for ${team}`); process.exitCode = 1; continue; }
+          const page = await browser.newPage();
+          page.on('pageerror', (e) => console.error('pageerror:', e.message));
+          page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
+          await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
+          await page.evaluateOnNewDocument(() => { globalThis.__cleanShot = true; });
+          await page.goto(`${url}?view=battle&team=${team}&tick=${at.tick - 6}&auto=1&pause=1`, { waitUntil: 'load' });
+          await page.waitForFunction('window.__ready === true && !!window.__battle', { timeout: 60000 });
+          await page.addStyleTag({ content: `${CLEAN_CSS} .bt-paused { display: none !important; }` });
+          const SCALE = 0.25;
+          await page.evaluate((k) => { globalThis.__battle.timeScale = k; globalThis.__battle.shotClock = true; }, SCALE);
+          await page.$eval('.bt-pause', (b) => b.click()); // 再開
+          await page.waitForFunction(`window.__battle.battle.tick > ${at.tick}`, { timeout: 60000, polling: 'raf' });
+          await new Promise((r) => setTimeout(r, (age / SCALE) * 1000));
+          await page.$eval('.bt-pause', (b) => b.click()); // 止める（エフェクトも鬼の動きも止まる）
+          await new Promise((r) => setTimeout(r, 400));
+          const lit = await page.evaluate(() => { let n = 0; globalThis.__battle.fx.group.traverse((o) => { if (o.visible && (o.isSprite || o.isMesh)) n++; }); return n; });
+          const f = resolve(outDir, `${name}${team === 'blue' ? '-blue' : ''}.png`);
+          await page.screenshot({ path: f, type: 'png' });
+          await page.close();
+          files.push(f);
+          console.log('saved', f, `tick ${at.tick}, hits ${at.n}, effect pieces shown ${lit}`);
+        }
+      }
+    });
+    await shrink(files);
   } else if (mode === '--battle') {
     const shots = [
       ['view=battle&team=red&tick=165&auto=1&pause=1', 'battle-red'],

@@ -350,6 +350,7 @@ export function mount(root, params = {}) {
   let openingDone = false;
   let prev = snapshotUnits(battle.units), curr = prev;
   let acc = 0, last = null, speed = 1, paused = !!params.paused;
+  let shotClock = null; // 開発用（撮影）：止められる鬼の動きの時計
   let pendingMove = false;
   let pendingRally = false;
   const pendingSkills = new Set();
@@ -679,7 +680,13 @@ export function mount(root, params = {}) {
       }
     }
     const alpha = battle.result ? 1 : Math.min(1, acc / STEP);
-    units.update(prev, curr, alpha, events, now, visibleEnemies);
+    // 開発用：撮影のときだけ、鬼の動きの時計も遅くして一時停止で止める（window.__battle.shotClock。ふだんは実時間のまま）
+    let tNow = now;
+    if (import.meta.env.DEV && globalThis.__battle?.shotClock) {
+      shotClock = shotClock === null ? now : shotClock + (paused ? 0 : dt * speed * devScale);
+      tNow = shotClock;
+    }
+    units.update(prev, curr, alpha, events, tNow, visibleEnemies);
     fx.update(paused ? 0 : dt * speed * devScale);
     try {
       opening.update(paused ? 0 : dt * devScale);
@@ -688,11 +695,11 @@ export function mount(root, params = {}) {
       opening.dispose();
       opening = { update() {}, dispose() {}, start() {} };
     }
-    markers.update(battle, dt, now);
-    markers.updatePosts(postedOwn(), now);
-    markers.updateSchemes(ownSchemeMarks(battle, myTeam), now);
+    markers.update(battle, dt, tNow);
+    markers.updatePosts(postedOwn(), tNow);
+    markers.updateSchemes(ownSchemeMarks(battle, myTeam), tNow);
     revealOwn();
-    sc.render(now);
+    sc.render(tNow);
     renderHud();
     if (battle.result) finish();
   }
@@ -733,7 +740,7 @@ export function mount(root, params = {}) {
     revealOwn();
     sc.render(now);
     if (typeof params.onReady === 'function') params.onReady({ loop, scene: sc });
-    if (import.meta.env.DEV) globalThis.__battle = { loop, battle, renderer: sc.renderer, opening, units, scene: sc }; // 通しの確認（tools/screenshot.mjs --final）・不具合の調べ（units の見た目の大きさ）用
+    if (import.meta.env.DEV) globalThis.__battle = { loop, battle, renderer: sc.renderer, opening, units, fx, scene: sc }; // 通しの確認（tools/screenshot.mjs --final）・不具合の調べ（units の見た目の大きさ）用
     raf = requestAnimationFrame(frame);
   }).catch((e) => {
     console.error(e);

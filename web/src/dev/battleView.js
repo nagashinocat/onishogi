@@ -43,18 +43,18 @@ export const DEMO_RICH = {
 };
 
 // 赤から見た台本（相手が青なら鏡写しにする）
-const ENEMY_SCRIPT_RED = [
+export const ENEMY_SCRIPT_RED = [
   { tick: 20, kind: 'move', x: 10, y: 21 },
   { tick: 140, kind: 'scheme', scheme: 0 },
 ];
-const MY_SCRIPT_RED = [
+export const MY_SCRIPT_RED = [
   { tick: 10, kind: 'move', x: 9, y: 22 },
   { tick: 40, kind: 'scheme', scheme: 0 },
   { tick: 120, kind: 'scheme', scheme: 1 },
   { tick: 60, kind: 'ultimate', role: 'melee' },
 ];
 // 計略は仕掛けた場所で発動するので、鏡写しにするのは移動だけ
-const mirror = (os) => os.map((o) => (o.kind === 'move' ? { ...o, x: 20 - o.x, y: 40 - o.y } : { ...o }));
+export const mirror = (os) => os.map((o) => (o.kind === 'move' ? { ...o, x: 20 - o.x, y: 40 - o.y } : { ...o }));
 
 export function mount(query) {
   if (query.get('fresh')) forgetDiscovered();
