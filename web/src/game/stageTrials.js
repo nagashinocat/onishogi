@@ -32,8 +32,8 @@ export const PLAYER_TRIALS = Object.freeze(PLAYER_ARMIES.flatMap((a) => PLAYER_S
 }))));
 
 // プレイヤー（赤）対ステージの敵（青、台本どおり）を最後まで進める。
-// onAccepted(tick, accepted) で、刻みごとの指示の受け付け結果を受けとれる
-export function runStageTrial(stage, trial, seed = 1, { onAccepted = null } = {}) {
+// onAccepted(tick, accepted) で、刻みごとの指示の受け付け結果を受けとれる。onDone(battle) で、終わったあとの battle（出来事など）を受けとれる
+export function runStageTrial(stage, trial, seed = 1, { onAccepted = null, onDone = null } = {}) {
   const battle = createBattle({ seed, mapId: stage.mapId, red: trial.army, blue: stage.enemy });
   const mine = createCpu(trial.orders);
   const cpu = createCpu(stage.script);
@@ -42,6 +42,7 @@ export function runStageTrial(stage, trial, seed = 1, { onAccepted = null } = {}
     const { accepted } = stepBattle(battle, { red: mine.ordersAt(tick), blue: cpu.ordersAt(tick) });
     if (onAccepted) onAccepted(tick, accepted);
   }
+  if (onDone) onDone(battle);
   return battle.result;
 }
 

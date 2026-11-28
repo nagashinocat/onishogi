@@ -36,11 +36,12 @@ export const STAGES = deepFreeze([
     mapId: 'heigen',
     story: '見わたすかぎりの平原。小手しらべに、となり村の鬼たちが攻めてきた。まずは正面からぶつかってみよう。',
     enemyTeam: 'blue',
-    // 素直な魚鱗。計略は使わず、全員が敵兵優先で正面からぶつかってくる（将のまわりも手薄）
+    // 素直な鶴翼。計略は使わず、全員が敵兵優先で正面からぶつかってくる（将は弓の1体で、まわりも手薄）
+    // （計画8 Task 3：吹っ飛ばし技が入ると、魚鱗・将がバランスのままでは 56% でステージ2〜4より難しかった）
     enemy: army({
       slots: [M, M, M, B, B, R, R, R, H, H],
-      formation: 'gyorin',
-      general: 4,
+      formation: 'kakuyoku',
+      general: 6,
       stances: Object.fromEntries([...Array(10).keys()].map((i) => [i, 'attack'])),
     }),
     script: [
@@ -59,10 +60,11 @@ export const STAGES = deepFreeze([
     // 盾（バランス）が5体。逆茂木の3体は谷の出口（青の側）で待ち、すぐに柵を立てる。将は近接（slot 6）で、柵の前で構える
     // （計画6・7の調整：将が後ろにいるとステージ1と同じくらいやさしかった。そのあと将を逆茂木の1体（slot 7）にしたが、
     // 持ち場へ向かう鬼も隠れるようにしたら将が見つからず、ステージ3より難しくなった（52%）ので近接にした）。
-    // 先頭の盾と近接（将）は将のそば（味方守り）、ほかは自動
+    // 先頭の盾と近接（将）は将のそば（味方守り）、ほかは自動。
+    // 計画8 Task 3：吹っ飛ばし技で柵の前の押しあいが崩れ、鶴翼では 97% とやさしすぎたので魚鱗（90%）
     enemy: army({
       slots: [B, B, R, R, B, B, M, B, H, H],
-      formation: 'kakuyoku',
+      formation: 'gyorin',
       general: 6,
       strategist: 9,
       schemes: [{ id: 'sakamogi', slots: [4, 5, 7], at: at(10, 25.5) }],
@@ -90,7 +92,8 @@ export const STAGES = deepFreeze([
     enemy: army({
       slots: [M, M, B, B, B, R, R, R, R, H],
       formation: 'gyorin',
-      general: 3,
+      // 将は前のバランス（計画8 Task 3：slot 3 のままだとステージ4と同じ 65% だった）
+      general: 2,
       strategist: 9,
       schemes: [{ id: 'rakuseki', slots: [0, 1], at: at(15, 20) }],
       stances: { 5: 'guardAlly', 6: 'guardAlly', 7: 'guardAlly', 8: 'guardFort' },

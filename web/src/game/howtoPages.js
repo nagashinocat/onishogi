@@ -122,7 +122,7 @@ export const HOWTO_PAGES = Object.freeze([
     lines: [
       '城攻めの砦は城壁の中。入り口は門だけ。',
       '自分の門は通れる。敵の門は叩いて壊す。',
-      `門の体力は${TERRAIN_RULES.gateHp}。壊れたらだれでも通れる。`,
+      `門は体力${TERRAIN_RULES.gateHp}。壊れたらだれでも通れる。`,
       '守るなら：門の外の弓には剣で打って出よう。',
     ],
   },

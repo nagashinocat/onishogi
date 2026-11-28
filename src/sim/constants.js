@@ -86,10 +86,10 @@ export const BONUS_RULES = deepFreeze({
 // 地形と遠距離：高台で射程が伸び、森では縮む。森の中の敵はこの距離より遠いと見えない
 // downhillMeleeMul：高いところ（高台・坂）から低いところへの攻撃（近接も）のダメージ倍率
 // bushSightRange：茂みの中の鬼は、この距離（m）より遠くの敵から見えない（射程は縮まない）
-// bridgeHp / gateHp：橋（爆弾・落石・火計で減る）と門（敵が叩く）の体力。門は守りがいれば 30 秒以上もち、砦優先で攻めれば破れることもある 750（計画6・7の調整）
+// bridgeHp / gateHp：橋（爆弾・落石・火計で減る）と門（敵が叩く）の体力。門は守りがいれば 30 秒以上もち、砦優先で攻めれば破れることもある 1100（計画6・7で 750、計画8の吹っ飛ばし技のあと 1100）
 export const TERRAIN_RULES = deepFreeze({
   highRangeMul: 1.4, forestRangeMul: 0.6, forestSightRange: 4,
-  downhillMeleeMul: 1.2, bushSightRange: 2, bridgeHp: 100, gateHp: 750,
+  downhillMeleeMul: 1.2, bushSightRange: 2, bridgeHp: 100, gateHp: 1100,
 });
 // 道さがし（navigation.js）：cell m 間隔の格子で、まっすぐ行けないときだけ回り道を探す。
 // 縦横の一歩の重さ orthCost、斜めは diagCost。敵の門を通る一歩は gateCost を足す（ほかに道がなければ門を壊しに行く）。
@@ -192,7 +192,8 @@ export const FORMATION_SKILLS = deepFreeze({
 // staggerTicks：当たった鬼がよろけて止まる刻み数（root）。距離は m、damageMul はふつうの一撃（damage()、firstHit は掛けない）への倍率
 export const AUTO_SKILLS = deepFreeze({
   // 回転斬り：まわり triggerRadius に（見えている）敵が triggerCount 体以上で出る。まわり radius の敵全員に当て、外へ knockbackDist
-  spin: { role: 'melee', triggerRadius: 2, triggerCount: 2, radius: 2.5, damageMul: 0.6, knockbackDist: 3, cooldownTicks: 160, staggerTicks: 6 },
+  // （計画8 Task 3：3 m・8 秒だと城攻めの門の守りが門から飛ばされて、守りがいても 18 秒で破れたので 2 m・12 秒）
+  spin: { role: 'melee', triggerRadius: 2, triggerCount: 2, radius: 2.5, damageMul: 0.6, knockbackDist: 2, cooldownTicks: 240, staggerTicks: 6 },
   // 盾押し：allyRadius 以内の味方（自分は除く）が直近 allyRecentTicks 刻みに敵の攻撃を受けた、または前 0〜frontReach・横 halfWidth 以内に
   // 見えている敵がいるときに出る。ただし正面（前 0〜hitReach・横 halfWidth 以内）に見えている敵がいなければ出さない（待ち時間も使わない）。
   // 前へ stepDist 踏みこみ、正面の敵を前へ knockbackDist 押し返す

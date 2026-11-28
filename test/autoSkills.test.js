@@ -27,8 +27,9 @@ const evs = (b, skill) => b.events.filter((e) => e.type === 'autoSkill' && (!ski
 const dist = (a, b) => Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
 const close = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-9, `${msg}: ${a} vs ${b}`);
 
-test('AUTO_SKILLS：17章の数値と名前', () => {
-  assert.deepEqual([A.spin.triggerRadius, A.spin.triggerCount, A.spin.radius, A.spin.damageMul, A.spin.knockbackDist, A.spin.cooldownTicks], [2, 2, 2.5, 0.6, 3, 160]);
+// 回転斬りは計画8 Task 3 のバランス調整で 外へ 3 → 2 m、待ち 8 → 12 秒（ほかは17章のまま）
+test('AUTO_SKILLS：17章の数値と名前（回転斬りはバランス調整のあと）', () => {
+  assert.deepEqual([A.spin.triggerRadius, A.spin.triggerCount, A.spin.radius, A.spin.damageMul, A.spin.knockbackDist, A.spin.cooldownTicks], [2, 2, 2.5, 0.6, 2, 240]);
   assert.deepEqual([A.shove.allyRadius, A.shove.frontReach, A.shove.stepDist, A.shove.halfWidth * 2, A.shove.knockbackDist, A.shove.damageMul, A.shove.cooldownTicks], [2, 1.5, 1.5, 2, 4, 0.5, 200]);
   assert.deepEqual([A.powerShot.damageMul, A.powerShot.knockbackDist, A.powerShot.cooldownTicks], [1.3, 5, 200]);
   assert.deepEqual([A.spin.staggerTicks, A.powerShot.staggerTicks, A.shove.staggerTicks], [6, 6, 10]);
@@ -36,7 +37,7 @@ test('AUTO_SKILLS：17章の数値と名前', () => {
   assert.ok(Object.isFrozen(A.spin));
 });
 
-test('回転斬り：まわり2mに敵2体で出て、2.5m以内の全員に×0.6、外へ3m、よろけ6刻み、待ち8秒', () => {
+test('回転斬り：まわり2mに敵2体で出て、2.5m以内の全員に×0.6、外へ2m、よろけ6刻み、待ち12秒', () => {
   const b = mk();
   const m = live(u(b, 'red', 0), 10, 20);
   const e1 = target(u(b, 'blue', 3), 10, 21.5); // 前 1.5m
@@ -49,19 +50,19 @@ test('回転斬り：まわり2mに敵2体で出て、2.5m以内の全員に×0.
   assert.deepEqual([...fired], [m.id]);
   [e1, e2, e3].forEach((e, i) => close(hp[i] - e.hp, expect[i], `hit ${i}`));
   assert.equal(far.hp, hp[3]);
-  // 外へ 3m（もとの距離＋3）
-  assert.deepEqual([e1.x, e1.y], [10, 24.5]);
-  assert.deepEqual([e2.x, e2.y], [14, 20]);
-  assert.deepEqual([e3.x, e3.y], [10, 14.75]);
+  // 外へ 2m（もとの距離＋2）
+  assert.deepEqual([e1.x, e1.y], [10, 23.5]);
+  assert.deepEqual([e2.x, e2.y], [13, 20]);
+  assert.deepEqual([e3.x, e3.y], [10, 15.75]);
   for (const e of [e1, e2, e3]) assert.deepEqual(stag(e).map((x) => [x.kind, x.untilTick]), [['root', b.tick + 1 + 6]]);
   const ev = evs(b, 'spin');
   assert.equal(ev.length, 1);
   assert.deepEqual(ev[0].hits.map((h) => h.to).sort(), [e1.id, e2.id, e3.id].sort());
   assert.equal(ev[0].team, 'red');
   assert.equal(ev[0].unit, m.id);
-  // 待ち時間：160 刻みのあいだは出ない
+  // 待ち時間：240 刻みのあいだは出ない
   put(e1, 10, 21); put(e2, 11, 20);
-  b.tick += 159;
+  b.tick += 239;
   assert.equal(resolveAutoSkills(b).size, 0);
   b.tick += 1;
   assert.deepEqual([...resolveAutoSkills(b)], [m.id]);
