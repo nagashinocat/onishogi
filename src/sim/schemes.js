@@ -4,7 +4,7 @@ import { deepFreeze, MANEUVER_ARRIVE_DIST, SCHEME_POST, TIME_LIMIT_TICKS } from 
 import { hurtUnit } from './combat.js';
 import { addEffect } from './modifiers.js';
 import { knockback, nearestPassableX, snapPoint } from './movement.js';
-import { terrainAt, distanceToWall, inRiver, FORTS, nearestPoint, objectContains } from './maps.js';
+import { terrainAt, distanceToWall, inRiver, FORTS, nearestPoint, objectContains, passableFor } from './maps.js';
 import { addZone, tickZones } from './zones.js';
 import { damageBridges, placeObject, tickObjects } from './objects.js';
 
@@ -179,7 +179,7 @@ export const SCHEME_HANDLERS = {
       const edgeX = (p.team === 'red') === left ? def.edgeLeftX : def.edgeRightX;
       const endY = p.team === 'red' ? FORTS.blue.y - def.endOffset : FORTS.red.y + def.endOffset;
       for (const u of casters(battle, p)) {
-        u.route = kishuuRoute(battle.map, p.team, edgeX, u.y, endY, def.waypointStep);
+        u.route = kishuuRoute(battle.map, p.team, edgeX, u.y, endY, def.waypointStep, battle.objects);
         startManeuver(battle, 'kishuu', u, u.route.at(-1));
       }
     },
@@ -214,13 +214,16 @@ export const SCHEME_HANDLERS = {
 
 // 奇襲の道：いまの y → step m ごとの y → endY。どの点も、その y で edgeX にいちばん近い通れる x。
 // y の刻みは赤の向きで step の倍数（青は戦場の長さから引く）なので、赤と青でぴったり点対称になる
-function kishuuRoute(map, team, edgeX, y0, endY, step) {
+// objects を渡すと、橋の上は通れる・敵の門は通れないとして寄せる。途中の点で、その y に立てる x がない（城壁と敵の門の線など）なら、
+// その点は飛ばす（そこは道さがしが通る）。最後の点（行き先）は残す
+export function kishuuRoute(map, team, edgeX, y0, endY, step, objects = null) {
   const red = team === 'red';
   const frame = (y) => (red ? y : map.length - y);
   const ys = [y0];
   for (let fy = (Math.floor(frame(y0) / step) + 1) * step; fy < frame(endY); fy += step) ys.push(red ? fy : map.length - fy);
   ys.push(endY);
-  return ys.map((y) => ({ x: nearestPassableX(map, edgeX, y, team), y }));
+  const pts = ys.map((y) => ({ x: nearestPassableX(map, edgeX, y, team, objects), y }));
+  return pts.filter((p, i) => i === pts.length - 1 || passableFor(map, objects, p.x, p.y, team));
 }
 
 // ---- 仕掛ける計略：試合前に決めた場所（schemes[i].at）----
@@ -255,7 +258,7 @@ export function initSchemePosts(battle) {
       for (const slot of entry.slots) {
         const u = findUnit(battle, team, slot);
         if (!u) continue;
-        u.route = kishuuRoute(battle.map, team, place.x, u.y, place.y, SCHEME_POST.routeStep);
+        u.route = kishuuRoute(battle.map, team, place.x, u.y, place.y, SCHEME_POST.routeStep, battle.objects);
         u.route[u.route.length - 1] = { x: place.x, y: place.y };
         u.routeProg = null;
         u.holdUntil = TIME_LIMIT_TICKS;

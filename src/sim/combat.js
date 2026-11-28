@@ -77,9 +77,9 @@ export function fortInReach(u, team) {
   return dist(u, FORTS[team]) <= u.range * (u.rangeMul ?? 1) + FORT_RADIUS;
 }
 
-// 高いところ（高台・坂）から低いところへの攻撃（近接も遠距離も）の倍率
+// 高いところ（高台・坂）から低いところへの攻撃の倍率。近接とバランスだけ（遠距離は高台の射程 highRangeMul だけで、重ねない）
 export function downhillMul(map, attacker, target) {
-  if (!map) return 1;
+  if (!map || (attacker.role !== 'melee' && attacker.role !== 'balance')) return 1;
   return terrainAt(map, attacker.x, attacker.y).high && !terrainAt(map, target.x, target.y).high ? TERRAIN_RULES.downhillMeleeMul : 1;
 }
 

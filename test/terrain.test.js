@@ -142,7 +142,7 @@ test('橋：深い川の上でも、落ちていない橋の上は通れる', ()
   for (const o of bridges) { assert.equal(o.hp, TERRAIN_RULES.bridgeHp); assert.equal(o.maxHp, TERRAIN_RULES.bridgeHp); }
 });
 
-test('坂は高台と同じ扱い（通れる）。高いところから低いところへの攻撃は近接も ×1.2', () => {
+test('坂は高台と同じ扱い（通れる）。高いところから低いところへの攻撃は近接・バランスだけ ×1.2', () => {
   const m = MAPS.takadai;
   assert.deepEqual([terrainAt(m, 4, 11).high, terrainAt(m, 4, 11).slope, terrainAt(m, 4, 11).passable], [true, true, true]);
   assert.equal(terrainAt(m, 4, 15).high, true);
@@ -155,8 +155,12 @@ test('坂は高台と同じ扱い（通れる）。高いところから低い�
   assert.equal(downhillMul(m, up, top), 1);
   assert.equal(damage(up, low, m), ROLE_STATS.melee.atk * 1.2);
   assert.equal(damage(up, low), ROLE_STATS.melee.atk);
+  // バランスも ×1.2。遠距離は高台の射程だけで、ダメージの倍率は重ねない
+  const shield = mk('balance', 'red', 4, 11);
+  assert.equal(downhillMul(m, shield, low), 1.2);
   const archer = mk('ranged', 'red', 4, 15);
-  assert.equal(damage(archer, low, m), ROLE_STATS.ranged.atk * 1.5 * 1.2);
+  assert.equal(downhillMul(m, archer, low), 1);
+  assert.equal(damage(archer, low, m), ROLE_STATS.ranged.atk * 1.5);
 });
 
 test('坂の上からの近接攻撃は、戦闘でも ×1.2 で当たる', () => {
@@ -391,4 +395,74 @@ test('駆ける先・回りこみの先：nearestPassableX は objects を渡す
   assert.equal(nearestPassableX(s.map, 10, 27, 'red', s.objects), 10, 'no passable x on the wall line: unchanged');
   assert.equal(nearestPassableX(s.map, 10, 27, 'blue', s.objects), 10);
   assert.equal(nearestPassableX(s.map, 5, 27, 'blue', s.objects), 8.5 + 1 / 32);
+});
+
+// ---- 奇襲・持ち場への道：橋を使い、敵の門の中へは寄せない（赤青は鏡写し） ----
+import { kishuuRoute } from '../src/sim/schemes.js';
+import { atOf } from './helpers.js';
+
+const mirrorOf = (pts) => pts.map((p) => ({ x: W - p.x, y: L - p.y }));
+
+test('奇襲の道：城攻めでは、城壁と敵の門の線（y=27）に立てない点を置かない。赤青は鏡写し', () => {
+  const b = battleOn('shiro');
+  for (const y0 of [8, 10.5, 12]) {
+    for (const edgeX of [1, 19, 8.5, 10]) {
+      const r = kishuuRoute(b.map, 'red', edgeX, y0, 27, 4, b.objects);
+      const bl = kishuuRoute(b.map, 'blue', W - edgeX, L - y0, L - 27, 4, b.objects);
+      assert.deepEqual(bl, mirrorOf(r));
+      r.slice(0, -1).forEach((p) => assert.ok(passableFor(b.map, b.objects, p.x, p.y, 'red'), `${edgeX} ${JSON.stringify(p)}`));
+      assert.ok(!r.some((p) => p.y === 27 && Math.abs(p.x - 10) <= 1.5 && p !== r.at(-1)));
+    }
+  }
+  // 以前は y=27 で x=8.53125（青の門の中）に寄せていた（objects なしだとそうなる）
+  const r = kishuuRoute(b.map, 'red', 8.5, 22, 31, 1, b.objects);
+  assert.ok(kishuuRoute(b.map, 'red', 8.5, 22, 31, 1).some((p) => p.y === 27 && p.x === 8.53125));
+  assert.ok(!r.some((p) => p.y === 27), JSON.stringify(r));
+  r.slice(0, -1).forEach((p) => assert.ok(passableFor(b.map, b.objects, p.x, p.y, 'red')));
+});
+
+test('奇襲の道：川では、端の近くの橋（x 3..5 / 15..17）を通る。赤青は鏡写し', () => {
+  const b = battleOn('kawa');
+  const r = kishuuRoute(b.map, 'red', 1, 9, 34, 4, b.objects);
+  const bl = kishuuRoute(b.map, 'blue', 19, 31, 6, 4, b.objects);
+  assert.deepEqual(bl, mirrorOf(r));
+  const inRiverBand = r.filter((p) => p.y >= 18.5 && p.y <= 21.5);
+  assert.ok(inRiverBand.length > 0);
+  for (const p of inRiverBand) assert.equal(p.x, 3, 'on the near bridge, not the ford');
+});
+
+test('奇襲・持ち場の道は、戦闘の中でも橋を使い敵の門をさける（川・城攻め、赤青は鏡写し）', () => {
+  for (const [mapId, x, y] of [['kawa', 2, 25], ['shiro', 9, 27], ['shiro', 3, 30]]) {
+    const a = withPotions({
+      slots: ['melee', 'melee', 'melee', 'melee', 'balance', 'balance', 'ranged', 'ranged', 'healer', 'melee'],
+      formation: presetFormation('gyorin'), general: 4, strategist: 9,
+      schemes: [{ id: 'otoshiana', slots: [4, 5], at: atOf(x, y) }],
+    });
+    const b = createBattle({ seed: 3, mapId, red: a, blue: a });
+    for (const slot of [4, 5]) {
+      const r = b.units.find((u) => u.team === 'red' && u.slot === slot);
+      const bl = b.units.find((u) => u.team === 'blue' && u.slot === slot);
+      assert.deepEqual(bl.route, mirrorOf(r.route), `${mapId} slot ${slot}`);
+      r.route.slice(0, -1).forEach((p) => assert.ok(passableFor(b.map, b.objects, p.x, p.y, 'red'), `${mapId} ${JSON.stringify(p)}`));
+      if (mapId === 'kawa') {
+        for (const p of r.route.filter((q) => q.y >= 18.5 && q.y <= 21.5)) assert.ok(Math.abs(p.x - 4) <= 1, `bridge: ${JSON.stringify(p)}`);
+      }
+    }
+  }
+});
+
+test('近衛兵の持ち場・よみがえりの点は、橋と敵の門を考えて通れるかを決める', async () => {
+  const { guardPoint } = await import('../src/sim/ultimates.js');
+  const b = battleOn('kawa', army(['balance', 'balance', 'balance', 'balance', 'balance', 'melee', 'melee', 'melee', 'melee', 'melee']));
+  b.guards = { red: { untilTick: 1e9 }, blue: null };
+  const g = b.units.find((u) => u.team === 'red' && u.isGeneral);
+  g.x = 4; g.y = 20; // 橋の上
+  let onBridge = 0;
+  for (const u of b.units.filter((v) => v.team === 'red' && v.role === 'balance' && !v.isGeneral)) {
+    const p = guardPoint(b, u);
+    if (!p) continue;
+    assert.ok(passableFor(b.map, b.objects, p.x, p.y, 'red'), JSON.stringify(p));
+    if (p.x !== g.x || p.y !== g.y) onBridge++;
+  }
+  assert.ok(onBridge > 0, 'ring points on the bridge are used');
 });

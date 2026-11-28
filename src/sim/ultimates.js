@@ -2,7 +2,7 @@
 // 決定性のため + - * / と Math.sqrt/floor/min/max だけを使う（円は表の値で置く）。
 
 import { ROLES, ULTIMATE_RULES as R } from './constants.js';
-import { FORTS, terrainAt } from './maps.js';
+import { FORTS, passableFor } from './maps.js';
 import { ANCHOR_FORWARD } from './formations.js';
 import { applyUnitHits, chooseTarget, damage } from './combat.js';
 import { addEffect } from './modifiers.js';
@@ -71,7 +71,7 @@ export function guardPoint(battle, unit) {
   const p = fromCenter(map,
     (general.x - map.width / 2) + sign * cx * R.konoe.ringRadius,
     (general.y - map.length / 2) + sign * cy * R.konoe.ringRadius);
-  return terrainAt(map, p.x, p.y).passable ? p : { x: general.x, y: general.y };
+  return passableFor(map, battle.objects, p.x, p.y, unit.team) ? p : { x: general.x, y: general.y };
 }
 
 // 百発万中の狙い：射程×1.5、煙と森を無視
@@ -135,7 +135,7 @@ const HANDLERS = {
     for (const h of healers) { sx += h.x - map.width / 2; sy += h.y - map.length / 2; }
     // 加われる薬師がいない（みな持ち場で待っている）ときも、砦の前によみがえる
     let p = healers.length > 0 ? fromCenter(map, sx / healers.length, sy / healers.length) : null;
-    if (!p || !terrainAt(map, p.x, p.y).passable) {
+    if (!p || !passableFor(map, battle.objects, p.x, p.y, team)) {
       p = team === 'red'
         ? { x: FORTS.red.x, y: FORTS.red.y + ANCHOR_FORWARD }
         : { x: map.width - FORTS.red.x, y: map.length - (FORTS.red.y + ANCHOR_FORWARD) };
