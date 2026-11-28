@@ -48,9 +48,6 @@ export const SIEGE_ENGAGE_RADIUS = 3;
 // 12 m は、砦を射る遠距離（射程 9 m＋砦の半径）と、城攻めの門の前（砦から約 12 m）まで届く距離（計画6・7の調整）
 export const GUARD_FORT_RADIUS = 12;
 export const GUARD_FORT_FRONT = 4;
-// 砦守り優先：この刻み数のあいだに自軍の門か砦を叩いた敵（見えている敵だけ）は、距離にかかわらず砦守りの相手。
-// 射程に入るまで寄って（自軍の門は通れる）叩き、いなくなったら持ち場へ戻る
-export const GUARD_FORT_ANSWER_TICKS = 60;
 // 味方守り優先：将か、直近 GUARD_ALLY_RECENT_TICKS 刻みにダメージを受けた味方から、この距離（m）以内の敵を優先する
 export const GUARD_ALLY_RADIUS = 6;
 export const GUARD_ALLY_RECENT_TICKS = 60;

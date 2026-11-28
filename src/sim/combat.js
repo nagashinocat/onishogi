@@ -168,17 +168,14 @@ export function resolveAttacks(battle, choose = defaultChoice) {
 
   // 先に全員分のダメージを出してから、まとめて当てる
   const attackers = new Set();
-  // lastSiegeHitAt：相手の砦か門を叩いた刻み（相手の砦守りが答える。stances.js）
   for (const f of fortHits) {
     events.push({ tick, type: 'attack', from: f.from.id, to: `fort:${f.team}`, amount: f.amount });
     battle.forts[f.team].hp -= f.amount;
     attackers.add(f.from);
-    f.from.lastSiegeHitAt = tick;
   }
   for (const f of fenceHits) {
     events.push({ tick, type: 'attack', from: f.from.id, to: `object:${f.fence.id}`, amount: f.amount });
     attackers.add(f.from);
-    if (f.fence.kind === 'gate') f.from.lastSiegeHitAt = tick;
   }
   for (const f of fenceHits) { f.fence.hp -= f.amount; quantiseHp(f.fence); } // 門の体力は 1/256 きざみ（柵はそのまま）
   for (const h of hits) attackers.add(h.from);
