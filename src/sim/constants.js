@@ -86,10 +86,10 @@ export const BONUS_RULES = deepFreeze({
 // 地形と遠距離：高台で射程が伸び、森では縮む。森の中の敵はこの距離より遠いと見えない
 // downhillMeleeMul：高いところ（高台・坂）から低いところへの攻撃（近接も）のダメージ倍率
 // bushSightRange：茂みの中の鬼は、この距離（m）より遠くの敵から見えない（射程は縮まない）
-// bridgeHp / gateHp：橋（爆弾・落石・火計で減る）と門（敵が叩く）の体力。門は守りがいれば 30 秒以上もち、砦優先で攻めれば破れることもある 1100（計画6・7で 750、計画8の吹っ飛ばし技のあと 1100）
+// bridgeHp / gateHp：橋（爆弾・落石・火計で減る）と門（敵が叩く）の体力。門は守りがいれば 30 秒以上もち、砦優先で攻めれば破れることもある 950（計画6・7で 750、計画8の吹っ飛ばし技のあと 1100、技が壁ごしに当たらなくなって 950）
 export const TERRAIN_RULES = deepFreeze({
   highRangeMul: 1.4, forestRangeMul: 0.6, forestSightRange: 4,
-  downhillMeleeMul: 1.2, bushSightRange: 2, bridgeHp: 100, gateHp: 1100,
+  downhillMeleeMul: 1.2, bushSightRange: 2, bridgeHp: 100, gateHp: 950,
 });
 // 道さがし（navigation.js）：cell m 間隔の格子で、まっすぐ行けないときだけ回り道を探す。
 // 縦横の一歩の重さ orthCost、斜めは diagCost。敵の門を通る一歩は gateCost を足す（ほかに道がなければ門を壊しに行く）。

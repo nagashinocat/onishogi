@@ -30,7 +30,7 @@ test('定数の表は深く凍っている', () => {
 test('地形の倍率は TERRAIN_RULES にある', () => {
   assert.deepEqual(C.TERRAIN_RULES, {
     highRangeMul: 1.4, forestRangeMul: 0.6, forestSightRange: 4,
-    downhillMeleeMul: 1.2, bushSightRange: 2, bridgeHp: 100, gateHp: 1100,
+    downhillMeleeMul: 1.2, bushSightRange: 2, bridgeHp: 100, gateHp: 950,
   });
 });
 
