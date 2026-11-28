@@ -170,15 +170,15 @@ export const STAGES = deepFreeze([
     enemyTeam: 'blue',
     // 籠城：全軍が砦の守り（城壁の内側から出ない）。鶴翼に広がって、門から入ってくる相手を三方から囲む。
     // 落石の近接2体と火計の弓3体は門のすぐ内側に控え、門に群がる相手へ落とす（火と岩は門の前の橋も焼き、落とすこともある）。
-    // 門が破られたら、近接5体の必殺技で押し返す
+    // 門の前に群がった相手を、近接5体の必殺技で押し返す（落石は門のすぐ内側、火計はその奥。計画6・7の調整で少し動かした）
     enemy: army({
       slots: [M, M, M, M, M, R, R, R, B, H],
       formation: 'kakuyoku',
       general: 8,
       strategist: 9,
       schemes: [
-        { id: 'rakuseki', slots: [0, 1], at: at(10, 28.5) },
-        { id: 'kakei', slots: [5, 6, 7], at: at(10, 29) },
+        { id: 'rakuseki', slots: [0, 1], at: at(10, 28) },
+        { id: 'kakei', slots: [5, 6, 7], at: at(10, 29.5) },
       ],
       stances: Object.fromEntries([...Array(9).keys()].map((i) => [i, 'guardFort'])),
     }),
@@ -187,7 +187,8 @@ export const STAGES = deepFreeze([
       // 門に群がったところへ落石、続けて火計（どちらも詠唱 3 秒）
       { tick: 150, kind: 'scheme', scheme: 0 },
       { tick: 190, kind: 'scheme', scheme: 1 },
-      { tick: 230, kind: 'ultimate', role: 'melee' },
+      // 門の前の押しあいが続いたところで、近接の必殺技（計画6・7の調整：門が長くもつようになったので 230 → 300）
+      { tick: 300, kind: 'ultimate', role: 'melee' },
       // 持ちこたえたら、打って出る
       { tick: 1800, kind: 'move', x: 10, y: 2 },
       { tick: 1800, kind: 'rally', stance: 'attack' },
