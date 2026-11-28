@@ -187,3 +187,18 @@ export const FORMATION_SKILLS = deepFreeze({
   'preset:chouda': { durationTicks: 60, speed: 1.3 }, // 蛇行
   'preset:kouyaku': { durationTicks: 100, heal: 1.5 }, // 連環
 });
+
+// 吹っ飛ばし技（17章）：役職ごとの自動の技。cooldownTicks は「出した刻みから数えて」次に出せるまで。
+// staggerTicks：当たった鬼がよろけて止まる刻み数（root）。距離は m、damageMul はふつうの一撃（damage()、firstHit は掛けない）への倍率
+export const AUTO_SKILLS = deepFreeze({
+  // 回転斬り：まわり triggerRadius に（見えている）敵が triggerCount 体以上で出る。まわり radius の敵全員に当て、外へ knockbackDist
+  spin: { role: 'melee', triggerRadius: 2, triggerCount: 2, radius: 2.5, damageMul: 0.6, knockbackDist: 3, cooldownTicks: 160, staggerTicks: 6 },
+  // 盾押し：allyRadius 以内の味方（自分は除く）が直近 allyRecentTicks 刻みに敵の攻撃を受けた、または前 0〜frontReach・横 halfWidth 以内に
+  // 見えている敵がいるときに出る。前へ stepDist 踏みこみ、正面（前 0〜hitReach・横 halfWidth 以内）の敵を前へ knockbackDist 押し返す
+  shove: {
+    role: 'balance', allyRadius: 2, allyRecentTicks: 20, frontReach: 1.5, halfWidth: 1, stepDist: 1.5, hitReach: 2.5,
+    damageMul: 0.5, knockbackDist: 4, cooldownTicks: 200, staggerTicks: 10,
+  },
+  // 強射：射程内に狙える（見えている）敵がいれば出る。その敵を、敵自身の砦の方へ knockbackDist 押し戻す
+  powerShot: { role: 'ranged', damageMul: 1.3, knockbackDist: 5, cooldownTicks: 200, staggerTicks: 6 },
+});

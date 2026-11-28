@@ -271,6 +271,7 @@ const FUZZ_CASES = (mapId) => [
 
 for (const mapId of Object.keys(MAPS)) {
   test(`${mapId}: 薬・計略・陣形・将・必殺技を乱数で選んだ同じ軍＋点対称の指示は毎刻み点対称で引き分け`, () => {
+    let autoSkills = 0;
     for (const { s, rngSeed } of FUZZ_CASES(mapId)) {
       const rng = createRng(rngSeed);
       const army = fuzzArmy(rng, { prefer: mapId === 'kawa' ? ['mizuzeme'] : [] });
@@ -289,11 +290,18 @@ for (const mapId of Object.keys(MAPS)) {
           }
         }
         assert.equal(b.forts.red.hp, b.forts.blue.hp, `${mapId} seed ${s} tick ${t} forts`);
+        // 吹っ飛ばし技：同じ刻みに、鏡写しの鬼が同じ技を同じ数の相手に出す
+        const sk = (team) => b.events.filter((e) => e.tick === t && e.type === 'autoSkill' && e.team === team)
+          .map((e) => `${e.skill}:${e.unit % 10}:${e.hits.map((h) => h.to % 10).sort().join(',')}`).sort();
+        const skRed = sk('red');
+        assert.deepEqual(sk('blue'), skRed, `${mapId} seed ${s} tick ${t} autoSkills`);
+        autoSkills += skRed.length;
         assert.equal(b.zones.length % 2, 0, `${mapId} seed ${s} tick ${t} zones`);
         assert.equal(b.objects.length % 2, 0, `${mapId} seed ${s} tick ${t} objects`);
       }
       assert.equal(b.result.winner, 'draw', `${mapId} seed ${s} ${JSON.stringify(b.result)}`);
     }
+    assert.ok(autoSkills > 0, `${mapId}: 吹っ飛ばし技が出た`);
   });
 }
 

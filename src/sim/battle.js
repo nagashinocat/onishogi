@@ -16,6 +16,7 @@ import { blockingEnemyFence } from './objects.js';
 import { applyRallyOrder, attackChoice, stanceMove } from './stances.js';
 import { applyFormationSkill, resolveFormationSkills, settleDashes } from './formationSkills.js';
 import { routeAround } from './navigation.js';
+import { resolveAutoSkills } from './autoSkills.js';
 import { placeMapObjects } from './objects.js';
 
 const TEAMS = ['red', 'blue'];
@@ -210,8 +211,11 @@ export function stepBattle(battle, orders) {
   for (const u of units) if (u.alive) trackRouteProgress(u, tick);
   settleDashes(battle);
 
-  // 4〜7. 攻撃・薬師・計略とゾーン（回復エリア・火）
-  resolveAttacks(battle, attackChoice);
+  // 4. 吹っ飛ばし技（autoSkills.js）：移動のあと、ふつうの攻撃の前。両軍の分を同じ状態から決め、
+  //    ダメージ → 吹っ飛ばし → 踏みこみ → よろけ の順に同時に当てる。出した鬼はこの刻みはふつうの攻撃をしない
+  const skilled = resolveAutoSkills(battle);
+  // 5〜7. 攻撃・薬師・計略とゾーン（回復エリア・火）
+  resolveAttacks(battle, attackChoice, skilled);
   resolveApothecaries(battle);
   tickSchemes(battle);
   // この刻みに倒れた鬼の陣形技の dash は消す（よみがえっても駆けださないように）

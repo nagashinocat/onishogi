@@ -122,7 +122,8 @@ export const holdingFire = (battle, u) => !!u.post && !(battle.tick - u.lastDama
 const defaultChoice = (battle, u, units) => ({ fortFirst: false, target: chooseTargetFollowing(u, units, battle.map, battle.zones) });
 
 // choose(battle, u, units) -> { fortFirst, target }：fortFirst なら砦に届くとき砦を先に叩く
-export function resolveAttacks(battle, choose = defaultChoice) {
+// skip：この刻みは攻撃しない鬼の id（吹っ飛ばし技を出した鬼。autoSkills.js）
+export function resolveAttacks(battle, choose = defaultChoice, skip = null) {
   const { tick, map, events } = battle;
   const units = battle.units.slice().sort((a, b) => a.id - b.id);
   const hits = []; // { from, to: Unit }
@@ -133,6 +134,7 @@ export function resolveAttacks(battle, choose = defaultChoice) {
 
   for (const u of units) {
     if (!u.alive || !(u.atk > 0) || u.busyUntil > tick || u.attackReadyAt > tick) continue;
+    if (skip && skip.has(u.id)) continue;
     const enemyTeam = u.team === 'red' ? 'blue' : 'red';
     const { fortFirst, target, idle } = choose(battle, u, units);
     // 持ち場で待っている鬼など：この刻みは何も叩かない（砦・柵も）
@@ -236,6 +238,8 @@ export function applyUnitHits(battle, hits) {
     }
     t.hp -= total;
     if (total > 0) t.lastDamagedAt = tick;
+    // 敵の鬼からの一撃を受けた刻み（盾押しのきっかけ。autoSkills.js）
+    if (total > 0 && [...m.keys()].some((fromId) => byId.get(fromId)?.team !== t.team)) t.lastEnemyHitAt = tick;
     if (t.hp <= 0) {
       t.hp = 0;
       t.alive = false;

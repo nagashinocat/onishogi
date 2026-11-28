@@ -54,6 +54,8 @@ const teamOfUnit = (battle, id) => battle.units.find((u) => u.id === id)?.team;
 //   - 計略（scheme-cast / scheme）：SCHEMES の secret（落とし穴・毒落とし穴・奇襲・伏兵）は名前だけ。ほかは場所も
 //   - 物（object）：敵の罠を置いたことは出さない。踏まれた・柵・旗は見せる
 //   - 攻撃・撃破（attack / kill）：自分の鬼が見えない敵から受けたものは、当たったことだけ
+//   - 吹っ飛ばし技（autoSkill）：技を出した鬼が見えるなら全部。見えなければ、自分の鬼への当たり（hits）があれば名前だけ、なければ出さない。
+//     自軍の技でも hits には見えない敵が入ることがある（回転斬り・盾押しは範囲の敵全員に当たる）：画面は visibleEnemyIds にない敵への当たりを描かない
 //   - 必殺技（ultimate）：戦場の天使は、よみがえった鬼が見えるときだけ場所も
 //   - そのほか（薬など、地面に見えるもの）：見せる
 export function eventVisibleTo(event, team, battle) {
@@ -64,6 +66,10 @@ export function eventVisibleTo(event, team, battle) {
     return visibleEnemyIds(battle, team).has(event.from) ? FULL : NAME_ONLY;
   }
   if (event.team === team) return FULL;
+  if (event.type === 'autoSkill') {
+    if (visibleEnemyIds(battle, team).has(event.unit)) return FULL;
+    return Array.isArray(event.hits) && event.hits.length > 0 ? NAME_ONLY : HIDDEN;
+  }
   if (event.type === 'scheme-cast' || event.type === 'scheme') {
     return Object.hasOwn(SCHEMES, event.id) && SCHEMES[event.id].secret ? NAME_ONLY : FULL;
   }
