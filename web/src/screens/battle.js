@@ -383,9 +383,9 @@ export function mount(root, params = {}) {
   else { hud.ultBtn.textContent = '必殺技なし'; hud.ultBtn.classList.add('none'); }
   hud.ultBtn.addEventListener('click', onUltimate);
   hud.speedBtn.addEventListener('click', () => {
-    speed = speed === 1 ? 2 : 1;
+    speed = speed >= 3 ? 1 : speed + 1; // ×1 → ×2 → ×3 → ×1
     hud.speedBtn.textContent = `×${speed}`;
-    hud.speedBtn.classList.toggle('fast', speed === 2);
+    hud.speedBtn.classList.toggle('fast', speed >= 2);
   });
   hud.pauseBtn.addEventListener('click', () => setPaused(!paused));
 
