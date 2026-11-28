@@ -2,6 +2,7 @@
 //  tick  … その刻みまで一気に進めてから表示する
 //  pause … 一時停止した状態で開く（撮影用）
 //  auto  … 自分の側にも決まった指示（移動・計略・必殺技）を出す
+//  skills=1 … 陣形技のカードを開いた状態にする（撮影用）
 //  bad   … 相手の軍をこわして、始められなかったときの画面を出す
 //  fresh … 見つけた記録を消してから（「新発見！」の確認用）
 //  found … 見つけたことにするカード（kind:id をカンマ区切り）
@@ -42,15 +43,16 @@ export const DEMO_RICH = {
 // 赤から見た台本（相手が青なら鏡写しにする）
 const ENEMY_SCRIPT_RED = [
   { tick: 20, kind: 'move', x: 10, y: 21 },
-  { tick: 140, kind: 'scheme', scheme: 0, x: 10, y: 22 },
+  { tick: 140, kind: 'scheme', scheme: 0 },
 ];
 const MY_SCRIPT_RED = [
   { tick: 10, kind: 'move', x: 9, y: 22 },
-  { tick: 40, kind: 'scheme', scheme: 0, x: 10, y: 24 },
-  { tick: 120, kind: 'scheme', scheme: 1, x: 10, y: 12 },
+  { tick: 40, kind: 'scheme', scheme: 0 },
+  { tick: 120, kind: 'scheme', scheme: 1 },
   { tick: 60, kind: 'ultimate', role: 'melee' },
 ];
-const mirror = (os) => os.map((o) => (o.kind === 'ultimate' ? { ...o } : { ...o, x: 20 - o.x, y: 40 - o.y }));
+// 計略は仕掛けた場所で発動するので、鏡写しにするのは移動だけ
+const mirror = (os) => os.map((o) => (o.kind === 'move' ? { ...o, x: 20 - o.x, y: 40 - o.y } : { ...o }));
 
 export function mount(query) {
   if (query.get('fresh')) forgetDiscovered();

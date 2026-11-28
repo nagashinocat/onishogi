@@ -234,6 +234,7 @@ export function eventSounds(events, { own, byId, seen = () => true }) {
         break;
       }
       case 'ultimate': out.push(['ultimate']); break;
+      case 'formation-skill': out.push(['scheme']); break; // 陣形技の帯（計略の帯と同じ音）
       case 'object':
         if (e.action === 'trigger') out.push(['attack']);
         else if (e.action === 'destroy') out.push(['explosion']);

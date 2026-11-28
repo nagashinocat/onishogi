@@ -1,16 +1,18 @@
 // 戦闘の進行（画面なし）：シミュレーションを1刻みずつ進め、自分の指示と CPU の指示を渡し、
 // 受け付けられた自分の指示を記録する。画面に出す操作の状態（残り時間・人数・砦・計略・必殺技）もここで出す。
 import { createBattle, stepBattle } from '../../../src/sim/battle.js';
-import { MOVE_ORDER_COOLDOWN, TICKS_PER_SEC, TIME_LIMIT_TICKS, FORT_HP, ULTIMATE_RULES } from '../../../src/sim/constants.js';
+import {
+  MOVE_ORDER_COOLDOWN, TICKS_PER_SEC, TIME_LIMIT_TICKS, FORT_HP, ULTIMATE_RULES, RALLY_COOLDOWN, RALLY_DURATION,
+} from '../../../src/sim/constants.js';
+import { formationSkillStatus } from '../../../src/sim/formationSkills.js';
+import { FORMATION_BONUS_NAMES } from '../../../src/sim/formationBonuses.js';
+import { FORMATION_PRESETS } from '../../../src/sim/formations.js';
 import { SCHEMES } from '../../../src/sim/schemes.js';
 import { ULTIMATES, ultimateRole } from '../../../src/sim/ultimates.js';
 import { visibleEnemyIds, eventVisibleTo } from '../../../src/sim/visibility.js';
 import { snapOrder, toSim } from './coords.js';
 
 const other = (team) => (team === 'red' ? 'blue' : 'red');
-
-// 場所を選ばずにすぐ使う計略（効果が場所によらない）
-export const INSTANT_SCHEMES = Object.freeze(['toki']);
 
 // 表示の座標（自分の砦が下）でのタップを、シミュレーションの指示にする（格子へ丸めてから青は反転）
 export function displayOrder(myTeam, kind, x, y, extra = {}) {
@@ -75,13 +77,32 @@ function schemeState(battle, team, entry, index) {
   else if (def.maps && !def.maps.includes(battle.map.id)) reason = 'wrong-map';
   else if (army.strategist === null || !unitAt(army.strategist)?.alive) reason = 'no-strategist';
   else if (entry.slots.some((s) => !unitAt(s)?.alive)) reason = 'unit-lost';
+  return { index, id: entry.id, name: def.name, enabled: reason === null, reason };
+}
+
+// 陣形技のもとになった陣形ボーナスの名前（自軍のものだけ出すので見せてよい）
+export function skillSourceName(skill) {
+  if (skill.startsWith('preset:')) {
+    const p = FORMATION_PRESETS[skill.slice(7)];
+    return p ? `型どおりの${p.name}` : skill;
+  }
+  return Object.hasOwn(FORMATION_BONUS_NAMES, skill) ? FORMATION_BONUS_NAMES[skill] : skill;
+}
+
+// 号令（自軍だけ）：ready・待ち時間の戻り具合 fraction、号令中の優先 active と残り activeFraction
+function rallyState(battle, team) {
+  const ts = battle.teams[team];
+  const since = battle.tick - (ts.lastRallyTick ?? -Infinity);
+  const on = ts.rally && battle.tick < ts.rally.until;
   return {
-    index, id: entry.id, name: def.name, enabled: reason === null, reason,
-    needsTarget: !INSTANT_SCHEMES.includes(entry.id),
+    ready: since >= RALLY_COOLDOWN,
+    fraction: Math.min(1, since / RALLY_COOLDOWN),
+    active: on ? ts.rally.stance : null,
+    activeFraction: on ? (ts.rally.until - battle.tick) / RALLY_DURATION : 0,
   };
 }
 
-// 画面に出す操作の状態。相手の将・ボーナス・ダメージにかかわるものは入れない
+// 画面に出す操作の状態。相手の将・ボーナス・ダメージ・優先・号令にかかわるものは入れない（号令・陣形技は自軍の分だけ）
 export function controlsState(battle, myTeam) {
   const enemy = other(myTeam);
   const alive = (team) => battle.units.reduce((n, u) => n + (u.team === team && u.alive ? 1 : 0), 0);
@@ -100,5 +121,7 @@ export function controlsState(battle, myTeam) {
     move: { ready: since >= MOVE_ORDER_COOLDOWN, fraction: Math.min(1, since / MOVE_ORDER_COOLDOWN) },
     schemes: army.schemes.map((entry, i) => schemeState(battle, myTeam, entry, i)),
     ultimate,
+    rally: rallyState(battle, myTeam),
+    formationSkills: formationSkillStatus(battle, myTeam).map((s) => ({ ...s, fromName: skillSourceName(s.skill) })),
   };
 }

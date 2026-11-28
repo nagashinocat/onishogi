@@ -55,6 +55,34 @@ export const formationBonusName = (id) => lookup(FORMATION_BONUS_NAMES, id);
 export const formationName = (id) => (Object.hasOwn(FORMATION_PRESETS, id) ? FORMATION_PRESETS[id].name : String(id));
 export const ultimateName = (role) => (Object.hasOwn(ULTIMATES, role) ? ULTIMATES[role].name : String(role));
 
+// 動きの優先（作戦画面のシート）と、号令のボタン（戦闘画面）
+const STANCE_NAMES = { auto: '自動', attack: '敵兵優先', siege: '砦優先', guardFort: '砦守り優先', guardAlly: '味方守り優先' };
+const STANCE_SHORT = { auto: '自動', attack: '敵兵', siege: '砦攻め', guardFort: '砦守り', guardAlly: '味方守り' };
+const STANCE_NOTES = {
+  auto: '陣形の前のほうは敵兵優先、後ろのほうは味方守り優先',
+  attack: '近くの敵を倒しにいく。見えなければ前へ',
+  siege: '近くに来た敵だけ相手にして、まっすぐ敵の砦を叩く',
+  guardFort: '自軍の砦のまわりから離れず、近づいた敵を叩く',
+  guardAlly: '将や、攻撃されている味方のそばで守る。ヒーラーは傷ついた味方についていく',
+};
+const RALLY_LABELS = { attack: 'かかれ！', siege: '砦へ！', guardFort: '砦を守れ', guardAlly: '味方を守れ' };
+export const stanceName = (s) => lookup(STANCE_NAMES, s);
+export const stanceShortName = (s) => lookup(STANCE_SHORT, s);
+export const stanceNote = (s) => lookup(STANCE_NOTES, s);
+export const rallyLabel = (s) => lookup(RALLY_LABELS, s);
+
+// 計略を仕掛ける場所の、計略ごとの意味（作戦画面の地図のシート）。ないものは null
+const PLACE_NOTES = {
+  kishuu: '置いた側の端（右か左か）を回りこんで、敵の砦のうしろへ出ます',
+  fukuhei: 'ここに隠れて待ち伏せします。森の中だと見つかりにくい',
+  toki: 'ここで大きな声をあげます（効きめは全軍に）',
+  kagemusha: 'ここに、にせものの将旗を立てます',
+  sakamogi: 'ここに横向きの柵を立てて、道をふさぎます',
+  hazeru: 'ここに横向きの柵を立てて、道をふさぎます',
+  mizuzeme: '川の水を流します（効きめは川の中の敵に）',
+};
+export const schemePlaceNote = (id) => (Object.hasOwn(PLACE_NOTES, id) ? PLACE_NOTES[id] : null);
+
 // 戦闘中の指示が受け付けられなかった理由
 const ORDER_STATUS = {
   cooldown: 'まだ移動の指示を出せません',
@@ -66,6 +94,9 @@ const ORDER_STATUS = {
   'ultimate-used': '必殺技はもう使いました',
   'not-eligible': 'この軍には必殺技がありません',
   'no-target': '必殺技を使える相手がいません',
+  'rally-cooldown': 'まだ号令をかけられません',
+  'not-active': '陣形がくずれていて使えません',
+  'skill-used': 'この陣形技はもう使いました',
 };
 export const orderStatusText = (s) => (Object.hasOwn(ORDER_STATUS, s) ? ORDER_STATUS[s] : '指示を受け付けられませんでした');
 

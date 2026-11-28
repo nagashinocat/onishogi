@@ -161,11 +161,12 @@ test('controlsState：計略は自軍のものだけ。使用済み・軍師が�
   const loop = createBattleLoop({ setup: setup({ blue: army({ schemes: [{ id: 'kagemusha', slots: [3], at: { dx: 0, dy: 20 } }] }) }), myTeam: 'red' });
   const mine = (slot) => loop.battle.units.find((u) => u.team === 'red' && u.slot === slot);
   let c = controlsState(loop.battle, 'red');
-  assert.deepEqual(c.schemes.map((s) => [s.index, s.id, s.name, s.enabled, s.needsTarget]), [
-    [0, 'rakuseki', '落石', true, true],
-    [1, 'toki', '鬨の声', true, false],
+  assert.deepEqual(c.schemes.map((s) => [s.index, s.id, s.name, s.enabled]), [
+    [0, 'rakuseki', '落石', true],
+    [1, 'toki', '鬨の声', true],
   ]);
-  loop.pushOrder({ kind: 'scheme', scheme: 0, x: 10, y: 25 });
+  // 計略は「発動」だけ（場所は試合前に決めた場所）
+  loop.pushOrder({ kind: 'scheme', scheme: 0 });
   loop.step();
   c = controlsState(loop.battle, 'red');
   assert.equal(c.schemes[0].enabled, false);
@@ -179,6 +180,51 @@ test('controlsState：計略は自軍のものだけ。使用済み・軍師が�
   c = controlsState(loop.battle, 'red');
   assert.equal(c.schemes[1].enabled, false);
   assert.equal(c.schemes[1].reason, 'no-strategist');
+});
+
+test('controlsState：号令は自軍の分だけ。受け付けると号令中になり、待ち時間のゲージが戻っていく', async () => {
+  const { RALLY_COOLDOWN, RALLY_DURATION } = await import('../../src/sim/constants.js');
+  const loop = createBattleLoop({ setup: setup(), myTeam: 'blue', cpu: scriptCpu([{ tick: 0, kind: 'rally', stance: 'siege' }]) });
+  let c = controlsState(loop.battle, 'blue');
+  assert.deepEqual(c.rally, { ready: true, fraction: 1, active: null, activeFraction: 0 });
+  // 相手の号令は見えない（自軍の rally は変わらない）。自分の号令の受け付け結果だけが accepted に入る
+  let r = loop.step();
+  assert.deepEqual(r.accepted, []);
+  assert.deepEqual(controlsState(loop.battle, 'blue').rally.active, null);
+  loop.pushOrder({ kind: 'rally', stance: 'guardFort' });
+  r = loop.step();
+  assert.deepEqual(r.accepted.map((a) => [a.order.kind, a.status]), [['rally', 'ok']]);
+  c = controlsState(loop.battle, 'blue');
+  assert.equal(c.rally.ready, false);
+  assert.equal(c.rally.active, 'guardFort');
+  assert.ok(c.rally.fraction > 0 && c.rally.fraction < 0.01);
+  assert.ok(c.rally.activeFraction > 0.99);
+  for (let i = 0; i < RALLY_DURATION; i++) loop.step();
+  c = controlsState(loop.battle, 'blue');
+  assert.equal(c.rally.active, null);
+  assert.ok(!c.rally.ready);
+  for (let i = 0; i < RALLY_COOLDOWN - RALLY_DURATION; i++) loop.step();
+  assert.equal(controlsState(loop.battle, 'blue').rally.ready, true);
+  assert.deepEqual(loop.recordedOrders.filter((o) => o.kind === 'rally'), [{ tick: 1, kind: 'rally', stance: 'guardFort' }]);
+});
+
+test('controlsState：陣形技は自軍の成り立っている陣形ボーナスごとに出て、使うと used になる', () => {
+  const loop = createBattleLoop({ setup: setup(), myTeam: 'red' });
+  loop.step();
+  let c = controlsState(loop.battle, 'red');
+  assert.ok(c.formationSkills.length > 0);
+  for (const s of c.formationSkills) {
+    assert.equal(typeof s.name, 'string');
+    assert.ok(['ready', 'used', 'not-active'].includes(s.status));
+    assert.equal(typeof s.fromName, 'string');
+  }
+  const ready = c.formationSkills.find((s) => s.status === 'ready');
+  assert.ok(ready, JSON.stringify(c.formationSkills));
+  loop.pushOrder({ kind: 'formationSkill', skill: ready.skill });
+  const r = loop.step();
+  assert.deepEqual(r.accepted.map((a) => a.status), ['ok']);
+  c = controlsState(loop.battle, 'red');
+  assert.equal(c.formationSkills.find((s) => s.skill === ready.skill).status, 'used');
 });
 
 test('controlsState：水攻めは川の戦場でしか使えない', () => {

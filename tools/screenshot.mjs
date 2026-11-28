@@ -10,6 +10,7 @@
 //   node tools/screenshot.mjs --cards          # カード・図鑑・見つける楽しみ：cards-*.png
 //   node tools/screenshot.mjs --pop            # ポップな文字：pop-glyphs / pop-title / pop-banner-scheme / pop-ultimate / pop-discovery
 //   node tools/screenshot.mjs --opening        # 開戦エフェクト：opening-red / -blue（陣形ボーナス3つ以上）/ -hidden（隠れたボーナスは出ない）/ -paused
+//   node tools/screenshot.mjs --stances        # 計画6：stance-sheet（動きの優先のシート）/ stance-place（計略の場所の地図）/ stance-battle（号令・陣形技）/ stance-battle-blue
 //   node tools/screenshot.mjs --final          # 通しの確認：本物の流れで遊んで final-*.png を撮り、エラー・コマ数・メモリ・小さいボタンを調べる
 //   node tools/screenshot.mjs "<query>" out.png  # 任意のクエリ(例 "view=scene&map=kawa")を撮って保存
 import puppeteer from 'puppeteer-core';
@@ -187,6 +188,67 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
         await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
         renameSync(`${f}.tmp`, f);
         console.log('saved', f, `opening time ${t.toFixed(2)} -> ${t2.toFixed(2)} after pause`);
+      }
+    });
+  } else if (mode === '--stances') {
+    await withBrowser(async ({ url, browser }) => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const open = async (query) => {
+        const page = await browser.newPage();
+        page.on('pageerror', (e) => console.error('pageerror:', e.message));
+        page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
+        await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
+        await page.goto(`${url}?${query}`, { waitUntil: 'load' });
+        await page.waitForFunction('window.__ready === true', { timeout: 60000 });
+        return page;
+      };
+      const tap = async (page, sel, text) => {
+        const h = await page.waitForFunction((s, t) => [...document.querySelectorAll(s)].find((e) => (!t || e.textContent.includes(t)) && e.getBoundingClientRect().width > 0), { timeout: 10000 }, sel, text ?? null);
+        const box = await h.asElement().boundingBox();
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await sleep(350);
+      };
+      const save = async (page, name) => {
+        await sleep(400);
+        const file = resolve(outDir, `${name}.png`);
+        await page.screenshot({ path: file, type: 'png' });
+        await sharp(file).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${file}.tmp`);
+        renameSync(`${file}.tmp`, file);
+        console.log('saved', `${name}.png`);
+      };
+      // 作戦画面：前の近接を砦優先、後ろの弓を砦守りに。ヒーラーのシートを開いたところ
+      let page = await open('view=strategy&map=takadai');
+      for (const [slot, label] of [[0, '砦攻め'], [6, '砦守り']]) {
+        await tap(page, `.st-piece[data-slot="${slot}"]`);
+        await tap(page, '.st-stance-btn', label);
+        await tap(page, '.st-sheet-close');
+      }
+      await tap(page, '.st-piece[data-slot="8"]');
+      await tap(page, '.st-stance-btn', '味方守り');
+      await save(page, 'stance-sheet');
+      // 軍師にして、落石（近接2体）を割り振る → 地図が開く → 高台のふもとをタップ
+      await tap(page, '.st-act', '軍師にする');
+      await tap(page, '.st-sheet-close');
+      await tap(page, '.st-scheme[data-scheme="rakuseki"]');
+      await tap(page, '.st-piece[data-slot="1"]');
+      await tap(page, '.st-piece[data-slot="2"]');
+      await page.waitForSelector('.st-place.open .st-place-map');
+      const m = await (await page.$('.st-place-map')).boundingBox();
+      // 地図の 21×41 のうち、敵側の高台のふもと（表示の x 15・y 16 あたり）
+      await page.mouse.click(m.x + (m.width * 15.5) / 21, m.y + (m.height * 17.5) / 41);
+      await sleep(300);
+      await save(page, 'stance-place');
+      await page.close();
+      // 戦闘画面：号令をかけ、陣形技のカードを開いたところ
+      for (const team of ['red', 'blue']) {
+        page = await open(`view=battle&team=${team}&map=heigen&tick=60&pause=1`);
+        await tap(page, '.bt-pause'); // 再開
+        await tap(page, '.bt-rally-btn[data-stance="siege"]');
+        await sleep(300);
+        await tap(page, '.bt-pause');
+        await tap(page, '.bt-skill');
+        await save(page, team === 'red' ? 'stance-battle' : 'stance-battle-blue');
+        await page.close();
       }
     });
   } else if (mode === '--strategy') {

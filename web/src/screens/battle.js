@@ -1,4 +1,6 @@
-// 戦闘画面：3D の戦場、上の情報（残り時間・人数・砦）、下の操作（移動の待ち時間・計略・必殺技・速さ・一時停止）。
+// 戦闘画面：3D の戦場、上の情報（残り時間・人数・砦）、下の操作（号令・計略の発動・陣形技・必殺技・移動の待ち時間・速さ・一時停止）。
+// 計略は試合前に決めた場所で発動する（ボタンだけ。場所のタップはいらない）。自軍の持ち場で待つ鬼の足元に準備中の印。
+// 相手の優先・号令・計略の場所は出さない（sim/visibility.js）。
 // 進行は 1秒に20刻みの固定刻み（requestAnimationFrame で時間をため、刻みのあいだを補間して描く）。
 // params: { setup, myTeam, cpu?, cpuScript?, stage?, challenge?, fastForward?, paused?, autoOrders?, onReady? }
 //   cpu       … { ordersAt(tick) } 相手の指示（シミュレーションの座標）
@@ -9,8 +11,11 @@ import '../ui/battle.css';
 import { showScreen } from '../router.js';
 import { createBattleLoop, displayOrder, controlsState } from '../game/battleLoop.js';
 import { createCpu } from '../game/cpu.js';
-import { fromSim, snapOrder } from '../game/coords.js';
-import { orderStatusText } from '../game/text.js';
+import { fromSim } from '../game/coords.js';
+import { orderStatusText, rallyLabel } from '../game/text.js';
+import { STANCE_ICONS, STANCE_COLORS } from '../ui/stanceIcons.js';
+import { popChars } from '../ui/popFont.js';
+import { RALLY_STANCES } from '../../../src/sim/constants.js';
 import { createScene, TEAM_COLORS, HIGH_HEIGHT } from '../render/scene.js';
 import { BATTLE_PITCH, displayToWorld } from '../render/sceneMath.js';
 import { createUnitViews, snapshotUnits } from '../render/units.js';
@@ -60,7 +65,44 @@ function createMarkers(sc, myTeam, map) {
   way.visible = false;
   group.add(way);
   const ripples = [];
-  const disposables = [ringGeo, discGeo, pinGeo, ringMat, discMat, pinMat];
+  // 自軍の持ち場で待つ鬼の足元の「準備中」の印（金色の小さな点線の輪）
+  const postGeo = new THREE.RingGeometry(0.5, 0.62, 24, 1, 0, Math.PI * 2).rotateX(-Math.PI / 2);
+  const postMat = mk(0xffd23f, 0.9);
+  const dotGeo = new THREE.CircleGeometry(0.11, 10).rotateX(-Math.PI / 2);
+  const posts = new Map(); // unit id → group
+  const disposables = [ringGeo, discGeo, pinGeo, ringMat, discMat, pinMat, postGeo, postMat, dotGeo];
+  function postMark() {
+    const g = new THREE.Group();
+    const ring = new THREE.Mesh(postGeo, postMat);
+    ring.renderOrder = 2;
+    g.add(ring);
+    for (let k = 0; k < 3; k++) {
+      const d = new THREE.Mesh(dotGeo, postMat);
+      d.renderOrder = 2;
+      g.add(d);
+    }
+    group.add(g);
+    return g;
+  }
+  // list: [{ id, x, y }]（シミュレーションの座標、補間ずみ）。自軍の鬼だけを渡すこと
+  function updatePosts(list, now) {
+    const keep = new Set();
+    for (const u of list) {
+      keep.add(u.id);
+      let g = posts.get(u.id);
+      if (!g) { g = postMark(); posts.set(u.id, g); }
+      const p = groundAt(u.x, u.y);
+      g.position.set(p.x, p.y + 0.01, p.z);
+      g.rotation.y = now * 0.8;
+      // 3つの点が輪の上を回る（「…」の待っている感じ）
+      g.children.slice(1).forEach((d, k) => {
+        const a = (k * 2 * Math.PI) / 3;
+        d.position.set(Math.cos(a) * 0.82, 0, Math.sin(a) * 0.82);
+        d.scale.setScalar(0.8 + 0.3 * Math.sin(now * 5 + k));
+      });
+    }
+    for (const [id, g] of posts) if (!keep.has(id)) { group.remove(g); posts.delete(id); }
+  }
 
   const groundAt = (simX, simY) => {
     const d = fromSim(myTeam, simX, simY);
@@ -105,7 +147,7 @@ function createMarkers(sc, myTeam, map) {
     sc.scene.remove(group);
   }
 
-  return { update, ripple, dispose };
+  return { update, ripple, updatePosts, dispose };
 }
 
 function buildHud(root, myTeam) {
@@ -131,31 +173,48 @@ function buildHud(root, myTeam) {
   top.append(mine, clock, theirs);
 
   const bottom = el('div', 'bt-bottom');
+  // 号令：4つのボタン。待ち時間は4つに共通（下のゲージが左から満ちる）
+  const rallyRow = el('div', 'bt-rally');
+  const rallyBtns = RALLY_STANCES.map((stance) => {
+    const b = el('button', `bt-rally-btn stance-${stance}`);
+    b.type = 'button';
+    b.dataset.stance = stance;
+    b.style.setProperty('--stance', STANCE_COLORS[stance]);
+    const icon = el('span', 'bt-rally-icon');
+    icon.innerHTML = STANCE_ICONS[stance];
+    b.append(el('span', 'bt-rally-fill'), icon, el('span', 'bt-rally-text', rallyLabel(stance)));
+    rallyRow.append(b);
+    return b;
+  });
+  const actRow = el('div', 'bt-actions');
+  const schemesBox = el('div', 'bt-schemes');
+  const skillBtn = el('button', 'bt-skill');
+  skillBtn.type = 'button';
+  skillBtn.append(el('span', 'bt-skill-main', '陣形技'), el('span', 'bt-skill-count'));
+  const ultBtn = el('button', 'bt-ult');
+  ultBtn.type = 'button';
+  actRow.append(schemesBox, skillBtn, ultBtn);
+  const ctlRow = el('div', 'bt-controls');
   const moveRow = el('div', 'bt-move');
   const gauge = el('div', 'bt-gauge');
   const gaugeFill = el('div', 'bt-gauge-fill');
   gauge.append(gaugeFill);
-  moveRow.append(el('span', 'bt-move-label', '移動指示'), gauge, el('span', 'bt-move-state'));
-  const actRow = el('div', 'bt-actions');
-  const schemesBox = el('div', 'bt-schemes');
-  const ultBtn = el('button', 'bt-ult');
-  ultBtn.type = 'button';
-  actRow.append(schemesBox, ultBtn);
-  const ctlRow = el('div', 'bt-controls');
-  const hint = el('div', 'bt-hint');
+  moveRow.append(el('span', 'bt-move-label', '移動'), gauge, el('span', 'bt-move-state'));
   const speedBtn = el('button', 'bt-speed', '×1');
   speedBtn.type = 'button';
   const pauseBtn = el('button', 'bt-pause', '一時停止');
   pauseBtn.type = 'button';
-  ctlRow.append(hint, speedBtn, pauseBtn);
-  bottom.append(moveRow, actRow, ctlRow);
+  ctlRow.append(moveRow, speedBtn, pauseBtn);
+  bottom.append(rallyRow, actRow, ctlRow);
+  // 陣形技のカード（「陣形技」を押すと下の帯の上に並ぶ）
+  const skillPanel = el('div', 'bt-skill-panel');
 
   const toast = el('div', 'bt-toast');
   const loading = el('div', 'bt-loading', '読みこみ中…');
   const pausedVeil = el('div', 'bt-paused', '一時停止中');
-  root.append(top, bottom, toast, pausedVeil, loading);
+  root.append(top, bottom, skillPanel, toast, pausedVeil, loading);
   return {
-    top, bottom, toast, loading, pausedVeil, schemesBox, ultBtn, speedBtn, pauseBtn, hint, moveRow,
+    top, bottom, toast, loading, pausedVeil, schemesBox, ultBtn, speedBtn, pauseBtn, moveRow, rallyRow, rallyBtns, skillBtn, skillPanel,
     time: clock.querySelector('.bt-time'),
     count: { mine: mine.querySelector('.bt-count'), enemy: theirs.querySelector('.bt-count') },
     fortFill: { mine: mine.querySelector('.bt-fort-fill'), enemy: theirs.querySelector('.bt-fort-fill') },
@@ -218,8 +277,10 @@ export function mount(root, params = {}) {
   let openingDone = false;
   let prev = snapshotUnits(battle.units), curr = prev;
   let acc = 0, last = null, speed = 1, paused = !!params.paused;
-  let selected = null; // 場所を選んでいる計略の番号
   let pendingMove = false;
+  let pendingRally = false;
+  const pendingSkills = new Set();
+  let skillsOpen = false;
   let visibleEnemies = visibleEnemyIds(battle, myTeam); // いま見えている敵の id
   let pendingUltimate = false; // 押した必殺技・計略が次の刻みで処理されるまで、もう一度押しても無視する
   const pendingSchemes = new Set();
@@ -243,7 +304,9 @@ export function mount(root, params = {}) {
     return b;
   });
   if (!state.schemes.length) hud.schemesBox.append(el('div', 'bt-none', '計略なし'));
-  if (state.ultimate) hud.ultBtn.textContent = `必殺 ${state.ultimate.name}`;
+  hud.rallyBtns.forEach((b) => b.addEventListener('click', () => onRally(b.dataset.stance)));
+  hud.skillBtn.addEventListener('click', () => setSkillsOpen(!skillsOpen));
+  if (state.ultimate) hud.ultBtn.append(el('span', 'bt-ult-sub', '必殺'), el('span', 'bt-ult-name', state.ultimate.name));
   else { hud.ultBtn.textContent = '必殺技なし'; hud.ultBtn.classList.add('none'); }
   hud.ultBtn.addEventListener('click', onUltimate);
   hud.speedBtn.addEventListener('click', () => {
@@ -259,36 +322,73 @@ export function mount(root, params = {}) {
     hud.pausedVeil.classList.toggle('show', paused && !ending);
     pop.setPaused(paused);
     music.duck(paused); // 一時停止中は BGM を小さく
-    if (paused) setSelected(null);
   }
 
   function canOrder() {
     return sc && !paused && !ending && !battle.result;
   }
 
-  function setSelected(i) {
-    selected = i;
-    schemeBtns.forEach((b, k) => b.classList.toggle('selected', k === i));
-    hud.hint.textContent = i === null ? '' : `「${state.schemes[i].name}」の場所をタップ`;
-    screen.classList.toggle('targeting', i !== null);
-  }
-
+  // 計略：試合前に仕掛けた場所で発動する（ボタンだけ）
   function onScheme(i) {
     if (!canOrder()) return;
     const s = state.schemes[i];
     if (pendingSchemes.has(i)) return;
     if (!s.enabled) { showToast(orderStatusText(s.reason)); return; }
-    if (selected === i) { setSelected(null); return; }
-    if (!s.needsTarget) {
-      // 場所によらない計略は、軍師の位置でそのまま使う
-      const st = battle.units.find((u) => u.team === myTeam && u.isStrategist);
-      const p = snapOrder(st.x, st.y);
-      loop.pushOrder({ kind: 'scheme', scheme: i, x: p.x, y: p.y });
-      pendingSchemes.add(i);
-      setSelected(null);
-      return;
+    loop.pushOrder({ kind: 'scheme', scheme: i });
+    pendingSchemes.add(i);
+  }
+
+  // 号令：全軍の優先をしばらく切り替える（待ち時間は4つに共通）
+  function onRally(stance) {
+    if (!canOrder() || pendingRally) return;
+    if (!state.rally.ready) { showToast(orderStatusText('rally-cooldown')); return; }
+    loop.pushOrder({ kind: 'rally', stance });
+    pendingRally = true;
+  }
+
+  // 陣形技：成り立っている陣形ボーナスごとのカード。押すと使い、カードは閉じる
+  function setSkillsOpen(v) {
+    skillsOpen = !!v && !ending;
+    hud.skillBtn.classList.toggle('open', skillsOpen);
+    hud.skillPanel.classList.toggle('open', skillsOpen);
+    if (skillsOpen) renderSkillPanel();
+  }
+  const SKILL_STATE_TEXT = { ready: 'つかえる！', used: 'つかった', 'not-active': '陣形がくずれた' };
+  let skillPanelKey = '';
+  function renderSkillPanel() {
+    const list = state.formationSkills;
+    const key = list.map((s) => `${s.skill}:${s.status}:${pendingSkills.has(s.skill)}`).join('|');
+    if (key === skillPanelKey && hud.skillPanel.childElementCount) return;
+    skillPanelKey = key;
+    hud.skillPanel.replaceChildren();
+    const head = el('div', 'bt-skill-head');
+    head.append(el('span', 'bt-skill-title', '陣形技'), el('span', 'bt-skill-note', '陣形ボーナスごとに1回ずつ'));
+    const close = el('button', 'bt-skill-close', '閉じる');
+    close.type = 'button';
+    close.addEventListener('click', () => setSkillsOpen(false));
+    head.append(close);
+    const row = el('div', 'bt-skill-cards');
+    if (list.length === 0) row.append(el('div', 'bt-skill-empty', '成り立っている陣形ボーナスがありません'));
+    for (const s of list) {
+      const ready = s.status === 'ready' && !pendingSkills.has(s.skill);
+      const card = el('button', `bt-skill-card status-${s.status}${ready ? ' ready' : ''}`);
+      card.type = 'button';
+      card.dataset.skill = s.skill;
+      card.append(popChars(el('span', 'bt-skill-name'), s.name, 0.04), el('span', 'bt-skill-from', s.fromName),
+        el('span', 'bt-skill-state', SKILL_STATE_TEXT[s.status] ?? ''));
+      card.addEventListener('click', () => onSkill(s.skill));
+      row.append(card);
     }
-    setSelected(i);
+    hud.skillPanel.append(head, row);
+  }
+  function onSkill(skill) {
+    if (!canOrder() || pendingSkills.has(skill)) return;
+    const s = state.formationSkills.find((x) => x.skill === skill);
+    if (!s) return;
+    if (s.status !== 'ready') { showToast(orderStatusText(s.status === 'used' ? 'skill-used' : 'not-active')); return; }
+    loop.pushOrder({ kind: 'formationSkill', skill });
+    pendingSkills.add(skill);
+    setSkillsOpen(false);
   }
 
   function onUltimate() {
@@ -314,17 +414,9 @@ export function mount(root, params = {}) {
 
   function onTap(cx, cy) {
     if (!canOrder()) return;
+    if (skillsOpen) { setSkillsOpen(false); return; } // 開いたカードは戦場のタップで閉じる
     const p = sc.pick(cx, cy);
     if (!p || p.x < -1 || p.x > 21 || p.y < -1 || p.y > 41) return; // 戦場の外
-    if (selected !== null) {
-      const order = displayOrder(myTeam, 'scheme', p.x, p.y, { scheme: selected });
-      loop.pushOrder(order);
-      pendingSchemes.add(selected);
-      markers.ripple(order.x, order.y, 0xffd23f);
-      sfx.play('tap');
-      setSelected(null);
-      return;
-    }
     if (!state.move.ready || pendingMove) {
       showToast(orderStatusText('cooldown'));
       hud.moveRow.classList.remove('shake');
@@ -357,10 +449,26 @@ export function mount(root, params = {}) {
     const waitSec = Math.ceil(((1 - state.move.fraction) * MOVE_ORDER_COOLDOWN) / TICKS_PER_SEC);
     setText('move', hud.moveState, ready ? 'OK' : `${waitSec}秒`);
     state.schemes.forEach((s, i) => {
-      schemeBtns[i].classList.toggle('disabled', !s.enabled);
-      schemeBtns[i].setAttribute('aria-disabled', String(!s.enabled));
+      const off = !s.enabled || pendingSchemes.has(i);
+      schemeBtns[i].classList.toggle('disabled', off);
+      schemeBtns[i].setAttribute('aria-disabled', String(off));
     });
-    if (selected !== null && !state.schemes[selected].enabled) setSelected(null);
+    // 号令：待ち時間のゲージ（4つ共通）と、号令中のボタン
+    const rally = state.rally;
+    const rallyReady = rally.ready && !pendingRally;
+    hud.rallyRow.classList.toggle('ready', rallyReady);
+    hud.rallyRow.style.setProperty('--cd', String(pendingRally ? 0 : rally.fraction));
+    hud.rallyBtns.forEach((b) => {
+      const on = rally.active === b.dataset.stance;
+      b.classList.toggle('active', on);
+      b.style.setProperty('--left', String(on ? rally.activeFraction : 0));
+    });
+    // 陣形技：使えるものの数。カードが開いていれば中身も
+    const usable = state.formationSkills.filter((x) => x.status === 'ready' && !pendingSkills.has(x.skill)).length;
+    setText('skills', hud.skillBtn.querySelector('.bt-skill-count'), state.formationSkills.length ? `${usable}/${state.formationSkills.length}` : 'なし');
+    hud.skillBtn.classList.toggle('ready', usable > 0);
+    hud.skillBtn.classList.toggle('disabled', usable === 0);
+    if (skillsOpen) renderSkillPanel();
     if (state.ultimate) {
       const lit = state.ultimate.ready && !pendingUltimate;
       hud.ultBtn.classList.toggle('ready', lit);
@@ -374,8 +482,20 @@ export function mount(root, params = {}) {
       if (kind === 'move') pendingMove = false;
       if (kind === 'ultimate') pendingUltimate = false;
       if (kind === 'scheme') pendingSchemes.delete(a.order.scheme);
-      if (a.status !== 'ok') showToast(orderStatusText(kind === 'ultimate' && a.status === 'used' ? 'ultimate-used' : a.status));
+      if (kind === 'rally') {
+        pendingRally = false;
+        if (a.status === 'ok') sfx.play('horagai'); // 自軍の号令だけ（accepted は自軍の分だけ。相手の号令は隠す情報）
+      }
+      if (kind === 'formationSkill') pendingSkills.delete(a.order.skill);
+      if (a.status !== 'ok') showToast(orderStatusText(statusKey(kind, a.status)));
     }
+  }
+
+  function statusKey(kind, status) {
+    if (kind === 'ultimate' && status === 'used') return 'ultimate-used';
+    if (kind === 'rally' && status === 'cooldown') return 'rally-cooldown';
+    if (kind === 'formationSkill' && status === 'used') return 'skill-used';
+    return status;
   }
 
   // 出来事の音（見せてよい出来事だけ。見えない敵は seen で除く）。砦が壊れたら大きな音
@@ -430,6 +550,16 @@ export function mount(root, params = {}) {
     }
     sc.setRevealPoints(pts);
   }
+  // 自軍の持ち場で待つ鬼（u.post）。相手の鬼の post は読まない（隠す情報）
+  function postedOwn() {
+    const out = [];
+    for (const u of battle.units) {
+      if (u.team !== myTeam || !u.alive || !u.post) continue;
+      const p = lerpPos(u.id);
+      if (p) out.push({ id: u.id, x: p.x, y: p.y });
+    }
+    return out;
+  }
   function startOpening(silent) {
     openingDone = true;
     if (silent) return;
@@ -444,7 +574,7 @@ export function mount(root, params = {}) {
   function finish() {
     if (ending) return;
     ending = true;
-    setSelected(null);
+    setSkillsOpen(false);
     hud.pausedVeil.classList.remove('show');
     screen.classList.add('ended');
     units.reveal();
@@ -486,6 +616,7 @@ export function mount(root, params = {}) {
       opening = { update() {}, dispose() {}, start() {} };
     }
     markers.update(battle, dt, now);
+    markers.updatePosts(postedOwn(), now);
     revealOwn();
     sc.render(now);
     renderHud();
@@ -519,6 +650,7 @@ export function mount(root, params = {}) {
     }
     units.update(prev, curr, 1, evs, now, visibleEnemies);
     markers.update(battle, 0, now);
+    markers.updatePosts(postedOwn(), now);
     hud.loading.remove();
     setPaused(paused);
     renderHud();

@@ -1,4 +1,6 @@
-// 作戦画面：陣形（指で動かす）、陣形の型と名前、鬼ごとの役職・薬・将・軍師、計略の割り振り。
+// 作戦画面：陣形（指で動かす）、陣形の型と名前、鬼ごとの役職・薬・将・軍師・動きの優先、計略の割り振りと仕掛ける場所。
+// 動きの優先：駒に小さなマーク（剣・旗・盾・ハート）。自動の駒は、陣形で決まる優先を薄く出し、前後の境目を薄い線で示す。
+// 計略の場所：計略を選んで鬼をそろえたら、戦場の小さな地図をタップして置く（地図に計略のアイコン）。
 // params: { mapId?, stage?, challenge?, sender?, myTeam?, army?, opponent?, cpu?, cpuScript?, seed?, onReady? }
 //   challenge … 受け取った挑戦状（もどると挑戦状の画面へ）
 //   sender    … { name }：挑戦状を作る試し合戦（もどるとタイトルへ）
@@ -13,13 +15,15 @@ import { state } from '../state.js';
 import {
   newArmy, defaultOpponent, setRole, setPotion, moveSlot, applyPreset, setFormationName, setGeneral, setStrategist,
   toggleSchemeSlot, removeScheme, schemeMissing, summary, PRESET_IDS, NAME_MAX,
+  setStance, stanceOf, autoBoundaryDy, setSchemeAt, schemeHasPlace, STANCE_IDS,
 } from '../game/strategyModel.js';
+import { stanceIcon, STANCE_ICONS } from '../ui/stanceIcons.js';
 import { strategySchemeCards, isKnown, cardOf, withoutLockedSchemes, lockedNotice, discoveriesFromArmy } from '../game/discovery.js';
 import { sfx } from '../audio/sfx.js';
 import { cardIconSvg, cardArtSvg, cardBackSvg, KIND_COLORS } from '../ui/cardArt.js';
 import { openCardDetail, createDiscoveryPop } from '../ui/cards.js';
 import { miniMap } from '../ui/miniMap.js';
-import { roleName, potionName, schemeName, formationName, reqKeyName } from '../game/text.js';
+import { roleName, potionName, schemeName, formationName, reqKeyName, stanceShortName, stanceNote, schemePlaceNote } from '../game/text.js';
 import { FORMATION_AREA } from '../../../src/sim/formations.js';
 import { MAPS } from '../../../src/sim/maps.js';
 import { SCHEMES } from '../../../src/sim/schemes.js';
@@ -58,6 +62,7 @@ export function mount(root, params = {}) {
   let army = unlocked.army;
   let sheetSlot = null; // 下から出る設定の対象
   let assignId = null; // 計略の割り振り中の計略 id
+  let placeId = null; // 場所を決めている計略 id（地図のシートが開く）
 
   const screen = el('div', `strategy-screen team-${myTeam}`);
   root.appendChild(screen);
@@ -100,10 +105,15 @@ export function mount(root, params = {}) {
     const mark = el('span', 'st-mark');
     const potion = el('span', 'st-potion');
     const tag = el('span', 'st-tag');
-    p.append(glyph, mark, potion, tag);
+    const stance = el('span', 'st-stance');
+    p.append(glyph, mark, potion, tag, stance);
     area.appendChild(p);
-    pieces.push({ p, glyph, mark, potion, tag });
+    pieces.push({ p, glyph, mark, potion, tag, stance });
   }
+  // 自動の駒の前後の境目（薄い線）。前は敵兵優先、後ろは味方守り優先
+  const boundary = el('div', 'st-boundary');
+  boundary.append(el('span', 'st-boundary-label', '▲攻め・▼守り（自動）'));
+  area.appendChild(boundary);
 
   // ---- 陣形の型・名前（割り振り中はここに案内が出る） ----
   const tools = el('div', 'st-tools');
@@ -155,7 +165,12 @@ export function mount(root, params = {}) {
   const sheet = el('div', 'st-sheet');
   backdrop.addEventListener('click', () => { sheetSlot = null; render(); });
 
-  screen.append(head, field, tools, scroll, foot, backdrop, sheet);
+  // ---- 計略を仕掛ける場所（下から出る地図） ----
+  const placeBackdrop = el('div', 'st-backdrop st-place-backdrop');
+  const placeSheet = el('div', 'st-sheet st-place');
+  placeBackdrop.addEventListener('click', () => { placeId = null; render(); });
+
+  screen.append(head, field, tools, scroll, foot, backdrop, sheet, placeBackdrop, placeSheet);
 
   // ---- 配置エリアの大きさ（m → px） ----
   const { maxAbsDx, minDy, maxDy } = FORMATION_AREA;
@@ -234,8 +249,12 @@ export function mount(root, params = {}) {
       placePieces(); // 最後に置けた位置へ
       return;
     }
-    if (assignId) army = toggleSchemeSlot(army, assignId, slot);
-    else sheetSlot = slot;
+    if (assignId) {
+      const before = schemeMissing(army, assignId).length;
+      army = toggleSchemeSlot(army, assignId, slot);
+      // 鬼がそろった瞬間、まだ場所がなければ地図を開く
+      if (before > 0 && schemeMissing(army, assignId).length === 0 && !schemeHasPlace(army, assignId)) placeId = assignId;
+    } else sheetSlot = slot;
     render();
   };
   area.addEventListener('pointerup', endDrag);
@@ -260,7 +279,7 @@ export function mount(root, params = {}) {
     const cur = assignId ? army.schemes.find((s) => s.id === assignId) : null;
     const lit = new Set();
     for (const fb of knownBonuses(sum)) if (!fb.id.startsWith('preset:')) for (const i of fb.slots) lit.add(i);
-    pieces.forEach(({ p, glyph, mark, potion, tag }, i) => {
+    pieces.forEach(({ p, glyph, mark, potion, tag, stance }, i) => {
       const role = army.slots[i];
       p.className = `st-piece role-${role}`;
       if (drag && drag.slot === i) p.classList.add('dragging');
@@ -293,9 +312,17 @@ export function mount(root, params = {}) {
         setSchemeTag(tag, assigned.get(i));
         tag.className = 'st-tag';
       }
+      // 動きの優先のマーク。自動なら陣形で決まる優先を薄く。軍師は戦わないので出さない
+      const st = stanceOf(army, i);
+      stance.innerHTML = isStr ? '' : STANCE_ICONS[st.stance] ?? '';
+      stance.className = `st-stance${st.auto ? ' auto' : ''}`;
       p.setAttribute('aria-label', `${roleName(role)}${isGen ? '（将）' : ''}${isStr ? '（軍師）' : ''}`);
     });
     placePieces();
+    // 境目は、自動の駒があるときだけ
+    const anyAuto = army.stances.some((x, i) => x === 'auto' && army.strategist !== i);
+    boundary.style.display = anyAuto ? '' : 'none';
+    boundary.style.top = `${toPx({ dx: 0, dy: autoBoundaryDy(army) }).y}px`;
   }
 
   function renderTools(sum) {
@@ -310,7 +337,12 @@ export function mount(root, params = {}) {
     const info = el('div', 'st-assign-info');
     const nameRow = el('div', 'st-assign-name', `${schemeName(assignId)}：鬼をタップして割り振る`);
     info.append(nameRow);
-    info.append(el('div', `st-assign-need${missing.length ? '' : ' done'}`, missing.length ? `あと ${missing.join('・')}` : 'そろいました！'));
+    const placed = schemeHasPlace(army, assignId);
+    const needText = missing.length ? `あと ${missing.join('・')}` : placed ? 'そろいました！' : 'そろった！「場所」を決めよう';
+    info.append(el('div', `st-assign-need${missing.length || !placed ? '' : ' done'}`, needText));
+    const placeBtn = el('button', `st-assign-place${schemeHasPlace(army, assignId) ? ' set' : ''}`, '場所');
+    placeBtn.type = 'button';
+    placeBtn.addEventListener('click', () => { placeId = assignId; render(); });
     const remove = el('button', 'st-assign-remove', '外す');
     remove.addEventListener('click', () => { army = removeScheme(army, assignId); assignId = null; render(); });
     const done = el('button', 'st-assign-done', '完了');
@@ -324,7 +356,7 @@ export function mount(root, params = {}) {
     more.type = 'button';
     more.setAttribute('aria-label', 'カードを見る');
     more.addEventListener('click', () => openCardDetail(screen, cardOf('scheme', assignId), true));
-    assignBar.append(info, more, remove, done);
+    assignBar.append(info, more, placeBtn, remove, done);
   }
 
   function renderBonus(sum) {
@@ -385,8 +417,9 @@ export function mount(root, params = {}) {
       b.append(el('span', 'st-scheme-name', schemeName(id)), el('span', 'st-scheme-req', reqText(id)));
       if (inArmy) {
         const missing = schemeMissing(army, id);
-        b.classList.add(missing.length ? 'partial' : 'set');
-        b.append(el('span', 'st-scheme-state', missing.length ? `あと${missing.join('・')}` : 'そろった'));
+        const placed = schemeHasPlace(army, id);
+        b.classList.add(missing.length || !placed ? 'partial' : 'set');
+        b.append(el('span', 'st-scheme-state', missing.length ? `あと${missing.join('・')}` : placed ? 'そろった・場所OK' : '場所を決めて'));
       }
       if (assignId === id) b.classList.add('active');
       if (!usable) b.disabled = true;
@@ -444,6 +477,23 @@ export function mount(root, params = {}) {
       sheet.append(el('div', 'st-sheet-note', '軍師は薬を持ちません'));
     }
 
+    if (!isStr) {
+      const cur = army.stances[i] ?? 'auto';
+      row('動きの優先', STANCE_IDS.map((x) => {
+        const b = el('button', `st-seg-btn st-stance-btn stance-${x}${x === cur ? ' on' : ''}`);
+        b.dataset.stance = x;
+        const ic = el('span', 'st-stance-icon');
+        ic.innerHTML = stanceIcon(x);
+        b.append(ic, el('span', '', stanceShortName(x)));
+        b.addEventListener('click', () => { army = setStance(army, i, x); render(); });
+        return b;
+      }));
+      const st = stanceOf(army, i);
+      sheet.append(el('div', 'st-sheet-note st-stance-note', cur === 'auto'
+        ? `自動：いまは${stanceShortName(st.stance)}（${stanceNote('auto')}）`
+        : stanceNote(cur)));
+    }
+
     const acts = el('div', 'st-sheet-acts');
     const genBtn = el('button', `st-act gen${isGen ? ' on' : ''}`, isGen ? 'この鬼が将' : '将にする');
     genBtn.disabled = isGen || role === 'healer';
@@ -458,6 +508,38 @@ export function mount(root, params = {}) {
     if (isGen) notes.push('将は軍師にできません');
     if (!isStr) notes.push('軍師は戦わず、計略を使います');
     sheet.append(el('div', 'st-sheet-note', notes.join('　')));
+  }
+
+  // 計略を仕掛ける場所：地図（地形つき）をタップ。自軍の計略のアイコンを出し、いま決めている計略は効きめの広さも
+  function renderPlace() {
+    const open = placeId !== null && army.schemes.some((x) => x.id === placeId);
+    if (!open) placeId = null;
+    placeSheet.classList.toggle('open', open);
+    placeBackdrop.classList.toggle('open', open);
+    if (!open) { placeSheet.replaceChildren(); return; }
+    placeSheet.replaceChildren();
+    const top = el('div', 'st-sheet-top');
+    top.append(el('div', 'st-sheet-title', `「${schemeName(placeId)}」を仕掛ける場所`));
+    const close = el('button', 'st-sheet-close st-place-done', '決定');
+    close.disabled = !schemeHasPlace(army, placeId);
+    close.addEventListener('click', () => { placeId = null; render(); });
+    top.append(close);
+    const body = el('div', 'st-place-body');
+    const schemes = army.schemes.map((x) => ({ id: x.id, at: x.at, active: x.id === placeId }));
+    const mm = miniMap(map.id, myTeam, 'st-place-map', {
+      schemes,
+      onTap: (at) => { army = setSchemeAt(army, placeId, at.dx, at.dy); sfx.play('tap'); render(); },
+    });
+    const side = el('div', 'st-place-side');
+    side.append(
+      el('div', 'st-place-hint', schemeHasPlace(army, placeId) ? '地図をタップすると置きなおせます' : '地図をタップして置こう'),
+      el('div', 'st-place-note', '担当の鬼は開戦と同時にここへ向かい、待ちかまえます。戦闘中に「発動」でここに仕掛けます'),
+    );
+    const extra = schemePlaceNote(placeId);
+    if (extra) side.append(el('div', 'st-place-note st-place-extra', extra));
+    side.append(el('div', 'st-place-legend', '▲敵の砦　▼自軍の砦'));
+    body.append(mm, side);
+    placeSheet.append(top, body);
   }
 
   function renderFoot(sum) {
@@ -475,7 +557,11 @@ export function mount(root, params = {}) {
     renderBonus(sum);
     renderSchemes();
     renderSheet();
+    renderPlace();
     renderFoot(sum);
+    // 上の小さな地図にも、計略の場所のアイコン
+    const small = miniMap(map.id, myTeam, 'st-minimap', { schemes: army.schemes.map((x) => ({ id: x.id, at: x.at })) });
+    mapBox.lastChild.replaceWith(small);
   }
 
   let mounted = false;

@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { terrainAt, FORTS } from '../../../src/sim/maps.js';
 import { SCHEMES } from '../../../src/sim/schemes.js';
 import { ULTIMATES } from '../../../src/sim/ultimates.js';
+import { FORMATION_SKILL_NAMES } from '../../../src/sim/formationSkills.js';
 import { TICKS_PER_SEC, POTIONS } from '../../../src/sim/constants.js';
 import { fromSim } from '../game/coords.js';
 import { displayToWorld } from './sceneMath.js';
@@ -1051,6 +1052,8 @@ export function createEffects(target, viewTeam = 'red') {
           break;
         }
         case 'scheme': if (!e.hideCoords) schemeFire(battle, e); break;
+        // 陣形技：技の名前の帯だけ（出来事に鬼の id はない）
+        case 'formation-skill': banner(`${FORMATION_SKILL_NAMES[e.skill] ?? '陣形技'}！`, e.team); break;
         case 'ultimate': {
           ultimateFlash(e.id, e.team);
           const role = Object.keys(ULTIMATES).find((r) => ULTIMATES[r].id === e.id);
