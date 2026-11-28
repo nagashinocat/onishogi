@@ -15,7 +15,8 @@ import { FORMATION_BONUS_NAMES } from '../../src/sim/formationBonuses.js';
 import { FORMATION_PRESETS } from '../../src/sim/formations.js';
 import { ULTIMATES } from '../../src/sim/ultimates.js';
 import { STAGES } from '../../web/src/game/stages.js';
-import { newArmy, setStrategist, setRole, setPotion } from '../../web/src/game/strategyModel.js';
+import { setStrategist, setRole, setPotion } from '../../web/src/game/strategyModel.js';
+import { classicArmy as newArmy } from './classicArmy.js';
 import { createBattle, stepBattle } from '../../src/sim/battle.js';
 import { presetFormation } from '../../src/sim/formations.js';
 import { cardArtSvg, cardIconSvg } from '../../web/src/ui/cardArt.js';
@@ -315,18 +316,31 @@ test('一度見つけたら二度目は新発見にならない', () => {
   assert.deepEqual(discoveriesFromArmy(army), []);
 });
 
-test('軍師にした鬼は数えない／同じ役職の組み合わせ', () => {
-  let army = setPotion(newArmy(), 8, 'bomb');
-  army = setStrategist(army, 8);
-  assert.ok(!discoveriesFromArmy(army).some((c) => c.id === 'bakudan'));
-  let a2 = setRole(newArmy(), 5, 'healer');
-  a2 = setPotion(a2, 9, 'poison');
-  const ids = discoveriesFromArmy(a2).map((c) => c.id);
-  assert.ok(ids.includes('dokuen'));
-  assert.ok(!ids.includes('bakudan'));
-  useDiscoveryStorage(createMemoryStorage());
-  const a3 = setPotion(newArmy(), 9, 'poison'); // ヒーラー2体（回復1・毒1）：毒煙はそろわない
-  assert.ok(!discoveriesFromArmy(a3).some((c) => c.id === 'dokuen'));
+test('軍師にした鬼は数えない（毒煙：回復2＋毒1）', () => {
+  // ヒーラー3体（回復2・毒1）：そろう
+  let army = setRole(newArmy(), 5, 'healer'); // 近接3・バランス2・弓2・ヒーラー3 のどれかに…
+  army = setRole(army, 5, 'healer');
+  army = setPotion(army, 9, 'poison');
+  assert.equal(army.slots.filter((r) => r === 'healer').length, 3);
+  // 毒の薬師を軍師にすると、数えない（反対に軍師にしなければ数える）
+  const withStr = setStrategist(army, 9);
+  assert.ok(!discoveriesFromArmy(withStr).some((c) => c.id === 'dokuen'));
+  assert.equal(isKnown('scheme', 'dokuen'), false);
+  assert.ok(discoveriesFromArmy(army).some((c) => c.id === 'dokuen'));
+  assert.equal(isKnown('scheme', 'dokuen'), true);
+});
+
+test('回復1・毒1のヒーラー2体では毒煙はそろわない', () => {
+  const a = setPotion(newArmy(), 9, 'poison');
+  assert.ok(!discoveriesFromArmy(a).some((c) => c.id === 'dokuen'));
+});
+
+test('「どの鬼でも1体」の計略（影武者）：鬼が1体でもいれば見つかり、軍師だけでは見つからない', () => {
+  const only = (strategist) => ({ slots: ['melee'], potions: [null], strategist, schemes: [] });
+  assert.ok(!discoveriesFromArmy(only(0)).some((c) => c.id === 'kagemusha'));
+  assert.equal(isKnown('scheme', 'kagemusha'), false);
+  assert.ok(discoveriesFromArmy(only(null)).some((c) => c.id === 'kagemusha'));
+  assert.equal(isKnown('scheme', 'kagemusha'), true);
 });
 
 test('組み合わせで見つかる計略は、図鑑の数に反映される', () => {

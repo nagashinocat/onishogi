@@ -83,7 +83,7 @@ export function createDiscoveryPop(container) {
     current?.remove();
     current = null;
     if (disposed || queue.length === 0) return;
-    const card = queue.shift();
+    const { card, more } = queue.shift();
     const box = el('div', 'kd-pop');
     const title = popChars(el('div', 'kd-pop-title'), '新発見！', 0.07);
     const flip = el('div', 'kd-flip');
@@ -95,7 +95,8 @@ export function createDiscoveryPop(container) {
     front.classList.add('kd-flip-front');
     inner.append(back, front);
     flip.append(inner);
-    box.append(title, flip, el('div', 'kd-pop-kind', KIND_NAMES[card.kind]));
+    if (more > 0) flip.append(el('div', 'kd-pop-more', `+${more}`));
+    box.append(title, flip, el('div', 'kd-pop-kind', more > 0 ? `${KIND_NAMES[card.kind]}　ほか${more}枚` : KIND_NAMES[card.kind]));
     container.append(box);
     current = box;
     left = POP_MS;
@@ -106,7 +107,13 @@ export function createDiscoveryPop(container) {
   return {
     push(cards) {
       if (!cards?.length) return;
-      queue.push(...cards);
+      queue.push(...cards.map((card) => ({ card, more: 0 })));
+      if (!current) showNext();
+    },
+    // 同時に見つけたカードは、1枚めだけめくって「+N」「ほかN枚」（ポップは1回）
+    pushCombined(cards) {
+      if (!cards?.length) return;
+      queue.push({ card: cards[0], more: cards.length - 1 });
       if (!current) showNext();
     },
     // 一時停止のあいだは、時間も動きも止める

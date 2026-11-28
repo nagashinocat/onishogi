@@ -1,22 +1,25 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  newArmy, setRole, setPotion, moveSlot, applyPreset, setGeneral, setStrategist, toggleSchemeSlot,
+  newArmy as freshArmy, setRole, setPotion, moveSlot, applyPreset, setGeneral, setStrategist, toggleSchemeSlot,
   removeScheme, setFormationName, availableSchemes, schemeMissing, summary, defaultOpponent,
 } from '../../web/src/game/strategyModel.js';
+import { classicArmy as newArmy } from './classicArmy.js';
 import { validateArmy } from '../../src/sim/army.js';
 import { FORMATION_AREA, FORMATION_PRESETS } from '../../src/sim/formations.js';
 import { snapOffset } from '../../src/sim/movement.js';
 
 const count = (a, r) => a.slots.filter((x) => x === r).length;
 
-test('newArmy は validateArmy を通る', () => {
-  const a = newArmy();
+test('newArmy は validateArmy を通り、隠れた計略がはじめからそろわない（影武者だけは「どの鬼でも」なので別）', () => {
+  const a = freshArmy();
   assert.deepEqual(validateArmy(a), { ok: true, errors: [] });
-  assert.equal(count(a, 'melee'), 3);
-  assert.equal(count(a, 'balance'), 3);
-  assert.equal(count(a, 'ranged'), 2);
-  assert.equal(count(a, 'healer'), 2);
+  assert.equal(count(a, 'melee'), 1);
+  assert.equal(count(a, 'balance'), 2);
+  assert.equal(count(a, 'ranged'), 3);
+  assert.equal(count(a, 'healer'), 4);
+  const forms = availableSchemes(a);
+  for (const id of ['bakudan', 'dokuen', 'mahi', 'dokuana', 'sakamogi', 'hazeru', 'kishuu', 'fukuhei', 'mizuzeme']) assert.ok(!forms.includes(id), id);
   assert.equal(a.formation.name, '魚鱗');
   assert.equal(a.slots[a.general], 'balance');
   assert.equal(a.strategist, null);

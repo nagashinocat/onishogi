@@ -79,3 +79,7 @@
 /* 一時停止中は「新発見！」も止める */
 /* 登場のはずみ（題の字）は止めない：止めると、まだ出ていない字が隠れたままになる */
 .kd-pop.paused, .kd-pop.paused *:not(.kd-pop-title):not(.kd-pop-title *) { animation-play-state: paused !important; }
+
+.kd-flip { position: relative; }
+.kd-pop-more { position: absolute; right: -14px; top: -6px; z-index: 2; font-size: 16px; font-weight: 900; color: #fff; background: #e8455a; border: 2px solid #fff; border-radius: 14px; padding: 1px 8px; box-shadow: 0 2px 0 #a82a3a; animation: kd-more 0.4s 1.1s both; }
+@keyframes kd-more { from { transform: scale(0); } to { transform: scale(1); } }

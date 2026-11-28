@@ -62,7 +62,12 @@ export function mount(root, params = {}) {
   const screen = el('div', `strategy-screen team-${myTeam}`);
   root.appendChild(screen);
   const pop = createDiscoveryPop(screen);
-  let firstRender = true;
+  let gone = false;
+  // 隠れた計略の必要な鬼がそろったら、その場で「新発見！」。同時に見つけたぶんは1回のポップと1回の音にまとめる
+  function checkDiscovery() {
+    const found = discoveriesFromArmy(army);
+    if (found.length) { pop.pushCombined(found); sfx.play('discovery'); }
+  }
 
   // ---- 上：もどる・題・戦場 ----
   const head = el('div', 'st-head');
@@ -463,12 +468,7 @@ export function mount(root, params = {}) {
   }
 
   function render() {
-    // 隠れた計略の必要な鬼がそろったら、その場で「新発見！」（開いた直後は静かに。変えたときだけ）
-    if (!firstRender) {
-      const found = discoveriesFromArmy(army);
-      if (found.length) { pop.push(found); sfx.play('discovery'); }
-    }
-    firstRender = false;
+    if (mounted) checkDiscovery();
     const sum = summary(army, map.id);
     renderPieces(sum);
     renderTools(sum);
@@ -478,13 +478,19 @@ export function mount(root, params = {}) {
     renderFoot(sum);
   }
 
+  let mounted = false;
   const ro = new ResizeObserver(() => layout());
   ro.observe(field);
   render();
   layout();
+  mounted = true;
+  // 開いたときにすでにそろっていたら（挑戦状・前の軍）、画面が出たあとに1回だけ
+  const mountTimer = setTimeout(() => { if (!gone) checkDiscovery(); }, 350);
   if (typeof params.onReady === 'function') params.onReady({ getArmy: () => army });
 
   return () => {
+    gone = true;
+    clearTimeout(mountTimer);
     ro.disconnect();
     pop.dispose();
     screen.remove();

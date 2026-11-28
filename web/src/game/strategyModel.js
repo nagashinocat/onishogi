@@ -33,10 +33,12 @@ function fixPotions(a) {
   return a;
 }
 
-// 魚鱗：先頭と2列目に近接、3列目にバランス（真ん中が将）、後ろに遠距離とヒーラー
+// 魚鱗：先頭に近接、バランス（真ん中が将）と遠距離、後ろにヒーラー。
+// 組み合わせで見つかる隠れた計略（近接2・バランス3・どれかの薬など）が最初からそろわないように、
+// 近接1・バランス2・遠距離3・ヒーラー4（薬はぜんぶ回復）にしてある
 export function newArmy() {
   return fixPotions({
-    slots: ['melee', 'melee', 'melee', 'balance', 'balance', 'balance', 'ranged', 'ranged', 'healer', 'healer'],
+    slots: ['melee', 'balance', 'ranged', 'ranged', 'balance', 'ranged', 'healer', 'healer', 'healer', 'healer'],
     formation: presetFormation('gyorin'),
     general: 4,
     strategist: null,
