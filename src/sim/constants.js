@@ -44,8 +44,9 @@ export const STANCES = deepFreeze(['auto', 'attack', 'siege', 'guardFort', 'guar
 export const RALLY_STANCES = deepFreeze(['attack', 'siege', 'guardFort', 'guardAlly']);
 // 砦優先：敵の鬼は、この距離（m）以内に来たときだけ相手にする
 export const SIEGE_ENGAGE_RADIUS = 3;
-// 砦守り優先：自軍の砦からこの距離（m）以内の敵だけを狙う。いなければ砦の前（自軍側へこの距離 m）に戻る
-export const GUARD_FORT_RADIUS = 13;
+// 砦守り優先：自軍の砦からこの距離（m）以内の敵だけを狙う。いなければ砦の前（自軍側へこの距離 m）に戻る。
+// 12 m は、砦を射る遠距離（射程 9 m＋砦の半径）と、城攻めの門の前（砦から約 12 m）まで届く距離（計画6・7の調整）
+export const GUARD_FORT_RADIUS = 12;
 export const GUARD_FORT_FRONT = 4;
 // 味方守り優先：将か、直近 GUARD_ALLY_RECENT_TICKS 刻みにダメージを受けた味方から、この距離（m）以内の敵を優先する
 export const GUARD_ALLY_RADIUS = 6;
@@ -85,7 +86,7 @@ export const BONUS_RULES = deepFreeze({
 // 地形と遠距離：高台で射程が伸び、森では縮む。森の中の敵はこの距離より遠いと見えない
 // downhillMeleeMul：高いところ（高台・坂）から低いところへの攻撃（近接も）のダメージ倍率
 // bushSightRange：茂みの中の鬼は、この距離（m）より遠くの敵から見えない（射程は縮まない）
-// bridgeHp / gateHp：橋（爆弾・落石・火計で減る）と門（敵が叩く）の体力
+// bridgeHp / gateHp：橋（爆弾・落石・火計で減る）と門（敵が叩く）の体力。門は守りがいれば 30 秒以上もつように 900（計画6・7の調整）
 export const TERRAIN_RULES = deepFreeze({
   highRangeMul: 1.4, forestRangeMul: 0.6, forestSightRange: 4,
   downhillMeleeMul: 1.2, bushSightRange: 2, bridgeHp: 100, gateHp: 900,
