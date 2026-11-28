@@ -94,3 +94,9 @@ test('遊び方：号令の図の文字は、戦闘画面の号令ボタンと�
 test('遊び方：動きの優先のページは、軍を分けると弱いことを1行で伝える', () => {
   assert.ok(pageText('動きの優先').includes('軍を分けると、まとまった敵に弱い'));
 });
+
+test('城攻めの守りかたのヒント：門の外の弓には剣（敵兵優先）で打って出る（遊び方とステージ6）', async () => {
+  const { stageById } = await import('../../web/src/game/stages.js');
+  assert.ok(pageText('城攻め').includes('門の外の弓には剣で打って出よう'));
+  assert.ok(stageById('s6').story.includes('剣（敵兵優先）で打って出よう'));
+});
