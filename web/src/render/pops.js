@@ -1,7 +1,7 @@
 // 擬音の文字（ポカッ・ズバッ・カン！…）：どの出来事にどの字を、どこに出すか決める部分（DOM なし）。
 // 見せてよいものだけ：隠れた敵の場所には出さない（見えない敵の鬼が当てた先は、自分の鬼か砦なので出してよい）。数字は出さない。
 import { FORTS } from '../../../src/sim/maps.js';
-import { eventSounds } from '../audio/sfx.js';
+import { eventSounds, LOB } from '../audio/sfx.js';
 
 export const POP_MAX = 6;       // 同時に出せる数
 export const POP_GAP = 0.12;    // 同じ相手に続けて出す間隔（秒）
@@ -10,7 +10,7 @@ export const POP_LIFE = 0.5;    // 出ている長さ（秒）
 // 音の名前 → 出す字
 export const POP_WORD = {
   attack: 'ポカッ', slash: 'ズバッ', shield: 'カン！', arrow: 'ペチッ', fortHit: 'ドン',
-  explosion: 'ボフン', heal: 'キラリン', poison: 'ポコポコ', ko: 'ぷしゅ〜',
+  explosion: 'ボフン', bombLob: 'ボフン', poisonLob: 'ポコポコ', heal: 'キラリン', poison: 'ポコポコ', ko: 'ぷしゅ〜',
 };
 
 // 出しすぎないようにする（時刻は秒）。key … 同じ相手（鬼の id・砦の名前）
@@ -53,7 +53,7 @@ export function eventPops(events, { own, byId, seen = () => true, objects = [] }
       } else if ((e.type === 'heal-zone' || e.type === 'potion' || e.type === 'scheme') && !e.hideCoords && Number.isFinite(e.x) && Number.isFinite(e.y)) {
         const h = byId.get(e.from);
         if (e.type !== 'scheme' && h && !visible(h)) continue; // 見えない敵の薬は場所を出さない
-        out.push({ word, x: e.x, y: e.y, lift: 0.9, key: `${e.type}:${Math.round(e.x)}:${Math.round(e.y)}` });
+        out.push({ word, delay: e.type === 'potion' ? LOB : 0, x: e.x, y: e.y, lift: 0.9, key: `${e.type}:${Math.round(e.x)}:${Math.round(e.y)}` });
       }
     }
   }

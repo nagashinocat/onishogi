@@ -16,6 +16,8 @@ import { displayToWorld } from './sceneMath.js';
 import { HIGH_HEIGHT, TEAM_COLORS } from './scene.js';
 import { MODEL_SCALE } from './units.js';
 import { schemeName, bonusName } from '../game/text.js';
+import { LOB } from '../audio/sfx.js';
+import { createPopLimiter, eventPops, POP_LIFE, POP_MAX } from './pops.js';
 
 const PARTICLE_CAP = 420;
 const SPRITE_CAP = 56;
@@ -76,7 +78,7 @@ function makeTextures() {
   });
   const ring = canvasTex(128, (g, s) => {
     const gr = g.createRadialGradient(s / 2, s / 2, s * 0.3, s / 2, s / 2, s / 2);
-    gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.72, 'rgba(255,255,255,0.95)'); gr.addColorStop(0.86, 'rgba(255,255,255,0.5)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+    gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.42, 'rgba(255,255,255,0)'); gr.addColorStop(0.55, 'rgba(255,255,255,1)'); gr.addColorStop(0.85, 'rgba(255,255,255,1)'); gr.addColorStop(0.93, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = gr; g.fillRect(0, 0, s, s);
   });
   const arc = canvasTex(128, (g, s) => {
@@ -97,7 +99,24 @@ function makeTextures() {
     }
     g.closePath(); g.fill();
   });
-  return { glow, ring, arc, star };
+  // 爆弾：黒い丸・つやと導火線
+  const bomb = canvasTex(96, (g, s) => {
+    g.fillStyle = '#1c1a24'; g.strokeStyle = '#ffffff'; g.lineWidth = 4;
+    g.beginPath(); g.arc(s * 0.46, s * 0.58, s * 0.3, 0, Math.PI * 2); g.fill(); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); g.ellipse(s * 0.36, s * 0.47, s * 0.08, s * 0.05, -0.6, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#6b5a44'; g.fillRect(s * 0.4, s * 0.22, s * 0.12, s * 0.1);
+    g.strokeStyle = '#e8d9a8'; g.lineWidth = 4; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(s * 0.46, s * 0.22); g.quadraticCurveTo(s * 0.5, s * 0.1, s * 0.66, s * 0.12); g.stroke();
+  });
+  // 毒のフラスコ：緑の丸い瓶
+  const flask = canvasTex(96, (g, s) => {
+    g.strokeStyle = '#ffffff'; g.lineWidth = 4;
+    g.fillStyle = '#3fd35a';
+    g.beginPath(); g.moveTo(s * 0.4, s * 0.12); g.lineTo(s * 0.4, s * 0.38); g.arc(s * 0.5, s * 0.62, s * 0.27, Math.PI * 1.3, Math.PI * 1.7, true); g.lineTo(s * 0.6, s * 0.12); g.closePath(); g.fill(); g.stroke();
+    g.fillStyle = '#7a5a36'; g.fillRect(s * 0.38, s * 0.06, s * 0.24, s * 0.1);
+    g.fillStyle = 'rgba(255,255,255,0.6)'; g.beginPath(); g.ellipse(s * 0.4, s * 0.62, s * 0.05, s * 0.1, 0.3, 0, Math.PI * 2); g.fill();
+  });
+  return { glow, ring, arc, star, bomb, flask };
 }
 
 // ---- 粒（Points 1つで描く。大きさ・色・濃さは粒ごと） ----
@@ -197,7 +216,7 @@ export function createEffects(target, viewTeam = 'red') {
   };
   const addP = makeParticles(group, PARTICLE_CAP, false, getScale);
   const normP = makeParticles(group, PARTICLE_CAP, false, getScale);
-  const disposables = [tex.glow, tex.ring, tex.arc, tex.star];
+  const disposables = [tex.glow, tex.ring, tex.arc, tex.star, tex.bomb, tex.flask];
 
   // スプライト（光・輪・斬撃・星）
   const sprites = makePool(SPRITE_CAP, () => {
@@ -277,6 +296,67 @@ export function createEffects(target, viewTeam = 'red') {
     return t;
   }
 
+  // 擬音の文字（ポカッ・ズバッ…）：小さくぽんと出て 0.5 秒で消える。数字は出さない
+  const POP_COLOR = { 'ポカッ': '#ff8a3c', 'ズバッ': '#4ab8ff', 'カン！': '#ffc400', 'ペチッ': '#ff6fa5', 'ドン': '#d4743a', 'ボフン': '#9a8cff', 'キラリン': '#35c98a', 'ポコポコ': '#9b59d6', 'ぷしゅ〜': '#6fa3ff' };
+  const popTex = new Map();
+  const popSprites = makePool(POP_MAX, () => {
+    const mat = new THREE.SpriteMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false });
+    const obj = new THREE.Sprite(mat);
+    obj.renderOrder = 32;
+    group.add(obj);
+    return { obj, mat };
+  });
+  const popLimiter = createPopLimiter();
+  function popTexture(word) {
+    let ready = false;
+    try { ready = [...document.fonts].some((f) => f.family.replace(/"/g, '') === 'Mochiy Pop One' && f.status === 'loaded'); } catch { /* 代わりの字 */ }
+    const key = `${ready ? 'p' : 's'}:${word}`;
+    let t = popTex.get(key);
+    if (t) return t;
+    const font = `${ready ? 400 : 900} 44px ${ready ? '"Mochiy Pop One", ' : ''}system-ui, "Hiragino Maru Gothic ProN", "Noto Sans CJK JP", sans-serif`;
+    const c = document.createElement('canvas');
+    const g0 = c.getContext('2d');
+    g0.font = font;
+    const w = Math.ceil(g0.measureText(word).width) + 24;
+    c.width = w; c.height = 68;
+    const g = c.getContext('2d');
+    g.font = font; g.textBaseline = 'middle'; g.lineJoin = 'round';
+    g.strokeStyle = '#fff'; g.lineWidth = 12; g.strokeText(word, 12, 36);
+    g.strokeStyle = POP_COLOR[word] ?? '#ff8a3c'; g.lineWidth = 6; g.strokeText(word, 12, 36);
+    g.fillStyle = '#fff'; g.fillText(word, 12, 36);
+    const tx = new THREE.CanvasTexture(c);
+    tx.colorSpace = THREE.SRGBColorSpace;
+    t = { tex: tx, aspect: w / 68 };
+    popTex.set(key, t);
+    return t;
+  }
+  function spawnPop(battle, p, byId) {
+    if (p.delay) { later(p.delay, () => spawnPop(battle, { ...p, delay: 0 }, byId)); return; }
+    if (!popLimiter.allow(p.key, effectsClock)) return;
+    const it = popSprites.get();
+    if (!it) return;
+    const t = popTexture(p.word);
+    it.mat.map = t.tex; it.mat.opacity = 1; it.mat.needsUpdate = true;
+    const u = typeof p.key === 'number' ? byId.get(p.key) : null;
+    const lift = p.lift === 'chest' ? (u ? chestLift(u) : 0.9) + 0.35 : p.lift;
+    const w = wpos(battle, p.x, p.y, lift);
+    const jx = (rand() - 0.5) * 0.5;
+    const h = 0.95;
+    let age = 0;
+    actors.push({
+      update(dt) {
+        age += dt;
+        const q = age / POP_LIFE;
+        if (q >= 1) { popSprites.put(it); return false; }
+        const pop = q < 0.2 ? 0.5 + 0.8 * (q / 0.2) : q < 0.35 ? 1.3 - 0.3 * ((q - 0.2) / 0.15) : 1; // ぽんとはずむ
+        it.obj.scale.set(h * t.aspect * pop, h * pop, 1);
+        it.obj.position.set(w.x + jx, w.y + q * 0.6, w.z);
+        it.mat.opacity = q > 0.7 ? (1 - q) / 0.3 : 1;
+        return true;
+      },
+    });
+  }
+
   // ---- 座標 ----
   const groundH = (battle, x, y) => (battle && battle.map && terrainAt(battle.map, x, y).high ? HIGH_HEIGHT : 0);
   function wpos(battle, x, y, lift = 0) {
@@ -335,7 +415,7 @@ export function createEffects(target, viewTeam = 'red') {
   }
   // 地面に出る魔法陣：けむり・煙などの前触れ。ゆっくり大きくなる
   function addCastCircle(x, y, z, radius, life, color) {
-    addGround({ map: tex.ring, color, x, y, z, r0: radius * 0.15, r1: radius, life, op: 0.85 });
+    addGround({ map: tex.ring, color, x, y, z, r0: radius * 0.15, r1: radius, life, op: 1 });
     addGround({ map: tex.glow, color, x, y, z, r0: radius * 0.2, r1: radius * 0.9, life, op: 0.35 });
   }
 
@@ -411,22 +491,39 @@ export function createEffects(target, viewTeam = 'red') {
   }
 
   // ---- 薬 ----
-  function throwPotion(a, b, color, onLand) {
-    const life = 0.34;
+  function throwPotion(a, b, color, onLand, kind = 'heal') {
+    const life = LOB; // 見た目だけの山なり（シミュレーションの時刻は変えない）
     let age = 0;
     const it = sprites.get();
     if (!it) { onLand(); return; }
-    it.mat.map = tex.glow; it.mat.color.setHex(color); it.mat.blending = THREE.NormalBlending; it.mat.opacity = 1; it.mat.rotation = 0; it.mat.needsUpdate = true;
-    it.obj.scale.set(0.45, 0.45, 1);
+    const look = kind === 'bomb' ? { map: tex.bomb, s: 1.25 } : kind === 'poison' ? { map: tex.flask, s: 1.25 } : { map: tex.glow, s: 0.7 };
+    it.mat.map = look.map; it.mat.color.setHex(kind === 'heal' ? color : 0xffffff); it.mat.blending = THREE.NormalBlending; it.mat.opacity = 1; it.mat.rotation = 0; it.mat.needsUpdate = true;
+    it.obj.scale.set(look.s, look.s, 1);
+    const arcH = kind === 'heal' ? 1.6 : 2.1;
     actors.push({
       update(dt) {
         age += dt;
         const p = Math.min(1, age / life);
-        it.obj.position.set(a.x + (b.x - a.x) * p, a.y + (b.y - a.y) * p + Math.sin(p * Math.PI) * 1.6, a.z + (b.z - a.z) * p);
-        if (rand() < 0.7) addP.emit({ x: it.obj.position.x, y: it.obj.position.y, z: it.obj.position.z, life: 0.3, size0: 0.2, size1: 0.02, color, a: 0.8 });
+        const x = a.x + (b.x - a.x) * p, y = a.y + (b.y - a.y) * p + Math.sin(p * Math.PI) * arcH, z = a.z + (b.z - a.z) * p;
+        it.obj.position.set(x, y, z);
+        if (kind !== 'heal') it.mat.rotation = p * Math.PI * 3;
+        if (kind === 'bomb') {
+          // 導火線の火花
+          addP.emit({ x: x + 0.12, y: y + 0.3, z, vy: 0.8, vx: (rand() - 0.5), vz: (rand() - 0.5), life: 0.22, size0: 0.4, size1: 0.03, color: rand() < 0.5 ? 0xffd04a : 0xff7a22, a: 1 });
+        } else if (rand() < 0.7) addP.emit({ x, y, z, life: 0.3, size0: 0.2, size1: 0.02, color, a: 0.8 });
         if (p >= 1) { sprites.put(it); onLand(); return false; }
         return true;
       },
+    });
+  }
+  // 回復：薬師のまわりから、ゾーンの方へキラキラの星が飛び散る
+  function healSparkles(from, to) {
+    later(0.2, () => {
+      const dx = to.x - from.x, dz = to.z - from.z, len = Math.sqrt(dx * dx + dz * dz) || 1;
+      for (let i = 0; i < 10; i++) {
+        const a = Math.atan2(dz, dx) + (rand() - 0.5) * 2.4, sp = 3 + rand() * 3 + Math.min(3, len * 0.6);
+        addSprite({ map: tex.star, color: i % 2 ? 0xfff6a0 : 0xb8ffd0, x: from.x, y: from.y + 0.2, z: from.z, s0: 0.55, s1: 0.15, life: 0.55 + rand() * 0.2, op: 1, add: true, vx: Math.cos(a) * sp, vy: 1.2 + rand() * 1.5, vz: Math.sin(a) * sp, rotV: 5 });
+      }
     });
   }
   function healBurst(p) {
@@ -435,8 +532,10 @@ export function createEffects(target, viewTeam = 'red') {
     burst(addP, p.x, p.y, p.z, 14, { speed: 1.4, up: 2.2, life: 0.9, size0: 0.22, size1: 0.05, color: [0x9dffb4, 0xe6ffe9], spread: 1.2, drag: 1 });
   }
   function poisonBurst(p) {
+    addSprite({ map: tex.flask, color: 0xffffff, x: p.x, y: p.y + 0.6, z: p.z, s0: 1.2, s1: 2.0, life: 0.18, op: 0.9, vy: 1 }); // 割れる
+    addGround({ color: 0x7a3fb0, x: p.x, y: p.y, z: p.z, r0: 0.5, r1: 2.2, life: 1.2, op: 0.55 }); // 水たまり
     addGround({ color: 0xc58cff, x: p.x, y: p.y, z: p.z, r0: 0.3, r1: 2.5, life: 0.6, op: 0.85 });
-    burst(normP, p.x, p.y, p.z, 14, { speed: 1.6, up: 1.4, life: 1.0, size0: 0.4, size1: 0.14, color: [0x9b59d6, 0xc58cff, 0x7a3fb0], a: 0.85, spread: 0.8, drag: 1.5 });
+    burst(normP, p.x, p.y, p.z, 20, { speed: 1.9, up: 1.8, life: 1.1, size0: 0.5, size1: 0.14, color: [0x9b59d6, 0xc58cff, 0xe0b8ff], a: 0.9, spread: 0.8, drag: 1.5 });
   }
   function bombBurst(p, radius = 1.5) {
     addSprite({ color: 0xffd98a, x: p.x, y: p.y + 0.5, z: p.z, s0: radius * 1.2, s1: radius * 3.2, life: 0.28, op: 1 });
@@ -533,13 +632,13 @@ export function createEffects(target, viewTeam = 'red') {
 
   // ---- ゾーン ----
   const discGeo = new THREE.CircleGeometry(1, 48).rotateX(-Math.PI / 2);
-  const edgeGeo = new THREE.RingGeometry(0.92, 1, 56).rotateX(-Math.PI / 2);
+  const edgeGeo = new THREE.RingGeometry(0.84, 1, 56).rotateX(-Math.PI / 2);
   disposables.push(discGeo, edgeGeo);
   const zoneMats = {};
   for (const [kind, look] of Object.entries(ZONE_LOOK)) {
     zoneMats[kind] = {
       disc: new THREE.MeshBasicMaterial({ color: look.color, transparent: true, opacity: look.alpha, depthWrite: false, toneMapped: false }),
-      edge: new THREE.MeshBasicMaterial({ color: look.edge, transparent: true, opacity: 0.7, depthWrite: false, toneMapped: false }),
+      edge: new THREE.MeshBasicMaterial({ color: look.edge, transparent: true, opacity: 0.9, depthWrite: false, toneMapped: false }),
     };
     disposables.push(zoneMats[kind].disc, zoneMats[kind].edge);
   }
@@ -593,7 +692,7 @@ export function createEffects(target, viewTeam = 'red') {
     const pulse = 0.5 + 0.5 * Math.sin(time * 4);
     for (const [kind, m] of Object.entries(zoneMats)) {
       m.disc.opacity = ZONE_LOOK[kind].alpha * (0.82 + 0.18 * pulse);
-      m.edge.opacity = 0.5 + 0.3 * pulse;
+      m.edge.opacity = 0.75 + 0.25 * pulse;
     }
   }
 
@@ -861,6 +960,7 @@ export function createEffects(target, viewTeam = 'red') {
     visibleEnemies = visible;
     const byId = new Map();
     for (const u of battle.units) byId.set(u.id, u);
+    for (const p of eventPops(events, { own, byId, seen })) spawnPop(battle, p, byId);
     for (const e of events ?? []) {
       switch (e.type) {
         case 'attack': {
@@ -900,7 +1000,7 @@ export function createEffects(target, viewTeam = 'red') {
         case 'heal-zone': {
           const h = byId.get(e.from);
           const p = wpos(battle, e.x, e.y);
-          if (h && seen(h)) throwPotion(wpos(battle, h.x, h.y, 1.2), p, 0x7dff9e, () => healBurst(p));
+          if (h && seen(h)) { const hp = wpos(battle, h.x, h.y, 1.2); throwPotion(hp, p, 0x7dff9e, () => healBurst(p), 'heal'); healSparkles(hp, p); }
           else healBurst(p);
           break;
         }
@@ -909,7 +1009,7 @@ export function createEffects(target, viewTeam = 'red') {
           const p = wpos(battle, e.x, e.y);
           const poison = e.potion === 'poison';
           const land = () => (poison ? poisonBurst(p) : bombBurst(p));
-          if (h && seen(h)) throwPotion(wpos(battle, h.x, h.y, 1.2), p, poison ? 0xc58cff : 0xffb060, land);
+          if (h && seen(h)) throwPotion(wpos(battle, h.x, h.y, 1.2), p, poison ? 0xc58cff : 0xffb060, land, poison ? 'poison' : 'bomb');
           else land();
           break;
         }
@@ -987,6 +1087,8 @@ export function createEffects(target, viewTeam = 'red') {
     for (const p of grounds.all) p.mat.dispose();
     for (const p of beams.all) { p.outerMat.dispose(); p.coreMat.dispose(); }
     for (const p of labels.all) p.mat.dispose();
+    for (const p of popSprites.all) p.mat.dispose();
+    for (const t of popTex.values()) t.tex.dispose();
     for (const t of labelTex.values()) t.tex.dispose();
     addP.dispose(); normP.dispose();
     for (const d of disposables) d.dispose();

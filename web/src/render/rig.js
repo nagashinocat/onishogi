@@ -218,7 +218,7 @@ const seg = (p, a, b) => clamp01((p - a) / (b - a));
 // 0 →(a..b で上がる)→ 1 →(c..d で戻る)→ 0
 const bump = (p, a, b, c, d) => easeOut(seg(p, a, b)) * (1 - easeIn(seg(p, c, d)));
 
-function actionPose(o, role, p) {
+function actionPose(o, role, p, kind = null) {
   if (role === 'melee') {
     // 振りかぶって（後ろへ）→ 一気に振り下ろす → 戻す
     const back = easeOut(seg(p, 0, 0.4));
@@ -267,6 +267,12 @@ function actionPose(o, role, p) {
     o.spine.z += shake * 0.06 - 0.08 * lift;
     o.spine.x += 0.14 * toss;
     o.rootY += 0.06 * bump(p, 0.5, 0.62, 0.65, 0.8);
+    // 回復：くるっと1回転（跳ねながら）。撒く動きの前に回りきる
+    if (kind === 'heal') {
+      const sp = seg(p, 0.12, 0.62);
+      o.spin += (sp * sp * (3 - 2 * sp)) * Math.PI * 2;
+      o.rootY += 0.14 * Math.sin(sp * Math.PI);
+    }
   }
 }
 
@@ -307,12 +313,12 @@ export function computePose({ t, phase = 0, move = 0, action = null, hit = 0, de
     o.armR.x -= 0.25 * Math.sin(hp) * move;
     o.armL.z += 0.25 * hop * move;
   }
-  if (action) actionPose(o, action.role, clamp01(action.p));
+  if (action) actionPose(o, action.role, clamp01(action.p), action.kind);
   // 被弾：ぷるっと縮む
   if (hit > 0) {
     const k = hit * Math.cos((1 - hit) * Math.PI * 3);
-    o.squash.y -= 0.2 * k;
-    o.squash.x += 0.14 * k;
+    o.squash.y -= 0.27 * k; // 当たった一瞬、ぎゅっとつぶれる（ヒットストップ風）
+    o.squash.x += 0.19 * k;
     o.head.x -= 0.12 * hit;
   }
   // 必殺技・計略：その場で回って跳ねる

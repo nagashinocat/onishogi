@@ -312,7 +312,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
       } else if (e.type === 'potion' || e.type === 'heal-zone') {
         const v = views.get(e.from);
         if (v && v.deathAt === null) {
-          v.action = { role: 'healer', start: now };
+          v.action = { role: 'healer', start: now, kind: e.type === 'heal-zone' ? 'heal' : e.potion };
           const w = worldOf(e.x, e.y);
           faceToward(v, w.x, w.z, now);
         }
@@ -416,7 +416,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
       let action = null;
       if (v.action) {
         const ap = (now - v.action.start) / ACTION_SECONDS[v.action.role];
-        if (ap >= 1) v.action = null; else action = { role: v.action.role, p: ap };
+        if (ap >= 1) v.action = null; else action = { role: v.action.role, p: ap, kind: v.action.kind };
       }
       let special = null;
       if (v.specialAt !== null) {

@@ -28,6 +28,7 @@ export function createLimiter({ max = MAX_VOICES, gap = MIN_GAP } = {}) {
 const vary = (n, amt = 0.06) => 1 + amt * (((n * 7) % 5) - 2) / 2;
 const YO = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93]; // ヨナ抜き長音階（ハ）
 
+export const LOB = 0.34; // 薬を投げて着地するまでの見た目の秒数（effects.js と同じ）
 const SOUNDS = {
   // 近接（金棒）ポカッ：やわらかい打撃。高めの音が下がる
   attack: [0.14, (c, o, t, n) => {
@@ -99,6 +100,16 @@ const SOUNDS = {
     const m = YO[(Math.max(1, n) - 1) % 7];
     koto(c, o, t, midiHz(m), { vel: 0.22, decay: 0.45 });
     bell(c, o, t + 0.04, midiHz(m + 12), { vel: 0.08, decay: 0.35 });
+  }],
+  // 爆弾：ぽん（投げる）→ ボフン（着地。見た目の飛ぶ時間 LOB 秒あと）
+  bombLob: [0.34 + 0.4, (c, o, t, n) => {
+    tone(c, o, t, { wave: 'sine', f0: 380, f1: 720, glide: 0.04, attack: 0.001, decay: 0.07, vel: 0.26 });
+    SOUNDS.explosion[1](c, o, t + LOB, n);
+  }],
+  // 毒：ぽん（投げる）→ ポコポコ（割れて泡）
+  poisonLob: [0.34 + 0.45, (c, o, t, n) => {
+    tone(c, o, t, { wave: 'sine', f0: 440, f1: 820, glide: 0.04, attack: 0.001, decay: 0.07, vel: 0.24 });
+    SOUNDS.poison[1](c, o, t + LOB, n);
   }],
   // 鬼が倒れる ぷしゅ〜：空気が抜けて下がる
   ko: [0.42, (c, o, t, n) => {
@@ -205,7 +216,7 @@ export function eventSounds(events, { own, byId, seen = () => true }) {
       }
       case 'kill': out.push(['ko']); break;
       case 'heal-zone': out.push(['heal']); break;
-      case 'potion': out.push([e.potion === 'poison' ? 'poison' : 'explosion']); break;
+      case 'potion': out.push([e.potion === 'poison' ? 'poisonLob' : 'bombLob']); break;
       case 'scheme-cast': out.push(['scheme']); break; // 帯の音（名前だけのときもこれだけ）
       case 'scheme': {
         if (e.hideCoords) break;

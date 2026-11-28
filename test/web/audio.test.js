@@ -167,8 +167,8 @@ test('攻撃：近接は打撃、盾持ちへは盾、弓は発射、見えな�
 test('倒れる・薬・必殺技', () => {
   assert.deepEqual(names([{ type: 'kill', from: 1, to: 11 }]), ['ko']);
   assert.deepEqual(names([{ type: 'heal-zone', from: 1, x: 1, y: 1 }]), ['heal']);
-  assert.deepEqual(names([{ type: 'potion', from: 1, potion: 'poison' }]), ['poison']);
-  assert.deepEqual(names([{ type: 'potion', from: 1, potion: 'bomb' }]), ['explosion']);
+  assert.deepEqual(names([{ type: 'potion', from: 1, potion: 'poison' }]), ['poisonLob']);
+  assert.deepEqual(names([{ type: 'potion', from: 1, potion: 'bomb' }]), ['bombLob']);
   assert.deepEqual(names([{ type: 'ultimate', team: 'blue', id: 'x', hideCoords: true }]), ['ultimate']);
 });
 
