@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   encodeChallenge, decodeChallenge, challengeLink, payloadFromText, MAP_CODES, SCHEME_CODES, NAME_MAX,
 } from '../../web/src/game/share.js';
-import { newArmy, defaultOpponent, setStrategist, toggleSchemeSlot, moveSlot, DEFAULT_SCHEME_AT } from '../../web/src/game/strategyModel.js';
+import { newArmy, defaultOpponent, setStrategist, toggleSchemeSlot, moveSlot, setStance, setSchemeAt } from '../../web/src/game/strategyModel.js';
 import { STAGES } from '../../web/src/game/stages.js';
 import { snapOrder } from '../../web/src/game/coords.js';
 import { MAPS } from '../../src/sim/maps.js';
@@ -12,13 +12,16 @@ import { ultimateRole } from '../../src/sim/ultimates.js';
 
 const ALPHABET = /^[A-Za-z0-9]+$/;
 
-// 仕掛ける場所（at）はまだ作戦コードに入らず、読むと既定の場所になる（計画6の Task 4 で形式の版を上げて入れる）
-const atDefault = (army) => ({ ...army, schemes: army.schemes.map((s) => ({ ...s, at: { ...DEFAULT_SCHEME_AT } })) });
+// 計画5までの作戦コード（版 1）。読まずに「古い作戦コードです」
+const V1_CODE = '1NyvMS23R4fGVoXDkESBvW0AJYJhkyaS81iVEJ2CWQULCMnajUTwP0g06ZNBvxQYtc6rtBYxOa97O';
 
 // 計略2つ・軍師・必殺技（近接5体）のある軍
 function richArmy() {
-  const a = STAGES[4].enemy; // 川：水攻め・毒煙・バーサーカー
-  return JSON.parse(JSON.stringify(a));
+  const a = JSON.parse(JSON.stringify(STAGES[4].enemy)); // 川：水攻め・毒煙・バーサーカー
+  a.stances = ['attack', 'siege', 'guardFort', 'guardAlly', 'auto', 'attack', 'guardAlly', 'guardAlly', 'auto', 'guardFort'];
+  a.schemes[0].at = { dx: -3.25, dy: 21.5 };
+  a.schemes[1].at = { dx: 10, dy: 0.00390625 };
+  return a;
 }
 
 function typical() {
@@ -47,12 +50,22 @@ const allKinds = () => ({
   name: 'Oni_鬼 😈',
   orders: [
     { tick: 0, kind: 'move', x: 0, y: 0 },
-    { tick: 20, kind: 'scheme', scheme: 0, x: 10, y: 20 },
-    { tick: 60, kind: 'scheme', scheme: 1, x: 10.5, y: 17.5 },
+    { tick: 20, kind: 'scheme', scheme: 0 },
+    { tick: 60, kind: 'scheme', scheme: 1 },
+    { tick: 100, kind: 'rally', stance: 'siege' },
+    { tick: 120, kind: 'formationSkill', skill: 'preset:gyorin' },
+    { tick: 130, kind: 'formationSkill', skill: 'tatemusou' },
     { tick: 160, kind: 'ultimate', role: ultimateRole(richArmy()) },
+    { tick: 900, kind: 'rally', stance: 'guardAlly' },
     { tick: 200, kind: 'move', x: 20, y: 40 },
     { tick: 3599, kind: 'move', x: 7.00390625, y: 39.99609375 },
   ],
+});
+
+test('符号の表は陣形技をすべて覆う', async () => {
+  const { SKILL_CODES } = await import('../../web/src/game/share.js');
+  const { FORMATION_SKILL_NAMES } = await import('../../src/sim/formationSkills.js');
+  assert.deepEqual([...SKILL_CODES].sort(), Object.keys(FORMATION_SKILL_NAMES).sort());
 });
 
 test('符号の表は計略と戦場をすべて覆う', () => {
@@ -65,8 +78,31 @@ test('encode して decode すると元に戻る（指示の種類すべて）',
     const s = encodeChallenge(c);
     const d = decodeChallenge(s);
     assert.equal(d.ok, true, d.error);
-    assert.deepEqual(d.challenge, { ...c, army: atDefault(c.army) });
+    assert.deepEqual(d.challenge, c);
   }
+});
+
+test('動きの優先と計略の場所も戻る（版 2）', () => {
+  let army = setStrategist(newArmy(), 9);
+  army = setStance(setStance(army, 0, 'siege'), 6, 'guardFort');
+  army = toggleSchemeSlot(toggleSchemeSlot(army, 'rakuseki', 0), 'rakuseki', 1);
+  army = setSchemeAt(army, 'rakuseki', -4.75, 31.25);
+  const d = decodeChallenge(encodeChallenge({ army, mapId: 'takadai', name: '', orders: [] }));
+  assert.equal(d.ok, true, d.error);
+  assert.deepEqual(d.challenge.army.stances, army.stances);
+  assert.deepEqual(d.challenge.army.schemes, [{ id: 'rakuseki', slots: [0, 1], at: { dx: -4.75, dy: 31.25 } }]);
+  // 場所のない計略は作れない（自分のデータの誤り）
+  const noPlace = toggleSchemeSlot(toggleSchemeSlot(setStrategist(newArmy(), 9), 'rakuseki', 0), 'rakuseki', 1);
+  assert.throws(() => encodeChallenge({ army: noPlace, mapId: 'heigen', orders: [] }));
+});
+
+test('計画5までの作戦コード（版 1）は「古い作戦コードです」で、読みこまない', async () => {
+  const { decodeErrorText, OLD_CODE_TEXT } = await import('../../web/src/game/share.js');
+  const d = decodeChallenge(V1_CODE);
+  assert.deepEqual(d, { ok: false, error: 'old-version' });
+  assert.equal(OLD_CODE_TEXT, '古い作戦コードです');
+  assert.equal(decodeErrorText(d.error, 'リンクが壊れています'), '古い作戦コードです');
+  assert.equal(decodeErrorText('checksum', 'リンクが壊れています'), 'リンクが壊れています');
 });
 
 test('5つのステージの軍と台本も戻る', () => {
@@ -74,10 +110,10 @@ test('5つのステージの軍と台本も戻る', () => {
     const c = { army: JSON.parse(JSON.stringify(st.enemy)), mapId: st.mapId, name: st.name.slice(0, NAME_MAX), orders: st.script.map((o) => ({ ...o })) };
     const d = decodeChallenge(encodeChallenge(c));
     assert.equal(d.ok, true, `${st.id} ${d.error}`);
-    // 台本の座標は 1/256 m の格子に丸まる（シミュレーションも同じ丸めをする）
-    const snapped = c.orders.map((o) => (o.kind === 'ultimate' ? o : { ...o, ...snapOrder(o.x, o.y) }));
+    // 移動の座標は 1/256 m の格子に丸まる（シミュレーションも同じ丸めをする）
+    const snapped = c.orders.map((o) => (o.kind === 'move' ? { ...o, ...snapOrder(o.x, o.y) } : o));
     assert.deepEqual(d.challenge.orders, snapped);
-    assert.deepEqual(d.challenge.army, atDefault(c.army));
+    assert.deepEqual(d.challenge.army, c.army);
   }
 });
 
@@ -133,7 +169,10 @@ test('範囲外の tick・知らない計略番号・軍のルール違反は弾
   const bad = (patch) => decodeChallenge(encodeChallenge(patch(JSON.parse(JSON.stringify(base)))));
   assert.equal(bad((c) => { c.orders.push({ tick: 3600, kind: 'move', x: 1, y: 1 }); return c; }).ok, false);
   assert.equal(bad((c) => { c.orders.push({ tick: 4095, kind: 'move', x: 1, y: 1 }); return c; }).error, 'bad-order');
-  assert.equal(bad((c) => { c.orders.push({ tick: 5, kind: 'scheme', scheme: 2, x: 1, y: 1 }); return c; }).error, 'bad-order');
+  assert.equal(bad((c) => { c.orders.push({ tick: 5, kind: 'scheme', scheme: 2 }); return c; }).error, 'bad-order');
+  assert.equal(bad((c) => { c.army.schemes[0].at.dy = 0; c.army.schemes[0].at.dx = 10; return c; }).ok, true);
+  assert.throws(() => encodeChallenge({ ...typical(), orders: [{ tick: 1, kind: 'rally', stance: 'auto' }] }));
+  assert.throws(() => encodeChallenge({ ...typical(), orders: [{ tick: 1, kind: 'formationSkill', skill: 'nope' }] }));
   assert.equal(bad((c) => { c.army.general = 9; c.army.slots[9] = 'healer'; return c; }).error, 'bad-army');
   // 作るときにも、そもそも表せない値は投げる（自分のデータの誤り）
   assert.throws(() => encodeChallenge({ ...typical(), mapId: 'nowhere' }));
@@ -170,8 +209,9 @@ test('送る側の試し合戦の記録を、受け取る側の戦いで赤の C
   const sender = createBattleLoop({ setup: { seed: 7, mapId, red: army, blue: defaultOpponent() }, myTeam: 'red', cpu: createCpu([]) });
   const plan = new Map([
     [0, displayOrder('red', 'move', 10, 16)],
-    [20, { kind: 'scheme', scheme: 0, x: 10, y: 20 }],
-    [40, { kind: 'scheme', scheme: 1, ...displayOrder('red', 'scheme', 10.3, 21.7) }],
+    [20, { kind: 'scheme', scheme: 0 }],
+    [40, { kind: 'scheme', scheme: 1 }],
+    [60, { kind: 'rally', stance: 'attack' }],
     [160, { kind: 'ultimate', role: ultimateRole(army) }],
     [220, displayOrder('red', 'move', 6.1, 30.2)],
   ]);
@@ -185,7 +225,7 @@ test('送る側の試し合戦の記録を、受け取る側の戦いで赤の C
   assert.equal(d.ok, true, d.error);
   assert.deepEqual(d.challenge.orders, sender.recordedOrders);
   const kinds = sender.recordedOrders.map((o) => o.kind);
-  assert.ok(kinds.includes('move') && kinds.includes('scheme') && kinds.includes('ultimate'), kinds.join(','));
+  assert.ok(kinds.includes('move') && kinds.includes('scheme') && kinds.includes('ultimate') && kinds.includes('rally'), kinds.join(','));
   // 受け取る側：赤は記録の指示を CPU として再生する。青が試し合戦の相手と同じ軍（指示なし）なら、
   // 赤の指示はそれぞれ記録と同じ刻みに出て、すべて受け付けられる（'ok'）
   const { createBattle, stepBattle } = await import('../../src/sim/battle.js');

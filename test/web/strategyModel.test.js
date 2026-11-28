@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   newArmy, setRole, setPotion, moveSlot, applyPreset, setGeneral, setStrategist, toggleSchemeSlot,
   removeScheme, setFormationName, availableSchemes, schemeMissing, summary, defaultOpponent,
+  setStance, stanceOf, autoBoundaryDy, setSchemeAt, schemeHasPlace, STANCE_IDS,
 } from '../../web/src/game/strategyModel.js';
 import { validateArmy } from '../../src/sim/army.js';
 import { FORMATION_AREA, FORMATION_PRESETS } from '../../src/sim/formations.js';
@@ -156,7 +157,7 @@ test('availableSchemes：いまの編成で組める計略だけ', () => {
 test('toggleSchemeSlot：割り振って足りないものを日本語で返し、そろえば通る', () => {
   let a = setStrategist(newArmy(), 8);
   a = toggleSchemeSlot(a, 'toki', 3); // バランス
-  assert.deepEqual(a.schemes, [{ id: 'toki', slots: [3], at: { dx: 0, dy: 20 } }]);
+  assert.deepEqual(a.schemes, [{ id: 'toki', slots: [3]}]);
   assert.deepEqual(schemeMissing(a, 'toki'), ['回復の薬師1']);
   assert.ok(summary(a).errors.includes('計略に必要な鬼がそろっていません'));
   // 足りないものに合わない鬼（近接）は入らない
@@ -165,6 +166,9 @@ test('toggleSchemeSlot：割り振って足りないものを日本語で返し�
   assert.deepEqual(toggleSchemeSlot(a, 'toki', 8).schemes[0].slots, [3]);
   a = toggleSchemeSlot(a, 'toki', 9);
   assert.deepEqual(schemeMissing(a, 'toki'), []);
+  // 鬼がそろっても、場所を決めるまでは出陣できない
+  assert.deepEqual(summary(a).errors, ['鬨の声を仕掛ける場所を地図で決めてください']);
+  a = setSchemeAt(a, 'toki', 0, 6);
   assert.deepEqual(summary(a).errors, []);
   // もう一度タップで外す
   a = toggleSchemeSlot(a, 'toki', 3);
@@ -178,7 +182,7 @@ test('toggleSchemeSlot：ほかの計略の鬼は移る', () => {
   a = toggleSchemeSlot(a, 'rakuseki', 0);
   a = toggleSchemeSlot(a, 'rakuseki', 1);
   a = toggleSchemeSlot(a, 'kishuu', 1);
-  assert.deepEqual(a.schemes, [{ id: 'rakuseki', slots: [0], at: { dx: 0, dy: 20 } }, { id: 'kishuu', slots: [1], at: { dx: 0, dy: 20 } }]);
+  assert.deepEqual(a.schemes, [{ id: 'rakuseki', slots: [0]}, { id: 'kishuu', slots: [1]}]);
 });
 
 test('計略があって軍師がいないとエラー', () => {
@@ -192,6 +196,7 @@ test('計略があって軍師がいないとエラー', () => {
 test('水攻めは川以外ではエラー', () => {
   let a = setStrategist(newArmy(), 8);
   for (const s of [0, 1, 2]) a = toggleSchemeSlot(a, 'mizuzeme', s);
+  a = setSchemeAt(a, 'mizuzeme', 0, 20);
   assert.deepEqual(summary(a, 'kawa').errors, []);
   assert.ok(summary(a, 'heigen').errors.some((e) => e.includes('水攻め')));
 });
@@ -210,7 +215,7 @@ test('最後の鬼を外すと計略そのものがなくなる（空の計略�
   // ほかの計略へ移って空になったときも消える
   a = toggleSchemeSlot(a, 'rakuseki', 0);
   a = toggleSchemeSlot(a, 'kishuu', 0);
-  assert.deepEqual(a.schemes, [{ id: 'kishuu', slots: [0], at: { dx: 0, dy: 20 } }]);
+  assert.deepEqual(a.schemes, [{ id: 'kishuu', slots: [0]}]);
 });
 
 test('薬で数える計略（爆弾投擲）：火薬の薬師がいるときだけ組めて、回復の薬師は入らない', () => {
@@ -225,6 +230,7 @@ test('薬で数える計略（爆弾投擲）：火薬の薬師がいるとき�
   a = toggleSchemeSlot(a, 'bakudan', 9);
   a = toggleSchemeSlot(a, 'bakudan', 7);
   assert.deepEqual(schemeMissing(a, 'bakudan'), []);
+  a = setSchemeAt(a, 'bakudan', 0, 18);
   assert.deepEqual(summary(a).errors, []);
 });
 
@@ -234,7 +240,8 @@ test('影武者（any 1）：どの鬼でも1体だけ', () => {
   a = toggleSchemeSlot(a, 'kagemusha', 4); // 将でもよい
   assert.deepEqual(schemeMissing(a, 'kagemusha'), []);
   a = toggleSchemeSlot(a, 'kagemusha', 2); // 2体目は入らない
-  assert.deepEqual(a.schemes, [{ id: 'kagemusha', slots: [4], at: { dx: 0, dy: 20 } }]);
+  assert.deepEqual(a.schemes, [{ id: 'kagemusha', slots: [4]}]);
+  a = setSchemeAt(a, 'kagemusha', 3, 12);
   assert.deepEqual(summary(a).errors, []);
 });
 
@@ -244,9 +251,9 @@ test('setStrategist はその鬼を計略から外し、空になった計略は
   a = toggleSchemeSlot(a, 'rakuseki', 1);
   a = toggleSchemeSlot(a, 'kagemusha', 2);
   a = setStrategist(a, 1);
-  assert.deepEqual(a.schemes, [{ id: 'rakuseki', slots: [0], at: { dx: 0, dy: 20 } }, { id: 'kagemusha', slots: [2], at: { dx: 0, dy: 20 } }]);
+  assert.deepEqual(a.schemes, [{ id: 'rakuseki', slots: [0]}, { id: 'kagemusha', slots: [2]}]);
   a = setStrategist(a, 2);
-  assert.deepEqual(a.schemes, [{ id: 'rakuseki', slots: [0], at: { dx: 0, dy: 20 } }]);
+  assert.deepEqual(a.schemes, [{ id: 'rakuseki', slots: [0]}]);
 });
 
 test('計略の鍵の名前は text.js から', async () => {
@@ -255,4 +262,66 @@ test('計略の鍵の名前は text.js から', async () => {
   assert.equal(reqKeyName('bomb'), '火薬の薬師');
   assert.equal(reqKeyName('bomb', { short: true }), '火薬');
   assert.equal(reqKeyName('any'), 'どの鬼でも');
+});
+
+test('動きの優先：最初はすべて自動。setStance で1体ずつ変えられ、validateArmy を通る', () => {
+  let a = newArmy();
+  assert.deepEqual(a.stances, Array(10).fill('auto'));
+  assert.deepEqual(STANCE_IDS, ['auto', 'attack', 'siege', 'guardFort', 'guardAlly']);
+  a = setStance(a, 2, 'siege');
+  a = setStance(a, 8, 'guardAlly');
+  assert.equal(a.stances[2], 'siege');
+  assert.equal(a.stances[8], 'guardAlly');
+  assert.deepEqual(validateArmy(a), { ok: true, errors: [] });
+  // 知らない値・範囲外の slot は変えない（同じ軍を返す）
+  assert.equal(setStance(a, 1, 'charge'), a);
+  assert.equal(setStance(a, 10, 'attack'), a);
+  // ほかの操作でも優先は残る
+  assert.equal(setRole(a, 2, 'ranged').stances[2], 'siege');
+  assert.equal(applyPreset(a, 'houen').stances[8], 'guardAlly');
+});
+
+test('自動の優先：陣形の前半分は敵兵優先、後ろ半分は味方守り優先。境目はそのあいだ', () => {
+  const a = newArmy(); // 魚鱗
+  const front = [];
+  const back = [];
+  for (let i = 0; i < 10; i++) {
+    const s = stanceOf(a, i);
+    assert.equal(s.auto, true);
+    (s.stance === 'attack' ? front : back).push(i);
+  }
+  assert.equal(front.length, 5);
+  assert.equal(back.length, 5);
+  const dy = autoBoundaryDy(a);
+  for (const i of front) assert.ok(a.formation.offsets[i].dy >= dy, `front ${i}`);
+  for (const i of back) assert.ok(a.formation.offsets[i].dy <= dy, `back ${i}`);
+  // 決めた優先は auto: false
+  assert.deepEqual(stanceOf(setStance(a, front[0], 'guardFort'), front[0]), { stance: 'guardFort', auto: false });
+});
+
+test('計略の場所：地図で決めるまでは場所がなく、決めると 1/4 m にそろって戦場の中に収まる', () => {
+  let a = setStrategist(newArmy(), 8);
+  a = toggleSchemeSlot(a, 'rakuseki', 0);
+  a = toggleSchemeSlot(a, 'rakuseki', 1);
+  assert.equal(schemeHasPlace(a, 'rakuseki'), false);
+  assert.ok(!validateArmy(a).ok);
+  a = setSchemeAt(a, 'rakuseki', 3.13, 22.4);
+  assert.deepEqual(a.schemes[0].at, { dx: 3.25, dy: 22.5 });
+  assert.equal(schemeHasPlace(a, 'rakuseki'), true);
+  assert.deepEqual(validateArmy(a), { ok: true, errors: [] });
+  assert.deepEqual(setSchemeAt(a, 'rakuseki', -30, 99).schemes[0].at, { dx: -10, dy: 40 });
+  assert.deepEqual(setSchemeAt(a, 'rakuseki', 0.01, -5).schemes[0].at, { dx: 0, dy: 0 });
+  // 入っていない計略・数でない値は変えない
+  assert.equal(setSchemeAt(a, 'kakei', 0, 10), a);
+  assert.equal(setSchemeAt(a, 'rakuseki', NaN, 10), a);
+  // 鬼を出し入れしても場所は残る
+  a = toggleSchemeSlot(a, 'rakuseki', 1);
+  a = toggleSchemeSlot(a, 'rakuseki', 1);
+  assert.deepEqual(a.schemes[0].at, { dx: 3.25, dy: 22.5 });
+});
+
+test('相手が決まっていないときの CPU の軍は、計略の場所も決まっている', () => {
+  const o = defaultOpponent();
+  assert.deepEqual(validateArmy(o), { ok: true, errors: [] });
+  assert.ok(o.schemes.every((s) => s.at));
 });

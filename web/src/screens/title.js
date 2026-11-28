@@ -11,6 +11,7 @@ import { applyPose, computePose, ACTION_SECONDS } from '../render/rig.js';
 import { el, openSheet, button as plainButton } from '../ui/sheet.js';
 import { openChallengeFromText, openMakeChallenge } from './challenge.js';
 import { knownCount } from '../game/discovery.js';
+import { decodeErrorText } from '../game/share.js';
 
 // 絵の鬼たち：[モデル, x, z, 向き(rad), 攻撃の動きをくり返す間隔(秒)|null, ずれ]
 const CAST = [
@@ -141,7 +142,7 @@ function openCodeSheet(screen) {
     const go = plainButton('この挑戦状と戦う', 'menu-btn primary', () => {
       if (!input.value.trim()) { error.textContent = '作戦コードを貼りつけてください'; return; }
       const d = openChallengeFromText(input.value);
-      if (!d.ok) error.textContent = 'コードが壊れています。もう一度コピーしてください';
+      if (!d.ok) error.textContent = decodeErrorText(d.error, 'コードが壊れています。もう一度コピーしてください');
     });
     sheet.append(input, error, go, el('div', 'cd-or', 'または'));
     const make = el('button', 'menu-btn');

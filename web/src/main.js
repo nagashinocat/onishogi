@@ -7,7 +7,7 @@ import * as result from './screens/result.js';
 import * as challenge from './screens/challenge.js';
 import * as howto from './screens/howto.js';
 import * as zukan from './screens/zukan.js';
-import { decodeChallenge, payloadFromHash } from './game/share.js';
+import { decodeChallenge, payloadFromHash, decodeErrorText } from './game/share.js';
 import { state } from './state.js';
 import './ui/pop.css'; // 他の css より後に読んで、文字だけポップに上書きする
 import { loadPopFont } from './ui/popFont.js';
@@ -63,7 +63,7 @@ function devReady() {
   return import.meta.env.DEV ? { onReady: () => { window.__ready = true; } } : {};
 }
 
-// '#c-<作戦コード>' なら挑戦状の画面へ。壊れていれば「リンクが壊れています」とタイトルへ。
+// '#c-<作戦コード>' なら挑戦状の画面へ。壊れていれば「リンクが壊れています」（古い版なら「古い作戦コードです」）とタイトルへ。
 // 開いたら '#c-…' は消す（再読みこみで同じ挑戦状が開きなおさないように）
 function openFromHash() {
   const payload = payloadFromHash(globalThis.location?.hash ?? '');
@@ -74,7 +74,7 @@ function openFromHash() {
     state.shared = d.challenge;
     showScreen('challenge', { challenge: d.challenge, ...devReady() });
   } else {
-    showScreen('title', { notice: 'リンクが壊れています', ...devReady() });
+    showScreen('title', { notice: decodeErrorText(d.error, 'リンクが壊れています'), ...devReady() });
   }
   return true;
 }

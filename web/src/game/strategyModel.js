@@ -1,27 +1,38 @@
 // 作戦の中身の操作（画面に依存しない）。どの操作も元の軍を変えず、新しい軍を返す。
-// 軍の形は src/sim の Army：{ slots, formation: { name, offsets }, general, strategist, schemes, potions }
+// 軍の形は src/sim の Army：{ slots, formation: { name, offsets }, general, strategist, schemes, potions, stances }
+//   schemes[i].at … 仕掛ける場所（自軍から見た座標 { dx, dy }）。作戦画面の地図で決めるまではない（出陣できない）
 import { validateArmy } from '../../../src/sim/army.js';
 import { FORMATION_AREA, FORMATION_PRESETS, presetFormation } from '../../../src/sim/formations.js';
 import { detectFormationBonuses } from '../../../src/sim/formationBonuses.js';
 import { SCHEMES } from '../../../src/sim/schemes.js';
 import { ULTIMATES, ultimateRole } from '../../../src/sim/ultimates.js';
 import { snapOffset } from '../../../src/sim/movement.js';
-import { ROLES, POTIONS } from '../../../src/sim/constants.js';
+import { autoStance } from '../../../src/sim/stances.js';
+import { ROLES, POTIONS, STANCES, SCHEME_POST } from '../../../src/sim/constants.js';
 import { armyErrorText, schemeName, reqKeyName } from './text.js';
 
 export const NAME_MAX = 12;
-// 仕掛ける計略の場所（at）の仮の既定：戦場のまん中。置き場所を選ぶ画面は計画6の Task 4 で作る
-export const DEFAULT_SCHEME_AT = Object.freeze({ dx: 0, dy: 20 });
-const atOrDefault = (at) => (at && typeof at === 'object' ? { dx: at.dx, dy: at.dy } : { ...DEFAULT_SCHEME_AT });
 export const PRESET_IDS = Object.freeze(Object.keys(FORMATION_PRESETS));
+export const STANCE_IDS = STANCES; // auto, attack, siege, guardFort, guardAlly
+// 仕掛ける場所は 1/4 m の格子にそろえる（指でのタップにはこれで十分。作戦コードも短くなる）
+export const PLACE_GRID = 4;
+
+const copyAt = (at) => (at && typeof at === 'object' ? { dx: at.dx, dy: at.dy } : undefined);
+const copyScheme = (s) => {
+  const out = { id: s.id, slots: [...s.slots] };
+  const at = copyAt(s.at);
+  if (at) out.at = at;
+  return out;
+};
 
 const clone = (army) => ({
   slots: [...army.slots],
   formation: { name: army.formation.name, offsets: army.formation.offsets.map((o) => ({ dx: o.dx, dy: o.dy })) },
   general: army.general,
   strategist: army.strategist,
-  schemes: army.schemes.map((s) => ({ id: s.id, slots: [...s.slots], at: atOrDefault(s.at) })),
+  schemes: army.schemes.map(copyScheme),
   potions: [...army.potions],
+  stances: Array.isArray(army.stances) && army.stances.length === 10 ? [...army.stances] : Array(10).fill('auto'),
 });
 
 const isApothecary = (army, i) => army.slots[i] === 'healer' && army.strategist !== i;
@@ -45,6 +56,7 @@ export function newArmy() {
     strategist: null,
     schemes: [],
     potions: Array(10).fill(null),
+    stances: Array(10).fill('auto'),
   });
 }
 
@@ -55,8 +67,10 @@ export function defaultOpponent() {
     formation: presetFormation('kakuyoku'),
     general: 3,
     strategist: 9,
-    schemes: [{ id: 'kakei', slots: [0, 1, 2], at: { ...DEFAULT_SCHEME_AT } }],
+    // 火計は自分の陣の少し前（攻めてくる相手の通り道）に仕掛ける
+    schemes: [{ id: 'kakei', slots: [0, 1, 2], at: { dx: 0, dy: 14 } }],
     potions: Array(10).fill(null),
+    stances: Array(10).fill('auto'),
   });
 }
 
@@ -178,7 +192,7 @@ export function toggleSchemeSlot(army, schemeId, slot) {
     return a;
   }
   if (!s) {
-    s = { id: schemeId, slots: [], at: { ...DEFAULT_SCHEME_AT } };
+    s = { id: schemeId, slots: [] }; // 場所は地図で決める
     a.schemes.push(s);
   }
   const { need, any } = missingCounts(a, schemeId);
@@ -189,6 +203,51 @@ export function toggleSchemeSlot(army, schemeId, slot) {
   s.slots.push(slot);
   return a;
 }
+
+// 動きの優先（'auto' | 'attack' | 'siege' | 'guardFort' | 'guardAlly'）
+export function setStance(army, slot, stance) {
+  if (!STANCES.includes(stance) || !Number.isInteger(slot) || slot < 0 || slot > 9) return army;
+  const a = clone(army);
+  a.stances[slot] = stance;
+  return a;
+}
+
+// 'auto' の鬼が実際に従う優先（陣形の前半分は 'attack'、後ろ半分は 'guardAlly'。シミュレーションと同じ決め方）
+export const autoStanceOf = (army, slot) => autoStance(army.formation, slot);
+// slot の鬼の優先：{ stance: 実際に従う優先, auto: 自動かどうか }
+export function stanceOf(army, slot) {
+  const s = army.stances?.[slot] ?? 'auto';
+  return s === 'auto' ? { stance: autoStanceOf(army, slot), auto: true } : { stance: s, auto: false };
+}
+
+// 自動の前後の境目（陣形の dy）：後ろ半分のいちばん前と、前半分のいちばん後ろのあいだ
+export function autoBoundaryDy(army) {
+  const offs = army.formation.offsets;
+  let back = -Infinity;
+  let front = Infinity;
+  offs.forEach((o, i) => {
+    if (autoStanceOf(army, i) === 'attack') front = Math.min(front, o.dy);
+    else back = Math.max(back, o.dy);
+  });
+  return (back + front) / 2;
+}
+
+// 計略を仕掛ける場所（自軍から見た座標。dx −10..10、dy 0..40）。1/4 m にそろえる
+export function setSchemeAt(army, schemeId, dx, dy) {
+  if (!Number.isFinite(dx) || !Number.isFinite(dy)) return army;
+  const i = army.schemes.findIndex((s) => s.id === schemeId);
+  if (i < 0) return army;
+  const snap = (v) => Math.round(v * PLACE_GRID) / PLACE_GRID;
+  const at = {
+    dx: snap(Math.min(SCHEME_POST.maxAbsDx, Math.max(-SCHEME_POST.maxAbsDx, dx))),
+    dy: snap(Math.min(SCHEME_POST.maxDy, Math.max(0, dy))),
+  };
+  const a = clone(army);
+  a.schemes[i].at = { dx: at.dx + 0, dy: at.dy + 0 }; // -0 を 0 に
+  return a;
+}
+
+export const schemeHasPlace = (army, schemeId) => !!army.schemes.find((s) => s.id === schemeId)?.at;
 
 export function removeScheme(army, schemeId) {
   const a = clone(army);
@@ -224,11 +283,13 @@ let warnedBonuses = false;
 // 画面に出す中身：{ errors: 日本語[], formationBonuses: { id, name, slots }[], ultimate: { role, id, name } | null }
 export function summary(army, mapId) {
   const v = validateArmy(army);
-  const errors = v.errors.map(armyErrorText);
+  // 場所のない計略は、どの計略かがわかる文にする
+  const errors = v.errors.filter((c) => c !== 'scheme-no-place').map(armyErrorText);
   for (const s of army.schemes) {
     if (Object.hasOwn(SCHEMES, s.id) && !schemeOnMap(s.id, mapId)) {
       errors.push(`${schemeName(s.id)}はこの戦場では使えません`);
     }
+    if (!s.at) errors.push(`${schemeName(s.id)}を仕掛ける場所を地図で決めてください`);
   }
   let formationBonuses = [];
   try {

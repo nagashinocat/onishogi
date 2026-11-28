@@ -3,21 +3,24 @@
 // 英数字だけ（0-9A-Za-z）の62進にする。リンクは '<ページ>#c-<コード>'、作戦コードは同じ文字列。
 // （置き場所の URL では '#' のあとに英数字とハイフンしか残らないため。'=' '_' '/' は使わない）
 //
-// ビット列（版 1）：
+// ビット列（版 2。計画6：動きの優先・仕掛ける場所・号令・陣形技）：
 //   版 4 | 戦場 3 | 名前 | 陣形の名前 | 役職 2×10 | 位置 (dx 12 + dy 12)×10 | 将 4 | 軍師 4（15 = なし）
-//   | 薬 2×10 | 計略の数 4 ×（計略 5 | 鬼の数 4 | 鬼 4×n） | 指示の数 12 ×（tick 12 | 種類 2 | 中身）
+//   | 薬 2×10 | 優先 3×10 | 計略の数 4 ×（計略 5 | 鬼の数 4 | 鬼 4×n | 場所 dx 13 + dy 14） | 指示の数 12 ×（tick 12 | 種類 3 | 中身）
 //   名前 = 文字数 4 ×（0 + 16ビット | 1 + 20ビット（U+10000 から））
-//   指示の中身：移動 x 13 + y 14（1/256 m）、計略 番号 4 + x 13 + y 14、必殺技 役職 2
+//   場所 = 自軍から見た (dx + 10, dy) を 1/256 m で
+//   指示の中身：移動 x 13 + y 14（1/256 m）、計略 番号 4（場所は軍の計略の場所）、必殺技 役職 2、号令 優先 2、陣形技 技 5
+// 版 1 のコード（計画5まで）は読まない（'old-version'：「古い作戦コードです」）。
 // 読みこみは決して例外を投げない。壊れていれば { ok: false, error }。
 import { validateArmy } from '../../../src/sim/army.js';
 import { MAPS } from '../../../src/sim/maps.js';
 import { SCHEMES } from '../../../src/sim/schemes.js';
-import { POTIONS, ROLES, TIME_LIMIT_TICKS } from '../../../src/sim/constants.js';
+import { POTIONS, ROLES, TIME_LIMIT_TICKS, STANCES, RALLY_STANCES, SCHEME_POST } from '../../../src/sim/constants.js';
 import { FORMATION_AREA } from '../../../src/sim/formations.js';
+import { FORMATION_SKILL_NAMES } from '../../../src/sim/formationSkills.js';
 import { FIELD, snapOrder } from './coords.js';
-import { DEFAULT_SCHEME_AT } from './strategyModel.js';
 
-const VERSION = 1;
+const VERSION = 2;
+const OLD_VERSIONS = [1];
 export const NAME_MAX = 12;
 // 符号の表（並びを変えると古いリンクが読めなくなる。足すときは末尾へ）
 export const MAP_CODES = Object.freeze(['heigen', 'tanimichi', 'takadai', 'mori', 'kawa']);
@@ -25,9 +28,17 @@ export const SCHEME_CODES = Object.freeze([
   'kakei', 'rakuseki', 'bakudan', 'enmaku', 'dokuen', 'mahi', 'toki', 'otoshiana',
   'dokuana', 'sakamogi', 'hazeru', 'kagemusha', 'kishuu', 'fukuhei', 'mizuzeme',
 ]);
+// 陣形技（陣形ボーナスの id）。足すときは末尾へ
+export const SKILL_CODES = Object.freeze([
+  'tatemusou', 'phalanx', 'twoman', 'yarabusuma', 'yumishu', 'teppeki', 'ittoppa', 'yuugeki',
+  'preset:gyorin', 'preset:kakuyoku', 'preset:engetsu', 'preset:hoshi', 'preset:houen', 'preset:gankou', 'preset:chouda', 'preset:kouyaku',
+]);
 const ROLE_CODES = ROLES; // melee, balance, ranged, healer
 const POTION_CODES = [null, ...Object.keys(POTIONS)]; // null, heal, poison, bomb
-const KINDS = ['move', 'scheme', 'ultimate'];
+const STANCE_CODES = STANCES; // auto, attack, siege, guardFort, guardAlly
+const RALLY_CODES = RALLY_STANCES; // attack, siege, guardFort, guardAlly
+const KINDS = ['move', 'scheme', 'ultimate', 'rally', 'formationSkill'];
+const AT_DX0 = SCHEME_POST.maxAbsDx * 256;
 const GRID = 256;
 const DX0 = FORMATION_AREA.maxAbsDx * GRID;
 const DY0 = -FORMATION_AREA.minDy * GRID;
@@ -173,22 +184,26 @@ export function encodeChallenge({ army, mapId, orders = [], name = '' }) {
   w.put(army.general, 4);
   w.put(army.strategist === null ? NO_STRATEGIST : army.strategist, 4);
   for (let i = 0; i < 10; i++) w.put(indexIn(POTION_CODES, army.potions[i] ?? null), 2);
+  for (let i = 0; i < 10; i++) w.put(indexIn(STANCE_CODES, army.stances?.[i] ?? 'auto'), 3);
   w.put(army.schemes.length, 4);
   for (const s of army.schemes) {
     w.put(indexIn(SCHEME_CODES, s.id), 5);
     w.put(s.slots.length, 4);
     for (const i of s.slots) w.put(i, 4);
+    if (!s.at || !Number.isFinite(s.at.dx) || !Number.isFinite(s.at.dy)) throw new RangeError('scheme without place');
+    w.put(Math.round(Math.min(SCHEME_POST.maxAbsDx, Math.max(-SCHEME_POST.maxAbsDx, s.at.dx)) * GRID) + AT_DX0, 13);
+    w.put(Math.round(Math.min(SCHEME_POST.maxDy, Math.max(0, s.at.dy)) * GRID), 14);
   }
   if (orders.length > MAX_ORDERS) throw new RangeError('too many orders');
   w.put(orders.length, 12);
   for (const o of orders) {
     w.put(o.tick, 12);
-    const kind = indexIn(KINDS, o.kind);
-    w.put(kind, 2);
+    w.put(indexIn(KINDS, o.kind), 3);
     if (o.kind === 'scheme') w.put(o.scheme, 4);
-    if (o.kind === 'ultimate') {
-      w.put(indexIn(ROLE_CODES, o.role), 2);
-    } else {
+    else if (o.kind === 'ultimate') w.put(indexIn(ROLE_CODES, o.role), 2);
+    else if (o.kind === 'rally') w.put(indexIn(RALLY_CODES, o.stance), 2);
+    else if (o.kind === 'formationSkill') w.put(indexIn(SKILL_CODES, o.skill), 5);
+    else {
       if (!Number.isFinite(o.x) || !Number.isFinite(o.y)) throw new RangeError('bad point');
       const p = snapOrder(Math.min(FIELD.width, Math.max(0, o.x)), Math.min(FIELD.length, Math.max(0, o.y)));
       w.put(Math.round(p.x * GRID), 13);
@@ -218,6 +233,12 @@ function readArmy(r) {
   const st = r.get(4);
   const potions = [];
   for (let i = 0; i < 10; i++) potions.push(POTION_CODES[r.get(2)]);
+  const stances = [];
+  for (let i = 0; i < 10; i++) {
+    const st = STANCE_CODES[r.get(3)];
+    if (st === undefined) throw new Broken('stance');
+    stances.push(st);
+  }
   const schemes = [];
   const n = r.get(4);
   for (let k = 0; k < n; k++) {
@@ -226,26 +247,34 @@ function readArmy(r) {
     const m = r.get(4);
     const ss = [];
     for (let j = 0; j < m; j++) ss.push(r.get(4));
-    // 仕掛ける場所はまだ作戦コードに入らない（計画6の Task 4 で形式の版を上げて入れる）。それまでは既定の場所
-    schemes.push({ id, slots: ss, at: { ...DEFAULT_SCHEME_AT } });
+    const dx = (r.get(13) - AT_DX0) / GRID;
+    const dy = r.get(14) / GRID;
+    schemes.push({ id, slots: ss, at: { dx, dy } }); // 範囲外は validateArmy が 'scheme-bad-place' で弾く
   }
   return {
     slots, formation: { name: formationName, offsets }, general,
-    strategist: st === NO_STRATEGIST ? null : st, potions, schemes,
+    strategist: st === NO_STRATEGIST ? null : st, potions, schemes, stances,
   };
 }
 
 function readOrder(r, army) {
   const tick = r.get(12);
-  const kind = KINDS[r.get(2)];
+  const kind = KINDS[r.get(3)];
   if (kind === undefined || tick >= TIME_LIMIT_TICKS) return null;
   if (kind === 'ultimate') return { tick, kind, role: ROLE_CODES[r.get(2)] };
-  const scheme = kind === 'scheme' ? r.get(4) : null;
+  if (kind === 'rally') return { tick, kind, stance: RALLY_CODES[r.get(2)] };
+  if (kind === 'formationSkill') {
+    const skill = SKILL_CODES[r.get(5)];
+    return skill === undefined || !Object.hasOwn(FORMATION_SKILL_NAMES, skill) ? null : { tick, kind, skill };
+  }
+  if (kind === 'scheme') {
+    const scheme = r.get(4);
+    return scheme < army.schemes.length ? { tick, kind, scheme } : null;
+  }
   const x = r.get(13) / GRID;
   const y = r.get(14) / GRID;
   if (!(x <= FIELD.width && y <= FIELD.length)) return null;
-  if (kind === 'scheme' && scheme >= army.schemes.length) return null;
-  return kind === 'scheme' ? { tick, kind, scheme, x, y } : { tick, kind, x, y };
+  return { tick, kind, x, y };
 }
 
 export function decodeChallenge(str) {
@@ -260,7 +289,9 @@ export function decodeChallenge(str) {
     const sum = ((t[0] << 24) | (t[1] << 16) | (t[2] << 8) | t[3]) >>> 0;
     if (sum !== fnv1a(body)) return { ok: false, error: 'checksum' };
     const r = bitReader(body);
-    if (r.get(4) !== VERSION) return { ok: false, error: 'version' };
+    const version = r.get(4);
+    if (OLD_VERSIONS.includes(version)) return { ok: false, error: 'old-version' };
+    if (version !== VERSION) return { ok: false, error: 'version' };
     const mapId = MAP_CODES[r.get(3)];
     if (mapId === undefined || !Object.hasOwn(MAPS, mapId)) return { ok: false, error: 'bad-map' };
     const name = getText(r);
@@ -279,6 +310,10 @@ export function decodeChallenge(str) {
     return { ok: false, error: e instanceof Broken ? e.message : 'broken' };
   }
 }
+
+// 読めなかったときに出す文（古い版のコードだけ別の文）。fallback はそれ以外のとき
+export const OLD_CODE_TEXT = '古い作戦コードです';
+export const decodeErrorText = (error, fallback) => (error === 'old-version' ? OLD_CODE_TEXT : fallback);
 
 // ---- リンクと作戦コード ----
 export const HASH_PREFIX = '#c-';
