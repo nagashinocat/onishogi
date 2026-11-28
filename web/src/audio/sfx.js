@@ -79,6 +79,15 @@ const SOUNDS = {
     taiko(c, o, t, { vel: 0.7, pitch: 0.9 });
     gong(c, o, t + 0.01, { vel: 0.45, freq: 140, decay: 1.2 });
   }],
+  // 号令：ホラガイ「ブォ〜〜ォ」（低い息まじりの音が、すくい上げて伸び、最後に少し下がる）。自軍の号令でだけ鳴らす
+  horagai: [2.0, (c, o, t) => {
+    const lp = 1100;
+    tone(c, o, t, { wave: 'sawtooth', f0: 165, f1: 220, glide: 0.28, attack: 0.18, decay: 1.25, vel: 0.34, lp });
+    tone(c, o, t, { wave: 'square', f0: 82, f1: 110, glide: 0.28, attack: 0.2, decay: 1.2, vel: 0.12, lp: 600 });
+    tone(c, o, t + 0.02, { wave: 'sawtooth', f0: 330, f1: 441, glide: 0.28, attack: 0.2, decay: 1.1, vel: 0.08, lp });
+    noise(c, o, t, { type: 'bandpass', freq: 700, q: 1.2, attack: 0.12, decay: 1.0, vel: 0.1 }); // 息
+    tone(c, o, t + 1.15, { wave: 'sawtooth', f0: 220, f1: 175, glide: 0.5, attack: 0.04, decay: 0.6, vel: 0.22, lp: 900 }); // 吹き終わりの下がり
+  }],
   // 必殺技：せり上がり → 大きな一撃
   ultimate: [1.8, (c, o, t) => {
     noise(c, o, t, { type: 'bandpass', freq: 300, freq1: 5000, sweep: 0.42, q: 3, attack: 0.4, decay: 0.06, vel: 0.35 });

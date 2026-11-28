@@ -52,6 +52,8 @@ await withBrowser(async ({ url, browser }) => {
       ...['title', 'strategy', 'battle'].map((n) => [n, 8, (ctx, c) => music.scheduleTrack(ctx, c.bgm, n, 0.05, 8)]),
       ...['win', 'lose'].map((n) => [n, 6, (ctx, c) => music.scheduleTrack(ctx, c.bgm, n, 0.05, 6)]),
       ['sfx-all', sfx.SFX_NAMES.length * 1.1 + 1, (ctx, c) => sfx.SFX_NAMES.forEach((n, i) => sfx.buildSfx(n, ctx, c.se, 0.1 + i * 1.1))],
+      ['horagai', 2.6, (ctx, c) => sfx.buildSfx('horagai', ctx, c.se, 0.1)],
+      ['horagai-mix', 5, (ctx, c) => { music.scheduleTrack(ctx, c.bgm, 'battle', 0.05, 5); sfx.buildSfx('horagai', ctx, c.se, 1.2); }],
       ['battle-mix', 8, (ctx, c) => {
         music.scheduleTrack(ctx, c.bgm, 'battle', 0.05, 8);
         let n = 0;
