@@ -172,6 +172,10 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
         await shoot(browser, url, 'view=strategy&map=kawa', f('terrain-minimap-kawa'));
         await shoot(browser, url, 'view=strategy&map=shiro&team=blue', f('terrain-minimap-shiro-blue'));
       }
+      if (want('howto')) {
+        await shoot(browser, url, 'view=howto&page=11', f('terrain-howto'));
+        await shoot(browser, url, 'view=howto&page=12', f('terrain-howto-castle'));
+      }
       if (want('stage6')) {
         await shoot(browser, url, 'view=stages&clear=s1,s2,s3,s4', f('stage6-select-locked'));
         await shoot(browser, url, 'view=stages&clear=s1,s2,s3,s4,s5', f('stage6-select'));

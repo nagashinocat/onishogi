@@ -213,7 +213,7 @@ const ART = {
     // 川：左右は深い（濃い青）、まん中は浅瀬（薄い水色）
     s += `<rect x="10" y="78" width="120" height="40" fill="#3f86d8"/><rect x="190" y="78" width="120" height="40" fill="#3f86d8"/>`;
     s += `<rect x="130" y="78" width="60" height="40" fill="#9ee0ff"/>` + [140, 160, 178].map((x, i) => `<ellipse cx="${x}" cy="${88 + i * 9}" rx="5" ry="3" fill="#d8d2c4"/>`).join('');
-    s += txt(70, 104, '深い川', 12, '#fff') + txt(160, 133, '浅瀬（遅い）', 11, '#2a6aa8');
+    s += txt(106, 103, '深い川', 11, '#fff') + txt(160, 133, '浅瀬（遅い）', 11, '#2a6aa8');
     // 橋：左はかかっている、右は落ちた
     s += `<rect x="52" y="72" width="30" height="52" rx="3" fill="#c98f55" stroke="#5a3d22" stroke-width="2"/>` + [84, 96, 108].map((y) => `<line x1="52" y1="${y}" x2="82" y2="${y}" stroke="#8f5f33" stroke-width="2"/>`).join('');
     s += `<path d="M236 82 L250 96 L240 104 L262 118" stroke="#8f5f33" stroke-width="6" fill="none" stroke-linecap="round"/>`;
@@ -221,11 +221,11 @@ const ART = {
     // 坂と高台
     s += `<path d="M20 196 L20 160 L70 160 L100 196 Z" fill="#e2c79a" stroke="#b98a56" stroke-width="2"/>`;
     s += token(44, 150, 'melee', { r: 13 }) + arrow(60, 156, 110, 178, '#e04848', 3) + token(124, 184, 'melee', { team: 'blue', r: 13 });
-    s += txt(60, 150 - 30, '坂の上は強い', 11);
+    s += txt(186, 200, '坂の上は強い', 11);
     // 茂み：敵は遠くからは見えない
     s += `<ellipse cx="262" cy="172" rx="38" ry="22" fill="#7fcf68" stroke="#4f9a44" stroke-width="2"/>`;
     s += `<circle cx="262" cy="170" r="11" fill="#fff" stroke="${INK}" stroke-width="2" stroke-dasharray="3 3"/>${txt(262, 175, '?', 14)}`;
-    s += txt(262, 30, '茂みの中は見えない', 12);
+    s += txt(246, 30, '茂みの中は見えない', 12);
     return s;
   },
   // 城攻め：城壁と門（自分の門は通れる、敵の門は叩いて壊す）
