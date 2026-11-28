@@ -7,6 +7,7 @@ import { validateArmy } from '../src/sim/army.js';
 import { GUARD_ALLY_RADIUS, GUARD_FORT_RADIUS, RALLY_COOLDOWN, RALLY_DURATION, STANCES } from '../src/sim/constants.js';
 import { applyRallyOrder, autoStance, resolveStance } from '../src/sim/stances.js';
 import { withPotions } from './helpers.js';
+import { placeObject } from '../src/sim/objects.js';
 
 const base = (over = {}) => withPotions({
   slots: ['melee', 'melee', 'balance', 'balance', 'ranged', 'ranged', 'ranged', 'healer', 'melee', 'balance'],
@@ -215,4 +216,38 @@ test('号令で砦優先に切り替え、期限が来たら各自の設定（�
   assert.ok(yAtEnd > 15, `号令中は敵の砦へ y=${yAtEnd}`);
   for (let t = 0; t < 300; t++) stepBattle(b, {});
   assert.ok(m.y < yAtEnd - 5, `戻る y=${m.y}`);
+});
+
+test('味方守り優先：遠くで傷ついた味方には引っぱられず、将のそばにとどまる', () => {
+  const b = mk(base({ stances: all('guardAlly') }));
+  freezeBlue(b, (u) => { u.x = 19; u.y = 39; });
+  const g = byId(b, 2); g.x = 10; g.y = 10; g.holdUntil = Infinity; g.atk = 0;
+  const m = byId(b, 0); m.x = 10; m.y = 12;
+  // 戦場の向こう側で攻撃されている味方と、そのそばの敵（自分から 20m 以上）
+  const far = byId(b, 1); far.x = 3; far.y = 32; far.holdUntil = Infinity; far.atk = 0;
+  const e = byId(b, 10); e.x = 3; e.y = 33;
+  for (let t = 0; t < 100; t++) {
+    far.lastDamagedAt = b.tick;
+    stepBattle(b, {});
+    assert.ok(dist(m, g) < 4, `tick ${t}: 将から離れた (${m.x}, ${m.y})`);
+  }
+});
+
+test("影武者の旗：'auto' の前の鬼（敵兵優先）は釣られ、後ろの鬼（味方守り優先）は釣られない", () => {
+  const run = (slot, decoy) => {
+    const b = mk(base(), base());
+    b.teams.blue.waypoint = { x: 10, y: 40 };
+    if (decoy) placeObject(b, { kind: 'decoy', team: 'red', x: 10, y: 24, radius: 10, untilTick: 999 });
+    // ほかの青は止めておく（旗に釣られた将に、後ろの鬼がついていくのと区別するため）
+    for (const q of b.units) if (q.team === 'blue' && q.slot !== slot) q.holdUntil = Infinity;
+    const u = b.units.find((q) => q.team === 'blue' && q.slot === slot);
+    u.x = 10; u.y = 31;
+    for (let t = 0; t < 40; t++) stepBattle(b, {});
+    return { x: u.x, y: u.y };
+  };
+  // 魚鱗：slot 0 は dy 4（前）、slot 6 は dy -0.5（後ろ）
+  assert.equal(autoStance(presetFormation('gyorin'), 0), 'attack');
+  assert.equal(autoStance(presetFormation('gyorin'), 6), 'guardAlly');
+  assert.ok(run(0, true).y < 30 && run(0, false).y > 31, '前の鬼は旗へ');
+  assert.deepEqual(run(6, true), run(6, false), '後ろの鬼の動きは旗があっても同じ');
 });

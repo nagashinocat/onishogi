@@ -6,6 +6,8 @@
 //     （source 'fb:preset:engetsu' の taken は将だけ。'fb:phalanx' / 'fb:teppeki' の who:'first' は slots[0] の鬼で、将のことがある）
 //   - battle.firstStrike.unitId（一番槍が将のことがある）
 //   - battle.armies[敵]（general・strategist の slot、schemes の slots）、battle.formationBonuses[敵]（slots）
+//   - battle.armies[敵].stances（動きの優先）、battle.teams[敵].rally・lastRallyTick（号令）：相手の優先と号令は戦闘中に見せない。
+//     号令の受け付け結果（accepted）も自軍の分だけを使う（敵の号令は見えない）
 //   - battle.pendingSchemes の敵の項目（x, y）、battle.maneuvers の敵の項目、battle.objects の敵の罠（kind 'trap'）
 // 敵のユニットは visibleEnemyIds に入っているものだけを描く。出来事（battle.events）は eventVisibleTo で選ぶ。
 // どちらも「いまの」状態で判定するので、その刻みの出来事はその刻みのうちに通すこと。

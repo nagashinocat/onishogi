@@ -50,6 +50,8 @@ export const GUARD_FORT_FRONT = 4;
 // 味方守り優先：将か、直近 GUARD_ALLY_RECENT_TICKS 刻みにダメージを受けた味方から、この距離（m）以内の敵を優先する
 export const GUARD_ALLY_RADIUS = 6;
 export const GUARD_ALLY_RECENT_TICKS = 60;
+// 味方守り優先：守る「攻撃された味方」は、自分からこの距離（m）以内の味方だけ。追いかける距離はふつうの AGGRO_RADIUS まで
+export const GUARD_ALLY_WARD_RADIUS = 8;
 // 味方守り優先のヒーラーが、傷ついた味方のそばで止まる距離（m）
 export const HEALER_FOLLOW_DIST = 2;
 // 号令：続く刻み数と、次の号令までの待ち時間（号令をかけた刻みから）

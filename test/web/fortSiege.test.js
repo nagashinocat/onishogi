@@ -5,7 +5,6 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createBattleLoop, displayOrder } from '../../web/src/game/battleLoop.js';
 import { STAGES } from '../../web/src/game/stages.js';
-import { createCpu } from '../../web/src/game/cpu.js';
 import { presetFormation } from '../../src/sim/formations.js';
 import { FORTS } from '../../src/sim/maps.js';
 

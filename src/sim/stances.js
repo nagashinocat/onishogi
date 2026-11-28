@@ -3,7 +3,7 @@
 // 決定性のため + - * / と Math.sqrt/floor/min/max/abs だけを使う。
 
 import {
-  GUARD_ALLY_RADIUS, GUARD_ALLY_RECENT_TICKS, GUARD_FORT_FRONT, GUARD_FORT_RADIUS, HEALER_FOLLOW_DIST,
+  GUARD_ALLY_RADIUS, GUARD_ALLY_RECENT_TICKS, GUARD_ALLY_WARD_RADIUS, GUARD_FORT_FRONT, GUARD_FORT_RADIUS, HEALER_FOLLOW_DIST,
   OBJECT_RULES, RALLY_COOLDOWN, RALLY_DURATION, RALLY_STANCES, SIEGE_ENGAGE_RADIUS, SIEGE_RADIUS,
 } from './constants.js';
 import { FORTS, FORT_RADIUS } from './maps.js';
@@ -73,11 +73,12 @@ export function stanceTarget(battle, u, units, stance) {
     const f = FORTS[u.team];
     return chooseTarget(u, enemies.filter((e) => dist(e, f) <= GUARD_FORT_RADIUS), map, zones, { aggro: Infinity });
   }
-  // guardAlly：将か、直近にダメージを受けた味方（自分も含む）の近くの敵
+  // guardAlly：将か、近く（GUARD_ALLY_WARD_RADIUS 以内）で直近にダメージを受けた味方（自分も含む）の、そばの敵。
+  // 追いかけるのはふつうの AGGRO_RADIUS まで（遠くの乱戦へ引っぱられて将のそばを離れないように）
   const tick = battle.tick;
   const wards = units.filter((a) => a.alive && a.team === u.team
-    && (a.isGeneral || tick - a.lastDamagedAt <= GUARD_ALLY_RECENT_TICKS));
-  return chooseTarget(u, enemies.filter((e) => wards.some((w) => dist(w, e) <= GUARD_ALLY_RADIUS)), map, zones, { aggro: Infinity });
+    && (a.isGeneral || (tick - a.lastDamagedAt <= GUARD_ALLY_RECENT_TICKS && dist(u, a) <= GUARD_ALLY_WARD_RADIUS)));
+  return chooseTarget(u, enemies.filter((e) => wards.some((w) => dist(w, e) <= GUARD_ALLY_RADIUS)), map, zones);
 }
 
 // 攻撃の段で使う狙い：{ fortFirst, target }。
