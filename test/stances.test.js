@@ -147,12 +147,12 @@ test('敵兵優先：敵の鬼がいるときは、砦より先にそちらを�
   assert.ok(mine.every((e) => !String(e.to).startsWith('fort:')), JSON.stringify(mine));
 });
 
-test('砦守り優先：自軍の砦から 8m 以内の敵だけを狙い、いなければ砦の前（4m）へ戻る', () => {
+test(`砦守り優先：自軍の砦から ${GUARD_FORT_RADIUS}m 以内の敵だけを狙い、いなければ砦の前（4m）へ戻る`, () => {
   const b = mk(base({ stances: all('guardFort') }));
-  freezeBlue(b, (u) => { u.x = 19; u.y = 30; });
+  freezeBlue(b, (u) => { u.x = 19; u.y = 34; });
   const m = byId(b, 0);
-  m.x = 10; m.y = 12;
-  const far = byId(b, 10); far.x = 10; far.y = 12.8; // 届くが砦から 10.8m
+  m.x = 10; m.y = FORTS.red.y + GUARD_FORT_RADIUS + 2;
+  const far = byId(b, 10); far.x = 10; far.y = m.y + 0.8; // 届くが砦から GUARD_FORT_RADIUS + 2.8 m
   b.events = [];
   for (let t = 0; t < 200; t++) stepBattle(b, {});
   assert.ok(!b.events.some((e) => e.type === 'attack' && e.from === 0 && e.to === 10), '砦から遠い敵は叩かない');
