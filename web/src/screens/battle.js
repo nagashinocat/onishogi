@@ -1,5 +1,5 @@
 // 戦闘画面：3D の戦場、上の情報（残り時間・人数・砦）、下の操作（号令・計略の発動・陣形技・必殺技・移動の待ち時間・速さ・一時停止）。
-// 計略は試合前に決めた場所で発動する（ボタンだけ。場所のタップはいらない）。自軍の持ち場で待つ鬼の足元に準備中の印。
+// 計略は試合前に決めた場所で発動する（ボタンだけ。場所のタップはいらない）。自軍の持ち場で待つ鬼の足元に準備中の印、自軍の計略の置き場所の地面に計略のアイコン。
 // 相手の優先・号令・計略の場所は出さない（sim/visibility.js）。
 // 進行は 1秒に20刻みの固定刻み（requestAnimationFrame で時間をため、刻みのあいだを補間して描く）。
 // params: { setup, myTeam, cpu?, cpuScript?, stage?, challenge?, fastForward?, paused?, autoOrders?, onReady? }
@@ -29,6 +29,8 @@ import { discoveriesFromTick, isKnown } from '../game/discovery.js';
 import { openingBonuses, knownSnapshot } from '../game/openingBonuses.js';
 import { createOpeningFx } from '../render/openingFx.js';
 import { createDiscoveryPop } from '../ui/cards.js';
+import { cardIconSvg } from '../ui/cardArt.js';
+import { ownSchemeMarks } from '../game/schemeMarks.js';
 import { sfx, eventSounds } from '../audio/sfx.js';
 import { music } from '../audio/music.js';
 
@@ -141,13 +143,73 @@ function createMarkers(sc, myTeam, map) {
     }
   }
 
+  // 自軍の計略の置き場所：作戦画面と同じアイコンを、丸い札にして地面に置く（使った計略はうすく）。
+  // list は ownSchemeMarks(battle, myTeam) の結果だけを渡すこと（相手の置き場所は出さない）
+  const schemeGeo = new THREE.CircleGeometry(1.25, 40).rotateX(-Math.PI / 2);
+  const schemeMarks = new Map(); // 計略の番号 → { mesh, mat, tex }
+  disposables.push(schemeGeo);
+  function schemeTexture(id) {
+    const size = 128;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = size;
+    const ctx = cv.getContext('2d');
+    const tex = new THREE.CanvasTexture(cv);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const paint = (img) => {
+      ctx.clearRect(0, 0, size, size);
+      ctx.beginPath();
+      ctx.arc(size / 2, size / 2, size / 2 - 6, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffe08a';
+      ctx.fill();
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = '#ff7a45';
+      ctx.setLineDash([14, 8]);
+      ctx.stroke();
+      if (img) ctx.drawImage(img, size * 0.14, size * 0.14, size * 0.72, size * 0.72);
+      tex.needsUpdate = true;
+    };
+    paint(null);
+    const img = new Image();
+    img.onload = () => paint(img);
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(cardIconSvg('scheme', id))}`;
+    return tex;
+  }
+  function updateSchemes(list, now) {
+    for (const m of list) {
+      let s = schemeMarks.get(m.index);
+      if (!s) {
+        const tex = schemeTexture(m.id);
+        const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false });
+        const mesh = new THREE.Mesh(schemeGeo, mat);
+        mesh.renderOrder = 1;
+        const p = groundAt(m.x, m.y);
+        mesh.position.set(p.x, p.y + 0.02, p.z);
+        group.add(mesh);
+        s = { mesh, mat, tex };
+        schemeMarks.set(m.index, s);
+      }
+      s.mat.opacity = m.used ? 0.35 : 0.85 + 0.15 * Math.sin(now * 3 + m.index);
+    }
+  }
+
   function dispose() {
     for (const r of ripples) r.mat.dispose();
     for (const d of disposables) d.dispose();
+    for (const s of schemeMarks.values()) { s.mat.dispose(); s.tex.dispose(); }
     sc.scene.remove(group);
   }
 
-  return { update, ripple, updatePosts, dispose };
+  return { update, ripple, updatePosts, updateSchemes, dispose };
+}
+
+// カメラの上下の余白＝帯の実際の高さ（battle.css の --band-top・--band-bottom）。帯の高さを決めるのは CSS の1か所だけ
+function bandFrameOf(hud) {
+  return (h) => {
+    const top = hud.top.getBoundingClientRect().height;
+    const bottom = hud.bottom.getBoundingClientRect().height;
+    if (!(h > 0) || !(bottom > 0)) return null;
+    return { top: Math.min(0.4, top / h), bottom: Math.min(0.45, bottom / h) };
+  };
 }
 
 function buildHud(root, myTeam) {
@@ -232,6 +294,7 @@ export function mount(root, params = {}) {
   const canvas = el('canvas', 'bt-canvas');
   screen.appendChild(canvas);
   const hud = buildHud(screen, myTeam);
+  const bandFrame = bandFrameOf(hud);
   // 新しく見つけたカード（この試合）。見つけた瞬間に「新発見！」
   const discovered = [];
   const pop = createDiscoveryPop(screen);
@@ -617,6 +680,7 @@ export function mount(root, params = {}) {
     }
     markers.update(battle, dt, now);
     markers.updatePosts(postedOwn(), now);
+    markers.updateSchemes(ownSchemeMarks(battle, myTeam), now);
     revealOwn();
     sc.render(now);
     renderHud();
@@ -626,7 +690,7 @@ export function mount(root, params = {}) {
   getOniModels().then((models) => {
     if (disposed) return;
     try {
-      sc = createScene(canvas, { mapId: battle.map.id, viewTeam: myTeam, pitch: BATTLE_PITCH });
+      sc = createScene(canvas, { mapId: battle.map.id, viewTeam: myTeam, pitch: BATTLE_PITCH, frame: bandFrame });
     } catch (e) {
       console.error(e);
       showError('3Dを表示できませんでした');
@@ -651,6 +715,7 @@ export function mount(root, params = {}) {
     units.update(prev, curr, 1, evs, now, visibleEnemies);
     markers.update(battle, 0, now);
     markers.updatePosts(postedOwn(), now);
+    markers.updateSchemes(ownSchemeMarks(battle, myTeam), now);
     hud.loading.remove();
     setPaused(paused);
     renderHud();

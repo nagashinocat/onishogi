@@ -9,6 +9,7 @@ import { HOWTO_PAGES } from '../game/howtoPages.js';
 import { ULTIMATE_RULES } from '../../../src/sim/constants.js';
 import { STANCE_ICONS, STANCE_COLORS } from '../ui/stanceIcons.js';
 import { cardIconSvg } from '../ui/cardArt.js';
+import { rallyLabel } from '../game/text.js';
 
 const SWIPE_PX = 40;
 const RED = '#ff6b6b', BLUE = '#5a9bff', INK = '#3a3550', GOLD = '#ffd23f';
@@ -181,12 +182,14 @@ const ART = {
     }
     s += `<rect x="10" y="128" width="300" height="80" rx="12" fill="#1b1a24"/>`;
     const st = ['attack', 'siege', 'guardFort', 'guardAlly'];
-    const label = { attack: 'かかれ', siege: '砦へ', guardFort: '砦守れ', guardAlly: '味方守れ' };
+    // 文字は戦闘画面の号令ボタンと同じ（rallyLabel）。長い名前は字を小さくして、ボタンの中に収める
     st.forEach((k, i) => {
-      const x = 18 + i * 73;
+      const x = 14 + i * 74;
       const on = k === 'siege';
-      s += `<rect x="${x}" y="140" width="66" height="40" rx="9" fill="${on ? STANCE_COLORS[k] : '#3a3448'}" stroke="${on ? '#fff' : STANCE_COLORS[k]}" stroke-width="2.5"/>`;
-      s += icon(STANCE_ICONS[k], x + 4, 150, 18) + txt(x + 42, 165, label[k], 10.5, '#fff');
+      const label = rallyLabel(k);
+      const size = Math.min(11, 50 / [...label].length);
+      s += `<rect x="${x}" y="140" width="70" height="40" rx="9" fill="${on ? STANCE_COLORS[k] : '#3a3448'}" stroke="${on ? '#fff' : STANCE_COLORS[k]}" stroke-width="2.5"/>`;
+      s += icon(STANCE_ICONS[k], x + 3, 153, 14) + txt(x + 43.5, 165, label, size, '#fff');
     });
     s += `<rect x="18" y="188" width="284" height="8" rx="4" fill="#0008"/><rect x="18" y="188" width="90" height="8" rx="4" fill="#8a86a6"/>`;
     s += finger(96, 162);

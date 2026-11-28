@@ -80,7 +80,8 @@ function groundTexture(colA, colB) {
 }
 
 // pitch：見下ろし角を探す範囲 [最小, 最大]（度）。戦闘画面は sceneMath.js の BATTLE_PITCH
-export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined }) {
+// frame：() => { top, bottom }（画面の高さに対する、上下の帯の割合）。戦闘画面は帯の実際の高さを測って渡す。なければ sceneMath の FRAME
+export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined, frame = null }) {
   const map = MAPS[mapId];
   if (!map) throw new Error(`unknown map: ${mapId}`);
   // 戦場ごとの見た目（空・光・地面の色）。地形のしくみは変えない
@@ -340,7 +341,8 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
     if (!w || !h) return;
     renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
     renderer.setSize(w, h, false);
-    fitCamera(camera, w / h, wide, { pitchDeg: pitch }); // 旗の高さまで画面に入れる
+    const f = frame ? frame(h) : null;
+    fitCamera(camera, w / h, wide, { pitchDeg: pitch, ...(f ? { top: f.top, bottom: f.bottom } : {}) }); // 旗の高さまで画面に入れる
   }
 
   function render(t = 0) {

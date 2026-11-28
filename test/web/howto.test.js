@@ -80,3 +80,13 @@ test('遊び方：計画7の地形（深い川・浅瀬・橋・坂・茂み）�
   assert.equal(HOWTO_PAGES.find((p) => p.title === '地形').part, '戦闘');
   assert.equal(HOWTO_PAGES.at(-1).title, '勝ち方');
 });
+
+test('遊び方：号令の図の文字は、戦闘画面の号令ボタンと同じ（rallyLabel）', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { rallyLabel } = await import('../../web/src/game/text.js');
+  const src = readFileSync(new URL('../../web/src/screens/howto.js', import.meta.url), 'utf8');
+  const art = src.slice(src.indexOf('  rally() {'), src.indexOf('  skill() {'));
+  assert.ok(art.includes('rallyLabel(k)'), '号令の図が rallyLabel を使っていない');
+  for (const old of ["'砦守れ'", "'味方守れ'", "'かかれ'"]) assert.ok(!art.includes(old), `号令の図に古い文字 ${old} が残っている`);
+  assert.deepEqual(['attack', 'siege', 'guardFort', 'guardAlly'].map(rallyLabel), ['かかれ！', '砦へ！', '砦を守れ', '味方を守れ']);
+});

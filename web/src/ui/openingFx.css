@@ -1,6 +1,6 @@
 /* 開戦エフェクトのカード：下の操作のすぐ上に、小さく横に並べる（多いときは上に折り返す） */
 .op-cards {
-  position: absolute; left: 8px; right: 8px; bottom: calc(var(--band-bottom, 154px) + 8px); z-index: 25;
+  position: absolute; left: 8px; right: 8px; bottom: calc(var(--band-bottom, 160px) + 8px); z-index: 25;
   display: flex; flex-wrap: wrap-reverse; justify-content: center; gap: 8px; pointer-events: none;
 }
 .op-card {
