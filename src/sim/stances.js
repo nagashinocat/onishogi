@@ -3,7 +3,8 @@
 // 決定性のため + - * / と Math.sqrt/floor/min/max/abs だけを使う。
 
 import {
-  GUARD_ALLY_RADIUS, GUARD_ALLY_RECENT_TICKS, GUARD_ALLY_WARD_RADIUS, GUARD_FORT_FRONT, GUARD_FORT_RADIUS, HEALER_FOLLOW_DIST,
+  GUARD_ALLY_RADIUS, GUARD_ALLY_RECENT_TICKS, GUARD_ALLY_WARD_RADIUS, GUARD_FORT_ANSWER_TICKS, GUARD_FORT_FRONT, GUARD_FORT_RADIUS,
+  HEALER_FOLLOW_DIST,
   OBJECT_RULES, RALLY_COOLDOWN, RALLY_DURATION, RALLY_STANCES, SIEGE_ENGAGE_RADIUS, SIEGE_RADIUS,
 } from './constants.js';
 import { FORTS, FORT_RADIUS } from './maps.js';
@@ -11,6 +12,7 @@ import { formationOffset } from './formations.js';
 import { chooseTarget, chooseTargetFollowing, effectiveRange, holdingFire } from './combat.js';
 import { desiredPoint, nearestPassableX, snapOffset } from './movement.js';
 import { nearestEnemyDecoy } from './objects.js';
+import { visibleEnemyIds } from './visibility.js';
 
 const dist = (a, b) => {
   const dx = a.x - b.x;
@@ -60,6 +62,18 @@ export function stanceOf(battle, u) {
   return resolveStance(u, army, battle.teams && battle.teams[u.team], battle.tick);
 }
 
+// その刻みに team から見える敵の id。刻みごとに、はじめて聞かれたときに赤青の両方をいっしょに数える
+// （同じ状態から数えるので、どちらの軍が先に聞いても鏡写しのまま）
+const seenCache = new WeakMap();
+function visibleTo(battle, team) {
+  let c = seenCache.get(battle);
+  if (!c || c.tick !== battle.tick) {
+    c = { tick: battle.tick, red: visibleEnemyIds(battle, 'red'), blue: visibleEnemyIds(battle, 'blue') };
+    seenCache.set(battle, c);
+  }
+  return c[team];
+}
+
 // 優先ごとの「追いかけて狙う相手」（戦う鬼だけ）。units は同じ状態（移動前なら snap）
 export function stanceTarget(battle, u, units, stance) {
   if (!(u.atk > 0)) return null;
@@ -70,8 +84,12 @@ export function stanceTarget(battle, u, units, stance) {
     return chooseTarget(u, enemies.filter((e) => dist(u, e) <= SIEGE_ENGAGE_RADIUS), map, zones);
   }
   if (stance === 'guardFort') {
+    // 砦の近くの敵か、直近に自軍の門・砦を叩いた見えている敵（どこにいても）
     const f = FORTS[u.team];
-    return chooseTarget(u, enemies.filter((e) => dist(e, f) <= GUARD_FORT_RADIUS), map, zones, { aggro: Infinity });
+    const seen = visibleTo(battle, u.team);
+    const tick = battle.tick;
+    return chooseTarget(u, enemies.filter((e) => dist(e, f) <= GUARD_FORT_RADIUS
+      || (tick - e.lastSiegeHitAt <= GUARD_FORT_ANSWER_TICKS && seen.has(e.id))), map, zones, { aggro: Infinity });
   }
   // guardAlly：将か、近く（GUARD_ALLY_WARD_RADIUS 以内）で直近にダメージを受けた味方（自分も含む）の、そばの敵。
   // 追いかけるのはふつうの AGGRO_RADIUS まで（遠くの乱戦へ引っぱられて将のそばを離れないように）

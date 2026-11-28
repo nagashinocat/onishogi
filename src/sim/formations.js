@@ -128,7 +128,7 @@ export function spawnArmy(team, army, firstId) {
       atk: st.atk, baseAtk: st.atk, range: st.range, speed: st.speed, attackTicks: st.attackTicks,
       kills: 0, scale: 1,
       isGeneral: army.general === slot, isStrategist,
-      alive: true, busyUntil: 0, attackReadyAt: 0, lastDamageDealtAt: -Infinity, lastDamagedAt: -Infinity, diedAt: null,
+      alive: true, busyUntil: 0, attackReadyAt: 0, lastDamageDealtAt: -Infinity, lastDamagedAt: -Infinity, lastSiegeHitAt: -Infinity, diedAt: null,
       bonuses: [], effects: [], route: [], routeProg: null, holdUntil: 0, post: null, potion: army.potions ? army.potions[slot] ?? null : null,
       prevX: x0, prevY: y0,
       atkMul: 1, takenMul: 1, speedMul: 1, rangeMul: 1, attackRateMul: 1, healMul: 1, rangedTakenMul: 1, firstHitMul: 1,
