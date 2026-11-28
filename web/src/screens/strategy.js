@@ -14,9 +14,10 @@ import {
   newArmy, defaultOpponent, setRole, setPotion, moveSlot, applyPreset, setFormationName, setGeneral, setStrategist,
   toggleSchemeSlot, removeScheme, schemeMissing, summary, PRESET_IDS, NAME_MAX,
 } from '../game/strategyModel.js';
-import { strategySchemeCards, isKnown, cardOf, withoutLockedSchemes, lockedNotice } from '../game/discovery.js';
+import { strategySchemeCards, isKnown, cardOf, withoutLockedSchemes, lockedNotice, discoveriesFromArmy } from '../game/discovery.js';
+import { sfx } from '../audio/sfx.js';
 import { cardIconSvg, cardArtSvg, cardBackSvg, KIND_COLORS } from '../ui/cardArt.js';
-import { openCardDetail } from '../ui/cards.js';
+import { openCardDetail, createDiscoveryPop } from '../ui/cards.js';
 import { miniMap } from '../ui/miniMap.js';
 import { roleName, potionName, schemeName, formationName, reqKeyName } from '../game/text.js';
 import { FORMATION_AREA } from '../../../src/sim/formations.js';
@@ -60,6 +61,8 @@ export function mount(root, params = {}) {
 
   const screen = el('div', `strategy-screen team-${myTeam}`);
   root.appendChild(screen);
+  const pop = createDiscoveryPop(screen);
+  let firstRender = true;
 
   // ---- 上：もどる・題・戦場 ----
   const head = el('div', 'st-head');
@@ -352,6 +355,9 @@ export function mount(root, params = {}) {
     const h = el('h2', 'st-h', '計略');
     if (army.strategist === null) h.append(el('span', 'st-h-note', '軍師を決めると組めます'));
     schemeCard.append(h);
+    if (strategySchemeCards(army, map.id).some((c) => !c.known)) {
+      schemeCard.append(el('div', 'st-scheme-tip', '？は、鬼の役職や薬を変えてみると見つかるかも'));
+    }
     const grid = el('div', 'st-scheme-grid');
     const { frame, deep, bg } = KIND_COLORS.scheme;
     for (const { id, card, known, usable } of strategySchemeCards(army, map.id)) {
@@ -457,6 +463,12 @@ export function mount(root, params = {}) {
   }
 
   function render() {
+    // 隠れた計略の必要な鬼がそろったら、その場で「新発見！」（開いた直後は静かに。変えたときだけ）
+    if (!firstRender) {
+      const found = discoveriesFromArmy(army);
+      if (found.length) { pop.push(found); sfx.play('discovery'); }
+    }
+    firstRender = false;
     const sum = summary(army, map.id);
     renderPieces(sum);
     renderTools(sum);
@@ -474,6 +486,7 @@ export function mount(root, params = {}) {
 
   return () => {
     ro.disconnect();
+    pop.dispose();
     screen.remove();
   };
 }

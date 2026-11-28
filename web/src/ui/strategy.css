@@ -201,3 +201,5 @@
 
 /* 見つけていない計略を外したお知らせ */
 .st-notice { flex: none; font-size: 13px; font-weight: 800; color: #8a3a10; background: #fff0e0; border: 2px solid #ff9a5a; border-radius: 12px; padding: 6px 10px; }
+
+.st-scheme-tip { font-size: 11px; font-weight: 700; color: #6a6580; margin: -2px 2px 8px; line-height: 1.5; }

@@ -2,7 +2,8 @@
 //   CARD_CATALOG … 全カード { kind, id, name, text（効果）, condition（条件）, hint（裏向きのときのヒント）, basic }
 //   基本のカードは最初から見える。ほかは見つけるまで裏向き：
 //     将ボーナス・陣形ボーナス … 隠れていても効果は出る。自軍で初めて発動した瞬間に見つかる
-//     計略 … 見つけるまで作戦画面で選べない。敵が使うのを見る／ステージをクリアする（その敵の計略）と見つかる
+//     計略 … 見つけるまで作戦画面で選べない。作戦画面で必要な鬼（軍師を除く）がそろう／敵が使うのを見る／ステージをクリアする（その敵の計略）と見つかる
+//           見つけるのに軍師はいらない（使うときに必要）
 //   見つけた記録は localStorage（try/catch。使えなければ、その場だけ覚える）
 import { SCHEMES } from '../../../src/sim/schemes.js';
 import { BONUSES } from '../../../src/sim/bonuses.js';
@@ -273,5 +274,13 @@ export function discoveriesFromStageClear(stage) {
   const ids = (stage?.enemy?.schemes ?? []).map((s) => s.id);
   if (stage && Object.hasOwn(STAGE_REWARDS, stage.id)) ids.push(STAGE_REWARDS[stage.id]);
   for (const id of ids) if (discover('scheme', id)) out.push(cardOf('scheme', id));
+  return out;
+}
+
+// 作戦画面：いまの軍（軍師を除く鬼）が、まだ見つけていない計略の必要な鬼をそろえていたら見つける。
+// 戦場は問わない（川の計略も、鬼がそろえば見つかる）。軍師は要らない。新しく見つけたカードを返す
+export function discoveriesFromArmy(army) {
+  const out = [];
+  for (const id of availableSchemes(army)) if (discover('scheme', id)) out.push(cardOf('scheme', id));
   return out;
 }

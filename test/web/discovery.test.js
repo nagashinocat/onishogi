@@ -2,7 +2,7 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   CARD_CATALOG, CARD_KINDS, cardOf, isKnown, discover, unlockedSchemes, loadDiscovered, saveDiscovered,
-  discoveriesFromTick, discoveriesFromStageClear, strategySchemeCards, activeFormationBonusIds, knownCount,
+  discoveriesFromTick, discoveriesFromStageClear, strategySchemeCards, activeFormationBonusIds, knownCount, discoveriesFromArmy,
   useDiscoveryStorage, STAGE_REWARDS, isStageReward, withoutLockedSchemes, challengeArmyForSending,
 } from '../../web/src/game/discovery.js';
 import { validateArmy } from '../../src/sim/army.js';
@@ -15,7 +15,7 @@ import { FORMATION_BONUS_NAMES } from '../../src/sim/formationBonuses.js';
 import { FORMATION_PRESETS } from '../../src/sim/formations.js';
 import { ULTIMATES } from '../../src/sim/ultimates.js';
 import { STAGES } from '../../web/src/game/stages.js';
-import { newArmy, setStrategist, setRole } from '../../web/src/game/strategyModel.js';
+import { newArmy, setStrategist, setRole, setPotion } from '../../web/src/game/strategyModel.js';
 import { createBattle, stepBattle } from '../../src/sim/battle.js';
 import { presetFormation } from '../../src/sim/formations.js';
 import { cardArtSvg, cardIconSvg } from '../../web/src/ui/cardArt.js';
@@ -285,4 +285,53 @@ test('ほうびの計略は1回目のクリアで覚える（全部のステー�
     assert.ok(unlockedSchemes().includes(STAGE_REWARDS[st.id]));
   }
   assert.equal(unlockedSchemes().length, 15); // 5つ全部クリアで計略はすべて使える
+});
+
+test('組み合わせで見つける：爆弾の薬師1と弓2で爆弾投擲', () => {
+  let army = newArmy(); // 弓2・ヒーラー2（どちらも回復）
+  assert.ok(!discoveriesFromArmy(army).some((c) => c.id === 'bakudan'));
+  assert.equal(isKnown('scheme', 'bakudan'), false);
+  army = setPotion(army, 8, 'bomb');
+  const found = discoveriesFromArmy(army);
+  assert.ok(found.some((c) => c.id === 'bakudan')); // 爆弾の薬師がいれば、バランス3の爆ぜる柵もそろう
+  assert.equal(isKnown('scheme', 'bakudan'), true);
+});
+
+test('軍師がいなくても見つかる（使うには軍師が必要）', () => {
+  const army = setPotion(newArmy(), 8, 'bomb');
+  assert.equal(army.strategist, null);
+  discoveriesFromArmy(army);
+  const card = strategySchemeCards(army, 'tanimichi').find((c) => c.id === 'bakudan');
+  assert.equal(card.known, true);
+  assert.equal(card.usable, false);
+  const withStr = strategySchemeCards(setStrategist(army, 0), 'tanimichi').find((c) => c.id === 'bakudan');
+  assert.equal(withStr.usable, true);
+});
+
+test('一度見つけたら二度目は新発見にならない', () => {
+  const army = setPotion(newArmy(), 8, 'bomb');
+  assert.equal(discoveriesFromArmy(army).length >= 1, true);
+  assert.deepEqual(discoveriesFromArmy(army), []);
+  assert.deepEqual(discoveriesFromArmy(army), []);
+});
+
+test('軍師にした鬼は数えない／同じ役職の組み合わせ', () => {
+  let army = setPotion(newArmy(), 8, 'bomb');
+  army = setStrategist(army, 8);
+  assert.ok(!discoveriesFromArmy(army).some((c) => c.id === 'bakudan'));
+  let a2 = setRole(newArmy(), 5, 'healer');
+  a2 = setPotion(a2, 9, 'poison');
+  const ids = discoveriesFromArmy(a2).map((c) => c.id);
+  assert.ok(ids.includes('dokuen'));
+  assert.ok(!ids.includes('bakudan'));
+  useDiscoveryStorage(createMemoryStorage());
+  const a3 = setPotion(newArmy(), 9, 'poison'); // ヒーラー2体（回復1・毒1）：毒煙はそろわない
+  assert.ok(!discoveriesFromArmy(a3).some((c) => c.id === 'dokuen'));
+});
+
+test('組み合わせで見つかる計略は、図鑑の数に反映される', () => {
+  const before = knownCount('scheme').known;
+  discoveriesFromArmy(setPotion(newArmy(), 8, 'bomb'));
+  assert.ok(unlockedSchemes().includes('bakudan'));
+  assert.ok(knownCount('scheme').known > before);
 });
