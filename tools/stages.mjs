@@ -17,7 +17,7 @@ function run(stage, trial, seed) {
   return { ...result, statuses };
 }
 
-for (const stage of STAGES) {
+for (const stage of STAGES.filter((s) => !process.env.ONLY || process.env.ONLY.split(",").includes(s.id))) {
   let w = 0; let n = 0;
   const all = [];
   const rows = [];

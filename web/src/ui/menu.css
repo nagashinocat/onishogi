@@ -65,6 +65,10 @@
 }
 .ss-card:active { transform: translateY(2px); box-shadow: 0 1px 0 #ddd4ef; }
 .ss-card.cleared { background: #fff8ee; border-color: #f3c9a8; }
+.ss-card.locked { background: #ece8f4; border-color: #d6cfe6; cursor: default; }
+.ss-card.locked .ss-map, .ss-card.locked .ss-name { filter: grayscale(0.9) brightness(0.85); opacity: 0.7; }
+.ss-card.locked .ss-story { color: #6b6280; font-weight: 700; }
+.ss-card.locked:active { transform: none; }
 .ss-map { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; }
 .ss-minimap { width: 42px; height: 84px; display: block; filter: drop-shadow(0 1px 1px #0002); }
 .ss-map-name { font-size: 10px; font-weight: 900; color: #4c6a52; }

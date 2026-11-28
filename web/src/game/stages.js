@@ -1,4 +1,4 @@
-// 5つのステージ：敵の軍（青）と、敵の指示の台本。移動の座標は青のシミュレーションの座標
+// 6つのステージ：敵の軍（青）と、敵の指示の台本。移動の座標は青のシミュレーションの座標
 // （青の砦は (10, 38)、青の陣は y≈32 から始まり、y が小さいほうへ攻めてくる）。
 // 台本の行：{ tick, kind: 'move', x, y } / { tick, kind: 'scheme', scheme: 計略の番号 }（場所は軍の schemes[i].at）
 //          / { tick, kind: 'ultimate', role } / { tick, kind: 'rally', stance } / { tick, kind: 'formationSkill', skill }
@@ -162,7 +162,55 @@ export const STAGES = deepFreeze([
       { tick: 600, kind: 'rally', stance: 'attack' },
     ],
   },
+  {
+    id: 's6',
+    name: '城攻め',
+    mapId: 'shiro',
+    story: '夜の城下。敵は城壁と堀に守られた城にこもった。門を破らなければ砦には届かない。門の前に群がると、上から何かが降ってくるらしい。',
+    enemyTeam: 'blue',
+    // 籠城：全軍が砦の守り（城壁の内側から出ない）。鶴翼に広がって、門から入ってくる相手を三方から囲む。
+    // 落石の近接2体と火計の弓3体は門のすぐ内側に控え、門に群がる相手へ落とす（火と岩は門の前の橋も焼き、落とすこともある）。
+    // 門が破られたら、近接5体の必殺技で押し返す
+    enemy: army({
+      slots: [M, M, M, M, M, R, R, R, B, H],
+      formation: 'kakuyoku',
+      general: 8,
+      strategist: 9,
+      schemes: [
+        { id: 'rakuseki', slots: [0, 1], at: at(10, 28.5) },
+        { id: 'kakei', slots: [5, 6, 7], at: at(10, 29) },
+      ],
+      stances: Object.fromEntries([...Array(9).keys()].map((i) => [i, 'guardFort'])),
+    }),
+    script: [
+      { tick: 0, kind: 'move', x: 10, y: 30 },
+      // 門に群がったところへ落石、続けて火計（どちらも詠唱 3 秒）
+      { tick: 150, kind: 'scheme', scheme: 0 },
+      { tick: 190, kind: 'scheme', scheme: 1 },
+      { tick: 230, kind: 'ultimate', role: 'melee' },
+      // 持ちこたえたら、打って出る
+      { tick: 1800, kind: 'move', x: 10, y: 2 },
+      { tick: 1800, kind: 'rally', stance: 'attack' },
+    ],
+  },
 ]);
+
+// 出てくる条件：前のステージのクリア（書いていないステージは、はじめから遊べる）
+export const STAGE_UNLOCK = deepFreeze({ s6: 's5' });
+const STAGE_NO = ['一', '二', '三', '四', '五', '六'];
+export const stageNumber = (i) => STAGE_NO[i] ?? String(i + 1);
+
+export function isStageUnlocked(stage, clears = []) {
+  const need = STAGE_UNLOCK[stage?.id];
+  return !need || [...clears].includes(need);
+}
+// まだ出ていないステージの、出かたの説明（出ているなら ''）
+export function stageUnlockText(stage) {
+  const need = STAGE_UNLOCK[stage?.id];
+  if (!need) return '';
+  const i = STAGES.findIndex((s) => s.id === need);
+  return `其の${stageNumber(i)}をクリアすると出ます`;
+}
 
 export function stageById(id) {
   return STAGES.find((s) => s.id === id) ?? null;

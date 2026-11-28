@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { STAGES, stageById } from '../../web/src/game/stages.js';
+import { STAGES, stageById, isStageUnlocked, stageUnlockText } from '../../web/src/game/stages.js';
 import { PLAYER_TRIALS, runStageTrial } from '../../web/src/game/stageTrials.js';
 import { createCpu } from '../../web/src/game/cpu.js';
 import { validateArmy } from '../../src/sim/army.js';
@@ -10,9 +10,9 @@ import { MAPS } from '../../src/sim/maps.js';
 import { TIME_LIMIT_TICKS, RALLY_STANCES, STANCES, SCHEME_POST } from '../../src/sim/constants.js';
 import { createMemoryStorage, loadClears, markCleared } from '../../web/src/game/clears.js';
 
-test('ステージは5つで、戦場は平原・谷道・高台・森・川の順', () => {
-  assert.equal(STAGES.length, 5);
-  assert.deepEqual(STAGES.map((s) => s.mapId), ['heigen', 'tanimichi', 'takadai', 'mori', 'kawa']);
+test('ステージは6つで、戦場は平原・谷道・高台・森・川・城攻めの順', () => {
+  assert.equal(STAGES.length, 6);
+  assert.deepEqual(STAGES.map((s) => s.mapId), ['heigen', 'tanimichi', 'takadai', 'mori', 'kawa', 'shiro']);
   for (const s of STAGES) {
     assert.ok(Object.hasOwn(MAPS, s.mapId));
     assert.equal(s.enemyTeam, 'blue');
@@ -20,10 +20,10 @@ test('ステージは5つで、戦場は平原・谷道・高台・森・川の�
     assert.ok(s.story.length > 0);
     assert.equal(stageById(s.id), s);
   }
-  assert.equal(new Set(STAGES.map((s) => s.id)).size, 5);
+  assert.equal(new Set(STAGES.map((s) => s.id)).size, 6);
 });
 
-test('5つのステージの敵軍はすべて validateArmy を通る', () => {
+test('6つのステージの敵軍はすべて validateArmy を通る', () => {
   for (const s of STAGES) assert.deepEqual(validateArmy(s.enemy), { ok: true, errors: [] }, s.id);
 });
 
@@ -64,6 +64,12 @@ test('ステージの特色：1は計略なし、2は逆茂木、4は伏兵と�
   assert.ok(ids(s4).includes('fukuhei') && ids(s4).includes('kakei'));
   assert.ok(ids(s5).includes('mizuzeme') && ids(s5).includes('dokuen'));
   assert.ok(s5.script.some((o) => o.kind === 'ultimate'));
+  // 6は籠城：全員が砦の守り、門の内側に落石と火計、必殺技
+  const s6 = STAGES[5];
+  assert.ok(ids(s6).includes('rakuseki') && ids(s6).includes('kakei'));
+  assert.ok(s6.enemy.stances.filter((x) => x === 'guardFort').length >= 9);
+  assert.ok(s6.script.some((o) => o.kind === 'ultimate'));
+  for (const sc of s6.enemy.schemes) assert.ok(40 - sc.at.dy > 27.5, `${sc.id} は門の内側（青の城壁より奥）`);
   for (const s of STAGES) assert.ok(s.script.filter((o) => o.kind === 'move').length >= 2, `${s.id} moves`);
 });
 
@@ -175,4 +181,14 @@ test('台本の計略と必殺技は、最初の軍を相手にした戦闘で�
       assert.equal(got.find((g) => g.kind === 'ultimate')?.status, 'ok', `${stage.id}: ultimate`);
     }
   }
+});
+
+test('ステージ6（城攻め）は、ステージ5をクリアすると出る。ほかはいつでも遊べる', () => {
+  const s6 = stageById('s6');
+  assert.equal(isStageUnlocked(s6, []), false);
+  assert.equal(isStageUnlocked(s6, ['s1', 's2', 's3', 's4']), false);
+  assert.equal(isStageUnlocked(s6, ['s5']), true);
+  for (const s of STAGES.slice(0, 5)) assert.equal(isStageUnlocked(s, []), true, s.id);
+  assert.match(stageUnlockText(s6), /其の五/);
+  assert.equal(stageUnlockText(STAGES[0]), '');
 });
