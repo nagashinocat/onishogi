@@ -8,7 +8,7 @@ import { FORTS } from '../src/sim/maps.js';
 import { damage } from '../src/sim/combat.js';
 import { recomputeModifiers } from '../src/sim/modifiers.js';
 import { ULTIMATES, ultimateRole, applyUltimateOrder, guardPoint, resolveVolleys } from '../src/sim/ultimates.js';
-import { withPotions } from './helpers.js';
+import { noAutoSkills, withPotions } from './helpers.js';
 
 // role を7体（slot 0〜6）。将は slot 7（役職が違うもの）、残りは別の役職
 const armyOf = (role, over = {}) => {
@@ -109,6 +109,7 @@ test('近衛兵：バランス全員の taken ×0.5、将のまわりの半径1.
 
 test('近衛兵：発動すると、近衛は将のまわりの持ち場の2m以内に集まる', () => {
   const b = createBattle(mk('balance'));
+  noAutoSkills(b);
   applyUltimateOrder(b, 'red', ult('balance'));
   for (let i = 0; i < 100; i++) stepBattle(b, {});
   for (const s of [0, 1, 2, 3, 4, 5, 6]) {

@@ -7,7 +7,7 @@ import { FORTS, MAPS, terrainAt } from '../src/sim/maps.js';
 import { damage } from '../src/sim/combat.js';
 import { createRng } from '../src/sim/rng.js';
 import { FORMATION_SKILL_NAMES, applyFormationSkill, formationSkillStatus } from '../src/sim/formationSkills.js';
-import { atOf, fuzzArmy, fuzzOrders, mirrorOrders, withPotions } from './helpers.js';
+import { atOf, fuzzArmy, fuzzOrders, mirrorOrders, noAutoSkills, withPotions } from './helpers.js';
 
 const FS = FORMATION_SKILLS;
 const army = (rows, over = {}) => withPotions({
@@ -119,6 +119,7 @@ test('formationSkillStatus：使える技の一覧（ready / used / not-active�
 
 test('シールドバッシュ：前列のバランスが2m突き出し、正面3mの敵に小ダメージ・3mの吹き飛ばし・0.5秒の足止め', () => {
   const b = mk(T);
+  noAutoSkills(b);
   parkBlue(b);
   const shield = u(b, 'red', 1);
   const front = u(b, 'blue', 9);
@@ -189,6 +190,7 @@ test('亀甲の構え：守られた鬼と囲むバランスは4秒間 遠距離
 
 test('連携攻撃：組んだ2体の次の一撃が ×2（当てたら消える）', () => {
   const b = mk(T);
+  noAutoSkills(b);
   parkBlue(b);
   stepBattle(b, { red: [skill('twoman')] });
   const pairs = b.formationBonuses.red.filter((fb) => fb.id === 'twoman').flatMap((fb) => fb.slots);
@@ -217,6 +219,7 @@ test('連携攻撃：組んだ2体の次の一撃が ×2（当てたら消える
 
 test('連携攻撃のあとのシールドバッシュは、盾の ×2 を使わない（次のふつうの一撃が ×2）', () => {
   const b = mk(T);
+  noAutoSkills(b);
   parkBlue(b);
   stepBattle(b, { red: [skill('twoman')] });
   const shield = u(b, 'red', 0);
@@ -266,6 +269,7 @@ test('突撃：槍衾の近接が前へ4m駆け、最初の一撃 ×2', () => {
 
 test('一斉射：弓衆の弓が、それぞれ射程内の敵にすぐ1発（×1.5）', () => {
   const b = mk(P);
+  noAutoSkills(b);
   parkBlue(b);
   const archers = [5, 6, 7].map((s) => u(b, 'red', s));
   for (const a of archers) a.attackReadyAt = 1000;

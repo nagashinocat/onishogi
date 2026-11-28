@@ -6,7 +6,7 @@ import { FORTS } from '../src/sim/maps.js';
 import { validateArmy } from '../src/sim/army.js';
 import { GUARD_ALLY_RADIUS, GUARD_FORT_RADIUS, RALLY_COOLDOWN, RALLY_DURATION, ROLE_STATS, STANCES } from '../src/sim/constants.js';
 import { applyRallyOrder, autoStance, resolveStance } from '../src/sim/stances.js';
-import { withPotions } from './helpers.js';
+import { noAutoSkills, withPotions } from './helpers.js';
 import { placeObject } from '../src/sim/objects.js';
 
 const base = (over = {}) => withPotions({
@@ -149,6 +149,7 @@ test('敵兵優先：敵の鬼がいるときは、砦より先にそちらを�
 
 test(`砦守り優先：自軍の砦から ${GUARD_FORT_RADIUS}m 以内の敵だけを狙い、いなければ砦の前（4m）へ戻る`, () => {
   const b = mk(base({ stances: all('guardFort') }));
+  noAutoSkills(b);
   freezeBlue(b, (u) => { u.x = 19; u.y = 34; });
   const m = byId(b, 0);
   m.x = 10; m.y = FORTS.red.y + GUARD_FORT_RADIUS + 2;

@@ -8,7 +8,7 @@ import { MAPS, terrainAt } from '../src/sim/maps.js';
 import { SCHEME_POST } from '../src/sim/constants.js';
 import { schemePlace } from '../src/sim/schemes.js';
 import { visibleEnemyIds } from '../src/sim/visibility.js';
-import { withPotions } from './helpers.js';
+import { noAutoSkills, withPotions } from './helpers.js';
 
 const army = (over = {}) => withPotions({
   slots: ['melee', 'melee', 'balance', 'balance', 'ranged', 'ranged', 'ranged', 'healer', 'melee', 'balance'],
@@ -74,6 +74,7 @@ test('schemePlace：通れない場所は、いちばん近い通れる点へ寄
 
 test('開戦すると、担当の鬼は仕掛けた場所へ向かい、着いたら待つ（隠れる・動かない）', () => {
   const b = createBattle({ seed: 1, mapId: 'heigen', red: army(), blue: noSchemes() });
+  noAutoSkills(b);
   const place = { x: 10, y: 15 };
   run(b, 200);
   for (const id of [4, 5, 6]) {
@@ -116,6 +117,7 @@ test('待っているあいだは攻撃しない。攻撃されたら反撃す�
 
 test('号令は待っている鬼を持ち場から動かさない', () => {
   const b = createBattle({ seed: 1, mapId: 'heigen', red: army(), blue: noSchemes() });
+  noAutoSkills(b);
   run(b, 200);
   const before = [4, 5, 6].map((id) => [byId(b, id).x, byId(b, id).y]);
   stepBattle(b, { red: [{ tick: b.tick, kind: 'rally', stance: 'siege' }] });

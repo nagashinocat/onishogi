@@ -199,3 +199,9 @@ export function fuzzOrders(rng, army, maxTick) {
 const NO_COORDS = ['ultimate', 'rally', 'formationSkill'];
 export const mirrorOrders = (os) => os.map((o) => (NO_COORDS.includes(o.kind) ? { ...o } : { ...o, x: 20 - o.x, y: 40 - o.y }));
 
+
+// 吹っ飛ばし技（autoSkills.js）を出さないようにする：ほかの決まりだけを確かめるテスト用（技との組み合わせは autoSkills.test.js と鏡写しのファズ）
+export function noAutoSkills(b) {
+  for (const u of b.units) u.autoSkillReadyAt = Infinity;
+  return b;
+}
