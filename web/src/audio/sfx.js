@@ -266,7 +266,7 @@ export function eventSounds(events, { own, byId, seen = () => true }) {
         if (from.role === 'ranged') { out.push(['arrow']); break; }
         if (typeof e.to === 'string' && e.to.startsWith('fort:')) { out.push(['fortHit']); break; }
         const to = typeof e.to === 'number' ? byId.get(e.to) : null;
-        out.push([to && to.role === 'balanced' && seen(to) ? 'shield' : from.role === 'balanced' ? 'slash' : 'attack']);
+        out.push([to && to.role === 'balance' && seen(to) ? 'shield' : from.role === 'balance' ? 'slash' : 'attack']);
         break;
       }
       // 吹っ飛ばし技：見せてよい出来事なら鳴らす（敵の技で技を出した鬼が見えないときは、自分の鬼に当たったときだけ届く）。

@@ -184,3 +184,56 @@ test('鬼の動き：回した鬼は回り、見える敵は吹っ飛ぶ。見�
   assert.ok(bv.views.get(h.e1.id).knock, 'own units are knocked');
   bv.dispose();
 });
+
+test('エフェクト：当たる前は隠れていて、吹っ飛んで見えた敵 — 隠れていた場所には星も土煙も出さない', () => {
+  // 回転斬り：茂みの代わりに hiddenRadius で隠し、当てたあと見えるようにする
+  const s = spinScene({ hideFoe: true });
+  s.foe.hiddenRadius = undefined; // 吹っ飛んで、茂みの外へ出た
+  const shown = shownFor(s, 'red');
+  assert.ok(shown[0].hits.some((h) => h.to === s.foe.id && h.seen === false), 'kept: alive and visible now, but not seen before');
+  const fx = createEffects(new THREE.Group(), 'red');
+  fx.onEvents([], { ...s.b, units: s.b.units.map((x) => (x.id === s.foe.id ? { ...x, x: s.pre.x, y: s.pre.y } : x)) }, s.visBefore.red);
+  fx.onEvents(shown, s.b, visibleEnemyIds(s.b, 'red'));
+  let maxPre = 0;
+  for (let k = 0; k < 8; k++) { fx.update(0.05); maxPre = Math.max(maxPre, marksNear(fx.group, worldOf('red', s.pre.x, s.pre.y), 0.6)); }
+  assert.equal(maxPre, 0, `marks at the old hidden spot: ${maxPre}`);
+  fx.dispose();
+});
+
+test('エフェクト：隠れていた敵の盾押しが茂みから踏みこんで見えた — 隠れていた場所には何も出さない', () => {
+  const b = createBattle({ seed: 1, mapId: 'heigen', red: ARMY, blue: ARMY });
+  b.units.forEach((x, i) => { x.atk0 = x.atk; x.atk = 0; x.holdUntil = Infinity; put(x, 0.5 + (i % 10) * 2, x.team === 'red' ? 0.5 : 39.5); });
+  const sh = u(b, 'blue', 3); sh.atk = sh.atk0; sh.holdUntil = 0; put(sh, 10, 23);
+  const mine = u(b, 'red', 0); put(mine, 10, 22); // 青の前（青は -y が前）1m
+  sh.hiddenRadius = 0.5;
+  const pre = { x: sh.x, y: sh.y };
+  const visBefore = visibleEnemyIds(b, 'red');
+  assert.equal(visBefore.has(sh.id), false);
+  const before = b.units.map((x) => ({ ...x }));
+  resolveAutoSkills(b);
+  const ev = b.events.filter((e) => e.type === 'autoSkill');
+  assert.deepEqual(ev.map((e) => e.skill), ['shove']);
+  sh.hiddenRadius = undefined; // 踏みこんで、見えるところへ出た
+  const shown = visibleEvents(ev, 'red', b);
+  assert.ok(!shown[0].hideCoords, 'enemy shover visible now');
+  assert.ok(Math.abs(sh.y - pre.y) > 1, 'shover lunged');
+  const fx = createEffects(new THREE.Group(), 'red');
+  fx.onEvents([], { ...b, units: before }, visBefore);
+  fx.onEvents(shown, b, visibleEnemyIds(b, 'red'));
+  let at = 0;
+  for (let k = 0; k < 2; k++) { fx.update(0.05); at = Math.max(at, marksNear(fx.group, worldOf('red', pre.x, pre.y), 0.5)); }
+  assert.equal(at, 0, `marks at the shover's hidden spot: ${at}`);
+  fx.dispose();
+});
+
+test('音：ふつうの攻撃は本物の役職で — 盾持ち（balance）へはカン！、バランスの剣はズバッ', async () => {
+  const { eventSounds: es } = await import('../../web/src/audio/sfx.js');
+  const b = createBattle({ seed: 1, mapId: 'heigen', red: ARMY, blue: ARMY });
+  const byId = new Map(b.units.map((x) => [x.id, x]));
+  const c = { own: 'red', byId, seen: () => true };
+  const bal = u(b, 'red', 3), foeBal = u(b, 'blue', 3), foeMelee = u(b, 'blue', 0), mel = u(b, 'red', 0);
+  assert.equal(bal.role, 'balance');
+  assert.deepEqual(es([{ type: 'attack', from: mel.id, to: foeBal.id }], c).map(([n]) => n), ['shield']);
+  assert.deepEqual(es([{ type: 'attack', from: bal.id, to: foeMelee.id }], c).map(([n]) => n), ['slash']);
+  assert.deepEqual(eventPops([{ type: 'attack', from: bal.id, to: foeMelee.id }], c).map((p) => p.word), ['ズバッ']);
+});

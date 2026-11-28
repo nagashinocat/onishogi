@@ -147,8 +147,8 @@ test('画面ごとの曲', () => {
 
 // ---- 戦闘の出来事 → 効果音（見せてよい範囲だけ） ----
 const units = [
-  { id: 1, team: 'red', role: 'melee' }, { id: 2, team: 'red', role: 'ranged' }, { id: 3, team: 'red', role: 'balanced' },
-  { id: 11, team: 'blue', role: 'melee' }, { id: 12, team: 'blue', role: 'ranged' }, { id: 13, team: 'blue', role: 'balanced' },
+  { id: 1, team: 'red', role: 'melee' }, { id: 2, team: 'red', role: 'ranged' }, { id: 3, team: 'red', role: 'balance' },
+  { id: 11, team: 'blue', role: 'melee' }, { id: 12, team: 'blue', role: 'ranged' }, { id: 13, team: 'blue', role: 'balance' },
 ];
 const byId = new Map(units.map((u) => [u.id, u]));
 const ctxRed = { own: 'red', byId, seen: (u) => u.team === 'red' || u.id !== 12 };

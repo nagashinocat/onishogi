@@ -17,8 +17,8 @@ test('擬音の出しすぎを抑える：同時6つまで、同じ相手には1
 });
 
 const units = [
-  { id: 1, team: 'red', role: 'melee', x: 5, y: 6 }, { id: 2, team: 'red', role: 'ranged', x: 6, y: 6 }, { id: 3, team: 'red', role: 'balanced', x: 7, y: 6 },
-  { id: 11, team: 'blue', role: 'melee', x: 8, y: 20 }, { id: 12, team: 'blue', role: 'ranged', x: 9, y: 20 }, { id: 13, team: 'blue', role: 'balanced', x: 10, y: 20 },
+  { id: 1, team: 'red', role: 'melee', x: 5, y: 6 }, { id: 2, team: 'red', role: 'ranged', x: 6, y: 6 }, { id: 3, team: 'red', role: 'balance', x: 7, y: 6 },
+  { id: 11, team: 'blue', role: 'melee', x: 8, y: 20 }, { id: 12, team: 'blue', role: 'ranged', x: 9, y: 20 }, { id: 13, team: 'blue', role: 'balance', x: 10, y: 20 },
 ];
 const byId = new Map(units.map((u) => [u.id, u]));
 const ctx = { own: 'red', byId, seen: (u) => u.team === 'red' || u.id !== 12 && u.id !== 13 };

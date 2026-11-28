@@ -64,8 +64,11 @@ export function visibleEvents(events, team, battle) {
   for (const e of events) {
     const v = eventVisibleTo(e, team, battle);
     if (!v.show) continue;
-    if (e.type === 'autoSkill') out.push({ ...e, hits: visibleHits(e, team, battle), ...(v.coords ? {} : { hideCoords: true }) });
-    else out.push(v.coords ? e : { ...e, hideCoords: true });
+    if (e.type === 'autoSkill') {
+      // 敵の技の当たり（自分の鬼）には seen（敵から見えていたか）をつけない
+      const hits = visibleHits(e, team, battle).map((h) => (e.team === team ? h : { to: h.to, amount: h.amount }));
+      out.push({ ...e, hits, ...(v.coords ? {} : { hideCoords: true }) });
+    } else out.push(v.coords ? e : { ...e, hideCoords: true });
   }
   return out;
 }

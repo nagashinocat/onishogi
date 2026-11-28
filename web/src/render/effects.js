@@ -420,10 +420,12 @@ export function createEffects(target, viewTeam = 'red') {
     });
   }
   // rotY / rotV：地面の上での向き（ラジアン）と回る速さ。vx / vz：地面の上を進む速さ（ワールド m/秒）
-  // hold：大きいほど、消える直前まで濃いまま（1 でまっすぐ薄くなる）
-  function addGround({ map = tex.ring, color = 0xffffff, x, y, z, r0 = 0.3, r1 = 2, life = 0.5, op = 0.9, add = false, rotY = 0, rotV = 0, vx = 0, vz = 0, hold = 1 }) {
+  // hold：大きいほど、消える直前まで濃いまま（1 でまっすぐ薄くなる）。onTop：深さを見ずに鬼の上にも描く
+  function addGround({ map = tex.ring, color = 0xffffff, x, y, z, r0 = 0.3, r1 = 2, life = 0.5, op = 0.9, add = false, rotY = 0, rotV = 0, vx = 0, vz = 0, hold = 1, onTop = false }) {
     const it = grounds.get();
     if (!it) return;
+    // onTop：鬼の体の上にも描く（人ごみの下に隠れないように）。体力バー（10）より下
+    it.mat.depthTest = !onTop; it.obj.renderOrder = onTop ? 9 : 3;
     it.mat.map = map; it.mat.color.setHex(color); it.mat.blending = add ? THREE.AdditiveBlending : THREE.NormalBlending;
     it.mat.opacity = op; it.mat.needsUpdate = true;
     it.obj.position.set(x, y + 0.06, z);
@@ -596,16 +598,21 @@ export function createEffects(target, viewTeam = 'red') {
   }
 
   // ---- 吹っ飛ばし技（17章）：回転斬りのつむじ風・盾押しの衝撃波・強射の光る太い矢 ----
-  // 前の刻みの位置（吹っ飛ぶ前の場所）。鬼ごとに1つの入れ物を使い回す
+  // 前の刻みの位置（吹っ飛ぶ前の場所）。鬼ごとに1つの入れ物を使い回す。
+  // 覚えるのは自軍の鬼と、その刻みに見えていた敵だけ（見えない敵の隠れた場所＝持ち場や茂みは覚えない：known: false）
   const lastPos = new Map();
   function rememberPositions(battle) {
     for (const u of battle.units) {
       let q = lastPos.get(u.id);
-      if (!q) { q = { x: u.x, y: u.y }; lastPos.set(u.id, q); }
-      q.x = u.x; q.y = u.y;
+      if (!q) { q = { x: u.x, y: u.y, known: false }; lastPos.set(u.id, q); }
+      q.known = seen(u);
+      if (q.known) { q.x = u.x; q.y = u.y; }
     }
   }
-  const before = (u) => lastPos.get(u.id) ?? u;
+  // 前の刻みに見えていた場所。見えていなかった鬼は、いま見えている場所（とび出した先）
+  const before = (u) => { const q = lastPos.get(u.id); return q && q.known ? q : u; };
+  // 当たる前の場所に印を出してよいか：自軍の鬼か、当たる前から見えていた敵（h.seen と、前の刻みに見えていたこと）
+  const seenBefore = (t, h) => t.team === own || (h.seen !== false && lastPos.get(t.id)?.known === true);
   // 当たった瞬間の、ぽんとはじける星
   function knockSpark(p, color = 0xfff6c8) {
     addSprite({ map: tex.star, color: 0xffffff, x: p.x, y: p.y, z: p.z, s0: 0.9, s1: 0.3, life: 0.25, op: 1, add: true, rotV: 6 });
@@ -619,10 +626,11 @@ export function createEffects(target, viewTeam = 'red') {
   function spinFx(battle, from, hits, byId) {
     const p = wpos(battle, from.x, from.y);
     const c = chestLift(from);
-    addGround({ map: tex.swirl, color: 0x3cbcf0, x: p.x, y: p.y, z: p.z, r0: 1.4, r1: 3.0, life: 0.6, op: 1, rotY: rand() * 6, rotV: -10, hold: 3 });
-    addGround({ map: tex.ring, color: 0xffffff, x: p.x, y: p.y, z: p.z, r0: 0.8, r1: 2.7, life: 0.45, op: 1, hold: 2 });
+    addGround({ map: tex.swirl, color: 0x1fb4f0, x: p.x, y: p.y, z: p.z, r0: 1.4, r1: 3.1, life: 0.6, op: 0.95, rotY: rand() * 6, rotV: -10, hold: 3, onTop: true });
+    addGround({ map: tex.ring, color: 0xffffff, x: p.x, y: p.y, z: p.z, r0: 0.8, r1: 2.8, life: 0.45, op: 1, hold: 2, onTop: true });
+    // 胸の高さで回る弧（深さを見ないスプライトなので、人ごみの上に見える）：水色と白
     for (let k = 0; k < 3; k++) {
-      addSprite({ map: tex.arc, color: k === 1 ? 0xbfeeff : 0xffffff, x: p.x, y: p.y + c * (0.7 + 0.3 * k), z: p.z, s0: 2.0, s1: 3.0, life: 0.4, op: 1, rot: (k * Math.PI * 2) / 3, rotV: -15 });
+      addSprite({ map: tex.arc, color: k === 1 ? 0xffffff : 0x5fd2ff, x: p.x, y: p.y + c * (0.7 + 0.3 * k), z: p.z, s0: 2.4, s1: 3.6, life: 0.42, op: 1, rot: (k * Math.PI * 2) / 3, rotV: -15 });
     }
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * Math.PI * 2, r = 0.8 + rand() * 0.2, sp = 3.6 + rand();
@@ -631,7 +639,7 @@ export function createEffects(target, viewTeam = 'red') {
     }
     for (const h of hits) {
       const t = byId.get(h.to);
-      if (!t) continue;
+      if (!t || !seenBefore(t, h)) continue; // 隠れていた敵が吹っ飛んで見えた：隠れていた場所には出さない
       const q = before(t);
       knockSpark(wpos(battle, q.x, q.y, chestLift(t)));
     }
@@ -646,17 +654,18 @@ export function createEffects(target, viewTeam = 'red') {
     const ux = dx / len, uz = dz / len;
     const rotY = Math.atan2(-ux, -uz); // 弧のふくらみ（板の -Z）を前へ
     const ch = chestLift(from);
-    addGround({ map: tex.arc, color: 0xff9a20, x: f.x, y: f.y, z: f.z, r0: 1.3, r1: 2.6, life: 0.45, op: 1, rotY, vx: ux * 4, vz: uz * 4, hold: 3 });
-    later(0.07, () => addGround({ map: tex.arc, color: 0xffffff, x: f.x, y: f.y, z: f.z, r0: 1.0, r1: 2.2, life: 0.36, op: 1, rotY, vx: ux * 5, vz: uz * 5, hold: 2 }));
+    addGround({ map: tex.arc, color: 0xff8a10, x: f.x, y: f.y, z: f.z, r0: 1.4, r1: 2.8, life: 0.45, op: 1, rotY, vx: ux * 4, vz: uz * 4, hold: 3, onTop: true });
+    later(0.07, () => addGround({ map: tex.arc, color: 0xffffff, x: f.x, y: f.y, z: f.z, r0: 1.0, r1: 2.3, life: 0.36, op: 1, rotY, vx: ux * 5, vz: uz * 5, hold: 2, onTop: true }));
     // 盾の前の大きな弧：画面の上下で前を向く（自軍は上、敵は下へふくらむ）
     const rot = from.team === own ? 0 : Math.PI;
-    addSprite({ map: tex.arc, color: 0xffc23a, x: a.x + ux * 1.1, y: a.y + ch, z: a.z + uz * 1.1, s0: 1.6, s1: 3.0, life: 0.34, op: 1, rot, vx: ux * 3, vz: uz * 3 });
+    addSprite({ map: tex.arc, color: 0xffb020, x: a.x + ux * 1.1, y: a.y + ch, z: a.z + uz * 1.1, s0: 2.0, s1: 3.6, life: 0.38, op: 1, rot, vx: ux * 3, vz: uz * 3 });
+    later(0.05, () => addSprite({ map: tex.arc, color: 0xffffff, x: a.x + ux * 1.3, y: a.y + ch * 1.05, z: a.z + uz * 1.3, s0: 1.6, s1: 3.0, life: 0.32, op: 1, rot, vx: ux * 3.5, vz: uz * 3.5 })); // 白いふたご
     addSprite({ map: tex.glow, color: 0xfff0b0, x: a.x + ux * 0.9, y: a.y + ch, z: a.z + uz * 0.9, s0: 1.8, s1: 0.4, life: 0.24, op: 1, add: true });
     addSprite({ map: tex.ring, color: 0xffffff, x: a.x + ux * 0.9, y: a.y + ch, z: a.z + uz * 0.9, s0: 0.4, s1: 2.0, life: 0.3, op: 0.95 });
     dustPuff(a, 0.6, 0xcdb48a, 8);
     for (const h of hits) {
       const t = byId.get(h.to);
-      if (!t) continue;
+      if (!t || !seenBefore(t, h)) continue; // 隠れていた敵が押し出されて見えた：滑ったあとの土煙も出さない
       const q = before(t);
       const s0 = wpos(battle, q.x, q.y), s1 = wpos(battle, t.x, t.y);
       knockSpark({ x: s0.x, y: s0.y + chestLift(t), z: s0.z }, 0xffe7a0);
@@ -718,7 +727,7 @@ export function createEffects(target, viewTeam = 'red') {
   // 強射：弓が光をためて（POWER_WINDUP 秒、まわりから光の粒が集まる）、太い矢を放つ。見えない弓からなら、当たったところだけ
   function powerShotFx(battle, from, hits, byId, shown) {
     const t = hits.length ? byId.get(hits[0].to) : null;
-    const q = t ? before(t) : null;
+    const q = t ? (seenBefore(t, hits[0]) ? before(t) : t) : null;
     const b = t ? wpos(battle, q.x, q.y, chestLift(t)) : null;
     if (!shown) { if (b) powerImpact(b); return; }
     const a = wpos(battle, from.x, from.y, chestLift(from) * 1.05);
