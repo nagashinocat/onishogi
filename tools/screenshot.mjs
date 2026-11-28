@@ -12,6 +12,7 @@
 //   node tools/screenshot.mjs --opening        # 開戦エフェクト：opening-red / -blue（陣形ボーナス3つ以上）/ -hidden（隠れたボーナスは出ない）/ -paused
 //   node tools/screenshot.mjs --stances        # 計画6：stance-sheet（動きの優先のシート）/ stance-place（計略の場所の地図）/ stance-battle（号令・陣形技）/ stance-battle-blue
 //   node tools/screenshot.mjs --final          # 通しの確認：本物の流れで遊んで final-*.png を撮り、エラー・コマ数・メモリ・小さいボタンを調べる
+//   node tools/screenshot.mjs --terrain        # 計画7 Task 3：terrain-<map>(-blue).png（地形・重ねの文字なし）と stage6-*.png（城攻め）
 //   node tools/screenshot.mjs "<query>" out.png  # 任意のクエリ(例 "view=scene&map=kawa")を撮って保存
 import puppeteer from 'puppeteer-core';
 import { createServer } from 'vite';
@@ -93,6 +94,32 @@ export async function shootClean(browser, url, query, file, { settleMs = 2500, v
   console.log('saved', file);
 }
 
+// 戦いを進めて、刻み tick を過ぎてから afterMs 待って撮る（橋が落ちる・門が壊れる瞬間など）。clean なら重ねの文字を消す
+export async function shootAtTick(browser, url, query, file, { tick, afterMs = 300, clean = false } = {}) {
+  const page = await browser.newPage();
+  page.on('pageerror', (e) => console.error('pageerror:', e.message));
+  page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
+  await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
+  if (clean) await page.evaluateOnNewDocument(() => { globalThis.__cleanShot = true; });
+  await page.goto(`${url}?${query}`, { waitUntil: 'load' });
+  await page.waitForFunction('window.__ready === true', { timeout: 60000 });
+  if (clean) await page.addStyleTag({ content: CLEAN_CSS });
+  await page.waitForFunction(`(window.__loop?.battle?.tick ?? 0) >= ${tick}`, { timeout: 120000, polling: 16 });
+  await new Promise((r) => setTimeout(r, afterMs));
+  mkdirSync(dirname(file), { recursive: true });
+  await page.screenshot({ path: file, type: 'png' });
+  await page.close();
+  console.log('saved', file);
+}
+
+// リポジトリに入れる画像は、色数を減らして小さくする
+async function shrink(files) {
+  for (const f of files) {
+    await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
+    renameSync(`${f}.tmp`, f);
+  }
+}
+
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   const [, , mode, out] = process.argv;
   if (mode === 'scene') {
@@ -128,6 +155,34 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
       renameSync(`${f}.tmp`, f);
     }
+  } else if (mode === '--terrain') {
+    // 計画7 Task 3：地形の見た目（赤・青）と、ステージ6「城攻め」
+    const only = out ? out.split(',') : null;
+    const files = [];
+    const f = (name) => { const p = resolve(outDir, `${name}.png`); files.push(p); return p; };
+    await withBrowser(async ({ url, browser }) => {
+      const want = (k) => !only || only.includes(k);
+      for (const map of ['heigen', 'takadai', 'kawa', 'shiro'].filter(want)) {
+        for (const team of ['red', 'blue']) {
+          await shootClean(browser, url, `view=battle&team=${team}&map=${map}&tick=150&auto=1`, f(`terrain-${map}${team === 'blue' ? '-blue' : ''}`));
+        }
+      }
+      if (want('minimap')) {
+        await shoot(browser, url, 'view=strategy&map=kawa', f('terrain-minimap-kawa'));
+        await shoot(browser, url, 'view=strategy&map=shiro&team=blue', f('terrain-minimap-shiro-blue'));
+      }
+      if (want('stage6')) {
+        await shoot(browser, url, 'view=stages&clear=s1,s2,s3,s4', f('stage6-select-locked'));
+        await shoot(browser, url, 'view=stages&clear=s1,s2,s3,s4,s5', f('stage6-select'));
+        await shoot(browser, url, 'view=strategy&stage=6', f('stage6-strategy'));
+        await shootClean(browser, url, 'view=battle&stage=6&tick=200&pause=1', f('stage6-siege'), { settleMs: 800 });
+        await shootClean(browser, url, 'view=battle&stage=6&team=blue&tick=200&pause=1', f('stage6-siege-blue'), { settleMs: 800 });
+        await shootAtTick(browser, url, 'view=battle&stage=6&tick=230', f('stage6-gate-break'), { tick: 244, afterMs: 250 });
+        await shootAtTick(browser, url, 'view=battle&stage=6&tick=330', f('stage6-bridge-fall'), { tick: 352, afterMs: 350 });
+        await shootAtTick(browser, url, 'view=battle&stage=6&team=blue&tick=230', f('stage6-gate-break-blue'), { tick: 244, afterMs: 250 });
+      }
+    });
+    await shrink(files);
   } else if (mode === '--looks') {
     // 戦場の見た目（plan 7 Task 1）：5つの戦場 × 赤・青。止めずに戦わせたまま、上下の操作パネル以外の文字（ポップ・新発見・帯）を消して撮る
     const only = out ? out.split(',') : null;
