@@ -4,6 +4,7 @@ import { FORMATION_AREA, FORMATION_PRESETS, presetFormation } from '../src/sim/f
 import { SCHEMES } from '../src/sim/schemes.js';
 import { ultimateRole } from '../src/sim/ultimates.js';
 import { validateArmy } from '../src/sim/army.js';
+import { initFormationBonuses } from '../src/sim/formationBonuses.js';
 
 // 仕掛ける場所：赤の向きの戦場の点 (x, y) を、自軍から見た at（{ dx, dy }）にする。青にも同じ軍を使えば点対称の場所になる
 export const atOf = (x, y) => ({ dx: x - 10, dy: y });
@@ -182,9 +183,19 @@ export function fuzzOrders(rng, army, maxTick) {
     const stance = rng.int(8) === 0 ? 'auto' : pick(rng, RALLY_STANCES);
     orders.push({ tick: rng.int(maxTick), kind: 'rally', stance });
   }
+  // 陣形技：成り立つ陣形ボーナスの技を多めに（陣形がくずれる前の早い刻みも混ぜる）。成り立たない技・知らない技も少し
+  const own = [...new Set(initFormationBonuses(army).map((fb) => fb.id))];
+  const others = ['tatemusou', 'phalanx', 'twoman', 'yarabusuma', 'yumishu', 'teppeki', 'ittoppa', 'yuugeki', 'preset:gyorin', 'preset:houen'];
+  for (let k = rng.int(6); k > 0; k--) {
+    const r = rng.int(10);
+    const id = own.length > 0 && r < 8 ? pick(rng, own) : r === 9 ? 'dragon' : pick(rng, others);
+    const tick = rng.int(2) === 0 ? rng.int(80) : rng.int(maxTick);
+    orders.push({ tick, kind: 'formationSkill', skill: id });
+  }
   return orders.sort((a, b) => a.tick - b.tick);
 }
 
-// 座標のない指示（必殺技・号令）はそのまま
-export const mirrorOrders = (os) => os.map((o) => (o.kind === 'ultimate' || o.kind === 'rally' ? { ...o } : { ...o, x: 20 - o.x, y: 40 - o.y }));
+// 座標のない指示（必殺技・号令・陣形技）はそのまま
+const NO_COORDS = ['ultimate', 'rally', 'formationSkill'];
+export const mirrorOrders = (os) => os.map((o) => (NO_COORDS.includes(o.kind) ? { ...o } : { ...o, x: 20 - o.x, y: 40 - o.y }));
 
