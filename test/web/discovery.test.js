@@ -41,8 +41,9 @@ test('カードの一覧は、計略・将ボーナス・陣形ボーナス・�
   assert.deepEqual(ids('formationBonus'), [...Object.keys(FORMATION_BONUS_NAMES), ...presets.map((p) => `preset:${p}`)].sort());
   assert.deepEqual(ids('ultimate'), Object.values(ULTIMATES).map((u) => u.id).sort());
   assert.deepEqual(ids('formation'), presets.sort());
-  assert.equal(CARD_CATALOG.length, 15 + 14 + 16 + 4 + 8);
-  assert.deepEqual(CARD_KINDS, ['scheme', 'generalBonus', 'formationBonus', 'ultimate', 'formation']);
+  assert.equal(CARD_CATALOG.length, 15 + 14 + 16 + 4 + 8 + 3);
+  assert.deepEqual(CARD_KINDS, ['scheme', 'generalBonus', 'formationBonus', 'ultimate', 'formation', 'autoSkill']);
+  assert.deepEqual(ids('autoSkill'), ['powerShot', 'shove', 'spin']);
   for (const c of CARD_CATALOG) {
     assert.ok(c.name && c.text && c.condition, `${c.kind}:${c.id} に名前・効果・条件`);
     if (!c.basic) assert.ok(c.hint && c.hint.length >= 6, `${c.kind}:${c.id} にヒント`);
@@ -54,6 +55,19 @@ test('カードの一覧は、計略・将ボーナス・陣形ボーナス・�
   assert.match(cardIconSvg('scheme', 'otoshiana'), /^<svg/);
 });
 
+test('吹っ飛ばし技のカード3枚：最初から見える、名前・擬音・数字は決まりから、絵がある', async () => {
+  const { AUTO_SKILLS } = await import('../../src/sim/constants.js');
+  const { AUTO_SKILL_NAMES } = await import('../../src/sim/autoSkills.js');
+  for (const [id, word] of [['spin', 'ブンッ！'], ['shove', 'ドンッ！'], ['powerShot', 'ドーン！']]) {
+    const c = cardOf('autoSkill', id);
+    assert.ok(c && c.basic && isKnown('autoSkill', id), id);
+    assert.equal(c.name, AUTO_SKILL_NAMES[id]);
+    assert.ok(c.text.includes(word) && c.text.includes('自動'), c.text);
+    assert.ok(c.text.includes(`${AUTO_SKILLS[id].knockbackDist}m`) && c.text.includes(`${AUTO_SKILLS[id].cooldownTicks / 20}秒に1回`), c.text);
+    assert.ok(!cardArtSvg(c).includes('font-size="16"'), `${id} has its own art (not the ? placeholder)`);
+  }
+});
+
 test('基本のカードは最初から見える', () => {
   for (const [kind, ids] of Object.entries(BASIC)) for (const id of ids) assert.equal(isKnown(kind, id), true, `${kind}:${id}`);
   for (const id of ['tatemusou', 'twoman', ...Object.keys(FORMATION_PRESETS).map((p) => `preset:${p}`)]) assert.equal(isKnown('formationBonus', id), true, id);
@@ -63,7 +77,7 @@ test('基本のカードは最初から見える', () => {
   for (const id of ['senpuku', 'shikaku', 'kyuso']) assert.equal(isKnown('generalBonus', id), false, id);
   for (const id of ['phalanx', 'yarabusuma']) assert.equal(isKnown('formationBonus', id), false, id);
   assert.deepEqual(unlockedSchemes().sort(), [...BASIC.scheme].sort());
-  assert.deepEqual(knownCount(), { known: 10 + 5 + 10 + 4 + 8, total: CARD_CATALOG.length });
+  assert.deepEqual(knownCount(), { known: 10 + 5 + 10 + 4 + 8 + 3, total: CARD_CATALOG.length });
 });
 
 test('隠れた計略は作戦画面で選べない', () => {

@@ -12,11 +12,13 @@ import { FORMATION_BONUS_NAMES } from '../../../src/sim/formationBonuses.js';
 import { FORMATION_SKILL_NAMES } from '../../../src/sim/formationSkills.js';
 import { FORMATION_PRESETS } from '../../../src/sim/formations.js';
 import { ULTIMATES } from '../../../src/sim/ultimates.js';
+import { AUTO_SKILL_NAMES } from '../../../src/sim/autoSkills.js';
+import { AUTO_SKILLS, TICKS_PER_SEC } from '../../../src/sim/constants.js';
 import { availableSchemes, removeScheme } from './strategyModel.js';
 
-export const CARD_KINDS = Object.freeze(['scheme', 'generalBonus', 'formationBonus', 'ultimate', 'formation']);
+export const CARD_KINDS = Object.freeze(['scheme', 'generalBonus', 'formationBonus', 'ultimate', 'formation', 'autoSkill']);
 export const KIND_NAMES = Object.freeze({
-  scheme: '計略', generalBonus: '将ボーナス', formationBonus: '陣形ボーナス', ultimate: '必殺技', formation: '陣形',
+  scheme: '計略', generalBonus: '将ボーナス', formationBonus: '陣形ボーナス', ultimate: '必殺技', formation: '陣形', autoSkill: '吹っ飛ばし技',
 });
 
 // [id, 条件, 効果, ヒント（基本なら null）]
@@ -110,6 +112,20 @@ const ULT_ROWS = {
 };
 const ULT_NOTE = '。1試合に1回、ボタンで使う';
 
+// 吹っ飛ばし技（17章）：ボタンなしで自動で出る。数字は決まり（AUTO_SKILLS）から
+const sec = (ticks) => ticks / TICKS_PER_SEC;
+const AUTO_ROWS = (() => {
+  const { spin, shove, powerShot } = AUTO_SKILLS;
+  return [
+    ['spin', `近接の鬼のまわり${spin.triggerRadius}mに、見えている敵が${spin.triggerCount}体以上`,
+      `くるっと回って「ブンッ！」。まわり${spin.radius}mの敵みんなに少しのダメージ、外へ${spin.knockbackDist}m吹っ飛ばす。${sec(spin.cooldownTicks)}秒に1回、自動で出る`],
+    ['shove', `バランスの鬼のすぐ前に敵がいる、または${shove.allyRadius}m以内の味方が攻撃された（正面に敵がいるときだけ）`,
+      `盾を構えて前へ踏みこみ「ドンッ！」。正面の敵を${shove.knockbackDist}m押し返す。${sec(shove.cooldownTicks)}秒に1回、自動で出る`],
+    ['powerShot', '弓の鬼の射程の中に、ねらえる敵がいる',
+      `引きしぼって光る太い矢で「ドーン！」。大きなダメージで、その敵を敵の砦のほうへ${powerShot.knockbackDist}m押し戻す。${sec(powerShot.cooldownTicks)}秒に1回、自動で出る`],
+  ];
+})();
+
 function buildCatalog() {
   const out = [];
   const push = (kind, id, name, condition, text, hint) => out.push(Object.freeze({
@@ -125,6 +141,7 @@ function buildCatalog() {
   for (const p of Object.values(FORMATION_PRESETS)) {
     push('formation', p.id, p.name, '作戦画面の型のボタンで、すぐに並べられる', `${PRESET_SHAPE[p.id]}。型どおりに並べると小さなボーナス（${PRESET_EFFECT[p.id]}）`, null);
   }
+  for (const [id, c, t] of AUTO_ROWS) push('autoSkill', id, AUTO_SKILL_NAMES[id], c, t, null);
   return Object.freeze(out);
 }
 

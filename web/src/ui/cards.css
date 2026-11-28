@@ -28,6 +28,7 @@
 .kd-kind-label.kd-kind-formationBonus { background: #3a9cff; }
 .kd-kind-label.kd-kind-ultimate { background: #b55cff; }
 .kd-kind-label.kd-kind-formation { background: #36b86a; }
+.kd-kind-label.kd-kind-autoSkill { background: #1fb0b8; }
 .kd-label { font-size: 12px; font-weight: 900; color: #8a85a0; margin-top: 8px; }
 .kd-text { font-size: 14px; font-weight: 700; line-height: 1.55; }
 .kd-hint-text { font-size: 16px; color: #5a4a90; }

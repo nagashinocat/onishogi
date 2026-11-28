@@ -8,6 +8,7 @@ export const KIND_COLORS = Object.freeze({
   formationBonus: { frame: '#3a9cff', bg: '#e6f3ff', deep: '#1f62b0' },
   ultimate: { frame: '#b55cff', bg: '#f5eaff', deep: '#7430b8' },
   formation: { frame: '#36b86a', bg: '#e6f8ec', deep: '#1f7a45' },
+  autoSkill: { frame: '#1fb0b8', bg: '#e2f7f8', deep: '#127580' },
 });
 
 const L = '#3a3550'; // 線
@@ -47,6 +48,8 @@ const P = {
   shout: () => `<path d="M0 -8 L0 -12 M6 -6 L9 -9 M-6 -6 L-9 -9" ${ST} fill="none"/>`,
   num: (t) => `<circle r="6" fill="#fff" ${ST}/><text y="3.6" text-anchor="middle" font-size="10" font-weight="900" fill="${L}" font-family="sans-serif">${t}</text>`,
   q: () => `<text y="5" text-anchor="middle" font-size="16" font-weight="900" fill="#fff" stroke="${L}" stroke-width="1.4" paint-order="stroke" font-family="sans-serif">?</text>`,
+  whirl: (c = '#7fd4f0') => `<path d="M-10 2 C-10 -8 6 -11 10 -3" fill="none" stroke="#fff" stroke-width="4.4" stroke-linecap="round"/><path d="M-10 2 C-10 -8 6 -11 10 -3" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round"/><path d="M10 2 C10 10 -6 12 -9 5" fill="none" stroke="#fff" stroke-width="4.4" stroke-linecap="round"/><path d="M10 2 C10 10 -6 12 -9 5" fill="none" stroke="${c}" stroke-width="2.4" stroke-linecap="round"/>`,
+  burst: (c = '#ffd23f') => `<path d="M0 -10 L2.4 -3.6 L9 -5 L4.4 0 L9 5 L2.4 3.6 L0 10 L-2.4 3.6 L-9 5 L-4.4 0 L-9 -5 L-2.4 -3.6Z" fill="${c}" ${ST}/>`,
   curve: () => `<path d="M-8 8 C-14 -2 -6 -10 4 -9" fill="none" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/><path d="M-8 8 C-14 -2 -6 -10 4 -9" fill="none" stroke="#ff7a45" stroke-width="2" stroke-linecap="round" stroke-dasharray="3 3"/><path d="M8 -9 L3 -12.5 L3 -5.5Z" fill="#ff7a45" ${ST}/>`,
 };
 
@@ -110,6 +113,11 @@ const ART = {
     teppeki: () => g(32, 26, 1.3, P.shield()) + g(32, 46, 1, P.bottle()),
     ittoppa: () => [16, 32, 48].map((y) => g(32, y, 0.8, P.arrow(), -90)).join('') + g(16, 32, 0.6, P.speed(), 90),
     yuugeki: () => g(20, 36, 0.6, P.oni('#ff9a9a')) + g(28, 44, 0.6, P.oni('#ff9a9a')) + g(20, 50, 0.6, P.oni('#ff9a9a')) + g(46, 30, 1.2, P.oni(RED)) + g(54, 44, 0.5, P.speed(), 180),
+  },
+  autoSkill: {
+    spin: () => g(32, 34, 2.4, P.whirl()) + g(32, 34, 1.3, P.oni(RED, 'angry')) + g(12, 18, 0.65, P.oni(BLUE), -30) + g(52, 50, 0.65, P.oni(BLUE), 30),
+    shove: () => g(24, 38, 1.5, P.shield('#ffb340')) + g(44, 24, 0.95, P.oni(BLUE), 20) + g(42, 38, 0.6, P.speed(), 160) + g(34, 22, 0.55, P.star()),
+    powerShot: () => g(18, 42, 1.3, P.bow(), -45) + g(34, 30, 1.25, P.arrow('#ffd23f'), -45) + g(48, 16, 1.05, P.burst()),
   },
   ultimate: {
     berserker: () => g(32, 38, 1.8, P.oni('#ff4a4a', 'angry')) + g(14, 20, 0.8, P.flame()) + g(50, 20, 0.8, P.flame()),

@@ -37,7 +37,7 @@ test('遊び方：数字はシミュレーションの決まりと同じ', () =>
 });
 
 test('遊び方：各ページは短く（4行まで・1行21字まで＝390pxの画面で1行に収まる）、図の種類がある', () => {
-  assert.ok(HOWTO_PAGES.length >= 6 && HOWTO_PAGES.length <= 14); // 14 個の点が 390px の画面に収まる（24px ずつ）
+  assert.ok(HOWTO_PAGES.length >= 6 && HOWTO_PAGES.length <= 15); // 15 個の点が 390px の画面に収まる（24px ずつ＝360px）
   for (const p of HOWTO_PAGES) {
     assert.ok(p.title && p.title.length <= 12, p.title);
     assert.ok(p.lines.length >= 1 && p.lines.length <= 4, p.title);
@@ -45,6 +45,17 @@ test('遊び方：各ページは短く（4行まで・1行21字まで＝390px�
     assert.equal(typeof p.art, 'string');
   }
   assert.equal(new Set(HOWTO_PAGES.map((p) => p.art)).size, HOWTO_PAGES.length);
+});
+
+test('遊び方：吹っ飛ばし技（17章）の3つを1ページで。数字は決まりから', async () => {
+  const { AUTO_SKILLS } = await import('../../src/sim/constants.js');
+  const p = HOWTO_PAGES.find((x) => x.title === '吹っ飛ばし技');
+  assert.ok(p && p.part === '戦闘');
+  const t = p.lines.join('');
+  for (const w of ['自動', '回転斬り', 'ブンッ！', '盾押し', 'ドンッ！', '強射', 'ドーン！']) assert.ok(t.includes(w), `「${w}」がない`);
+  assert.ok(t.includes(`敵${AUTO_SKILLS.spin.triggerCount}体`));
+  assert.ok(t.includes(`${AUTO_SKILLS.powerShot.cooldownTicks / TICKS_PER_SEC}秒に1回`));
+  assert.equal(HOWTO_PAGES.length, 15);
 });
 
 const pageText = (title) => {

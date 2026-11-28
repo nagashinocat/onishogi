@@ -1,4 +1,4 @@
-// 遊び方：作戦（編成・陣形・将と軍師・計略と薬・動きの優先・計略の場所・必殺技）→ 戦闘（タップで移動・号令・計略と必殺技・陣形技・地形・城攻め・勝ち方）を、
+// 遊び方：作戦（編成・陣形・将と軍師・計略と薬・動きの優先・計略の場所・必殺技）→ 戦闘（タップで移動・号令・計略と必殺技・陣形技・吹っ飛ばし技・地形・城攻め・勝ち方）を、
 // 図つきの短いページで見せる。左右のスワイプか「まえへ」「つぎへ」でめくる。
 // params: { page?（はじめのページ。開発・撮影用）, onReady? }
 import '../ui/menu.css';
@@ -208,6 +208,33 @@ const ART = {
     s += finger(70, 96);
     s += `<rect x="10" y="140" width="300" height="66" rx="12" fill="#1b1a24"/>`;
     s += button(110, 152, 100, 42, '陣形技', { fill: '#2f62d0', stroke: '#bfe4ff', color: '#fff', glow: true });
+    return s;
+  },
+  // 吹っ飛ばし技：回転斬り（つむじ風で外へ）・盾押し（衝撃波で前へ押す）・強射（光る太い矢で敵の砦のほうへ）
+  knock() {
+    const pop = (x, y, t, c) => txt(x, y, t, 15, '#fff', `stroke="${c}" stroke-width="5" paint-order="stroke" stroke-linejoin="round"`);
+    const panel = (x) => `<rect x="${x}" y="8" width="98" height="176" rx="12" fill="#a9e690" stroke="#6fb85e" stroke-width="2"/>`;
+    let s = panel(6) + panel(111) + panel(216);
+    // 回転斬り：まん中の近接のまわりにつむじ風、青が外へ飛ぶ
+    s += `<circle cx="55" cy="104" r="34" fill="#e6fbff" opacity="0.6" stroke="#7fd4f0" stroke-width="3" stroke-dasharray="14 8"/>`;
+    s += `<path d="M30 92 A28 28 0 0 1 72 80" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/><path d="M80 116 A28 28 0 0 1 40 130" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round"/>`;
+    s += token(55, 104, 'melee', { r: 15 });
+    s += arrow(30, 80, 18, 62, '#3a9cd0', 2.5) + token(22, 56, 'melee', { team: 'blue', r: 10 });
+    s += arrow(80, 128, 92, 146, '#3a9cd0', 2.5) + token(90, 154, 'balance', { team: 'blue', r: 10 });
+    s += pop(55, 36, 'ブンッ！', '#3ab8d8') + txt(55, 176, '回転斬り', 12);
+    // 盾押し：盾を構えて、前の青を押し返す（上が敵陣）
+    s += token(160, 140, 'balance', { r: 15 });
+    s += `<path d="M138 116 Q160 102 182 116" fill="none" stroke="#ffd23f" stroke-width="5" stroke-linecap="round"/><path d="M142 104 Q160 92 178 104" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" opacity="0.8"/>`;
+    s += arrow(160, 92, 160, 66, '#c08a2a', 2.5) + token(160, 58, 'melee', { team: 'blue', r: 11 });
+    s += [[148, 84], [172, 80], [160, 76]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4" fill="#e6d6b0"/>`).join('');
+    s += pop(160, 36, 'ドンッ！', '#e0902a') + txt(160, 176, '盾押し', 12);
+    // 強射：光る弓から太い矢。当たった青は自分の砦のほうへ
+    s += `<circle cx="265" cy="150" r="20" fill="${GOLD}" opacity="0.45"/>` + token(265, 150, 'ranged', { r: 14 });
+    s += `<line x1="265" y1="132" x2="265" y2="88" stroke="${GOLD}" stroke-width="9" stroke-linecap="round"/><line x1="265" y1="132" x2="265" y2="88" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`;
+    s += `<circle cx="265" cy="80" r="9" fill="#fff" stroke="${GOLD}" stroke-width="3"/>` + token(265, 76, 'melee', { team: 'blue', r: 10 });
+    s += arrow(265, 64, 265, 48, '#c08a2a', 2.5);
+    s += pop(265, 36, 'ドーン！', '#f0a800') + txt(265, 176, '強射', 12);
+    s += txt(160, 206, 'ボタンなし。自動で出る！', 13, '#6d6488');
     return s;
   },
   // 地形：深い川と橋（落ちる橋）、浅瀬、坂の上の鬼、茂みの中の見えない敵

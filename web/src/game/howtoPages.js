@@ -1,12 +1,13 @@
 // 遊び方のページ（文と図の種類）。数字はシミュレーションの決まりから作る。図は screens/howto.js が描く。
 import {
-  MOVE_ORDER_COOLDOWN, TICKS_PER_SEC, TIME_LIMIT_TICKS, ULTIMATE_RULES, RALLY_DURATION, RALLY_COOLDOWN, TERRAIN_RULES,
+  MOVE_ORDER_COOLDOWN, TICKS_PER_SEC, TIME_LIMIT_TICKS, ULTIMATE_RULES, RALLY_DURATION, RALLY_COOLDOWN, TERRAIN_RULES, AUTO_SKILLS,
 } from '../../../src/sim/constants.js';
 
 const MOVE_SEC = MOVE_ORDER_COOLDOWN / TICKS_PER_SEC;
 const RALLY_SEC = RALLY_DURATION / TICKS_PER_SEC;
 const RALLY_WAIT_SEC = RALLY_COOLDOWN / TICKS_PER_SEC;
 const LIMIT_MIN = TIME_LIMIT_TICKS / TICKS_PER_SEC / 60;
+const POWER_SEC = AUTO_SKILLS.powerShot.cooldownTicks / TICKS_PER_SEC;
 
 export const HOWTO_PAGES = Object.freeze([
   {
@@ -96,6 +97,15 @@ export const HOWTO_PAGES = Object.freeze([
       '「陣形技」を押すと、技のカードが並ぶ。',
       '陣形ボーナスごとに1回ずつ使えます。',
       '陣形がくずれると使えません。',
+    ],
+  },
+  {
+    part: '戦闘', title: '吹っ飛ばし技', art: 'knock',
+    lines: [
+      '鬼は、ボタンなしで自動で技を出す。',
+      `近接：まわりに敵${AUTO_SKILLS.spin.triggerCount}体で回転斬り「ブンッ！」`,
+      'バランス：前の敵を盾押し「ドンッ！」',
+      `弓：${POWER_SEC}秒に1回、強射「ドーン！」`,
     ],
   },
   {
