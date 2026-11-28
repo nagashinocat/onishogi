@@ -297,12 +297,18 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
     v.faceUntil = now + 0.9;
   }
 
-  function handleEvents(events, now) {
+  // visibleEnemies：いま見えている敵の id（null ならすべて見える）。見えない敵に当たった攻撃は、向きも当たりも動きも出さない
+  function handleEvents(events, now, visibleEnemies = null) {
     if (!events || !events.length) return;
     let maxTick = lastEventTick;
+    const unseen = (id) => {
+      const t = views.get(id);
+      return !!t && !t.own && !revealed && !!visibleEnemies && !visibleEnemies.has(id);
+    };
     for (const e of events) {
       if (!(e.tick > lastEventTick)) continue;
       maxTick = Math.max(maxTick, e.tick);
+      if (e.type === 'attack' && typeof e.to === 'number' && unseen(e.to)) continue;
       if (e.type === 'attack') {
         const v = views.get(e.from);
         if (v && v.deathAt === null) {
@@ -367,7 +373,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
   function update(prevSnapshot, currSnapshot, alpha = 1, events = [], now = performance.now() / 1000, visibleEnemies = null) {
     const dt = lastNow === null ? 0 : Math.min(0.1, Math.max(0, now - lastNow));
     lastNow = now;
-    handleEvents(events, now);
+    handleEvents(events, now, visibleEnemies);
     prevById.clear();
     for (const p of prevSnapshot || []) prevById.set(p.id, p);
     const a = Math.min(1, Math.max(0, alpha));

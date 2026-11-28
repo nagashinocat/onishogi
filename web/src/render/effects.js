@@ -1053,6 +1053,8 @@ export function createEffects(target, viewTeam = 'red') {
           let to = null; // 当たった場所（ワールド）
           if (typeof e.to === 'number') {
             const t = byId.get(e.to);
+            // 見えない敵（茂み・持ち場・伏兵）に当たった：当たり・矢・斬撃を出さない（隠れた場所が分かってしまう）
+            if (t && !seen(t)) break;
             if (t) to = wpos(battle, t.x, t.y, chestLift(t));
           } else if (typeof e.to === 'string' && e.to.startsWith('fort:')) {
             const f = FORTS[e.to.slice(5)];

@@ -208,6 +208,13 @@ const SCHEME_SOUND = {
   otoshiana: 'attack', dokuana: 'attack', kishuu: 'attack', fukuhei: 'attack',
 };
 
+// 攻撃の出来事 e が、team（own）から見えない敵の鬼に当たったものか。見えない敵への当たりは、場所も音も向きも出さない
+export function hitsUnseen(e, { own, byId, seen = () => true }) {
+  if (!e || e.type !== 'attack' || typeof e.to !== 'number') return false;
+  const t = byId.get(e.to);
+  return !!t && t.team !== own && !seen(t);
+}
+
 export function eventSounds(events, { own, byId, seen = () => true }) {
   const out = [];
   for (const e of events ?? []) {
@@ -215,6 +222,8 @@ export function eventSounds(events, { own, byId, seen = () => true }) {
       case 'attack': {
         const from = byId.get(e.from);
         if (!from) break;
+        // 見えない敵に当たった（シールドバッシュ・百発万中など）：音も出さない（そこに隠れた鬼がいると分かってしまう）
+        if (hitsUnseen(e, { own, byId, seen })) break;
         // 門・橋・柵を叩く音（場所は両軍に見えているので、見えない鬼からでも同じ音）
         if (typeof e.to === 'string' && e.to.startsWith('object:')) { out.push(['fortHit']); break; }
         if (e.hideCoords || !seen(from)) { out.push(['attack']); break; }
