@@ -12,6 +12,7 @@ import { applyUnitHits, chooseTarget, damage, effectiveRange } from './combat.js
 import { addEffect } from './modifiers.js';
 import { knockback, nearestPassableX, snapOffset, snapPoint } from './movement.js';
 import { visibleEnemyIds } from './visibility.js';
+import { returnToPost } from './schemes.js';
 
 export const FORMATION_SKILL_NAMES = deepFreeze({
   tatemusou: 'シールドバッシュ', phalanx: '亀甲の構え', twoman: '連携攻撃', yarabusuma: '突撃',
@@ -305,6 +306,8 @@ export function resolveFormationSkills(battle) {
     for (const [u, kind, value, until] of p.debuffs) if (u.alive) addEffect(u, kind, value, until, SRC(p.skill));
     // 前へ（自軍から見た向き）吹き飛ばす。壁・柵の手前で止まり、格子へ丸める
     for (const k of p.knocks) if (k.unit.alive) knockback(k.unit, k.unit.x, k.unit.y - k.dir, k.dist, battle.map, battle.objects);
+    // 持ち場の鬼は、仕掛けた場所へ歩いて戻る
+    for (const k of p.knocks) returnToPost(battle, k.unit);
   }
   for (const p of plans) for (const h of p.heals) if (h.unit.alive) h.unit.hp = Math.min(h.unit.maxHp, h.unit.hp + h.amount);
   for (const p of plans) {

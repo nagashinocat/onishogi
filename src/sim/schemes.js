@@ -270,6 +270,17 @@ export function initSchemePosts(battle) {
   }
 }
 
+// 持ち場の鬼が吹っ飛ばされたら（吹っ飛ばし技・陣形技）、仕掛けた場所へ歩いて戻る。
+// 道（route）の先頭を場所にするだけ：battle.js の移動は route を先に見る（回り道は navigation.js）。隠れるのは tickPosts のまま。
+// 場所（battle.schemePlaces）は変わらない。持ち場のない鬼には何もしない
+export function returnToPost(battle, u) {
+  if (!u.post || !u.alive) return;
+  const place = battle.schemePlaces?.[u.team]?.[u.post.scheme];
+  if (!place) return;
+  u.route = [{ x: place.x, y: place.y }];
+  u.routeProg = null;
+}
+
 // 持ち場を離れる（計略の発動のとき）
 function leavePost(u) {
   u.post = null;

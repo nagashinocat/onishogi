@@ -12,8 +12,12 @@
 // 出さない鬼：倒れた・攻撃力のない（ヒーラー・軍師）・仕掛ける計略の持ち場（post）にいる・待ち伏せ中（holdUntil）・詠唱中（busyUntil）・よろけ中。
 // きっかけ（回転斬りの敵の数・盾押しの正面の敵・強射の狙い）には、その軍から見えている敵（visibleEnemyIds）だけを数える。
 // 当たる相手は、回転斬り・盾押しは範囲にいる敵全員（見えなくても当たる。見えない敵への当たりを描かないのは画面の側）、強射は狙った敵。
-// 盾押しの「味方が攻撃された」は、味方の lastEnemyHitAt（applyUnitHits が敵からの一撃で入れる）が直近 allyRecentTicks 刻み以内。
+// 盾押しは、正面（前 0〜hitReach・横 halfWidth 以内）に見えている敵がいるときだけ出す（いなければ出さない：踏みこまない・待ち時間も使わない）。
+// きっかけは、すぐ前（前 0〜frontReach）に見えている敵、または 2m 以内の味方（自分は除く）が直近 allyRecentTicks 刻み以内に敵から攻撃された
+// （味方の lastEnemyHitAt：applyUnitHits が敵からの一撃で入れる）。
 // 攻撃されたことは見えない敵からでも自軍に分かる（attack の出来事は名前だけ見せる）ので、隠れた情報は漏れない。
+// よろけ（root）は動きだけを止める（ふつうの攻撃はできる）。残っているよろけより短くはしない。
+// 持ち場（post）の鬼が吹っ飛ばされたら、隠れたまま仕掛けた場所へ歩いて戻る（schemes.js の returnToPost）。
 // 向き（前）は自軍から見た向き（赤 +y、青 -y）。決定性のため + - * / と Math.sqrt/min/max/abs だけを使う。
 
 import { AUTO_SKILLS as C } from './constants.js';
@@ -22,6 +26,7 @@ import { applyUnitHits, damage, effectiveRange, fortInReach } from './combat.js'
 import { addEffect } from './modifiers.js';
 import { knockback } from './movement.js';
 import { attackChoice } from './stances.js';
+import { returnToPost } from './schemes.js';
 import { visibleEnemyIds } from './visibility.js';
 
 export const AUTO_SKILL_NAMES = Object.freeze({ spin: '回転斬り', shove: '盾押し', powerShot: '強射' });
@@ -73,11 +78,14 @@ function plan(battle, u, skill, seen, units) {
     const allyHit = units.some((a) => a.alive && a.team === u.team && a.id !== u.id && dist(u, a) <= c.allyRadius
       && tick - (a.lastEnemyHitAt ?? -Infinity) <= c.allyRecentTicks);
     if (!front && !allyHit) return null;
-    const d = forward(u.team);
-    const hits = enemies.filter((e) => {
+    const box = enemies.filter((e) => {
       const { f, l } = frontOf(u, e);
       return f >= 0 && f <= c.hitReach && l <= c.halfWidth;
-    }).map((e) => ({ to: e, amount: baseHit(u, e, map) * c.damageMul }));
+    });
+    // 正面に見えている敵がいなければ出さない
+    if (!box.some((e) => seen.has(e.id))) return null;
+    const d = forward(u.team);
+    const hits = box.map((e) => ({ to: e, amount: baseHit(u, e, map) * c.damageMul }));
     // 前へ押す：中心を相手の真後ろ（自軍の側へ 1m）に置くと、knockback はまっすぐ前へ飛ばす
     const knocks = hits.map((h) => ({ unit: h.to, fromX: h.to.x, fromY: h.to.y - d, dist: c.knockbackDist }));
     return { skill, unit: u, hits, knocks, stagger: c.staggerTicks, step: { fromX: u.x, fromY: u.y - d, dist: c.stepDist } };
@@ -123,11 +131,17 @@ export function resolveAutoSkills(battle) {
   const knocks = plans.flatMap((p) => p.knocks.map((k) => ({ ...k, by: p.unit })));
   knocks.sort((a, b) => a.unit.id - b.unit.id || a.by.slot - b.by.slot);
   for (const k of knocks) if (k.unit.alive) knockback(k.unit, k.fromX, k.fromY, k.dist, battle.map, battle.objects);
+  // 持ち場の鬼は、仕掛けた場所へ歩いて戻る
+  for (const k of knocks) returnToPost(battle, k.unit);
   // 4. 盾押しの踏みこみ
   for (const p of plans) if (p.step && p.unit.alive) knockback(p.unit, p.step.fromX, p.step.fromY, p.step.dist, battle.map, battle.objects);
   // 5. よろけ（いちばん長いもの）
   const stagger = new Map();
   for (const p of plans) for (const h of p.hits) stagger.set(h.to, Math.max(stagger.get(h.to) ?? 0, p.stagger));
-  for (const [e, ticks] of stagger) if (e.alive) addEffect(e, 'root', 1, tick + 1 + ticks, STAGGER_SRC);
+  for (const [e, ticks] of stagger) {
+    if (!e.alive) continue;
+    const left = (e.effects ?? []).find((x) => x.source === STAGGER_SRC && x.kind === 'root');
+    addEffect(e, 'root', 1, Math.max(tick + 1 + ticks, left ? left.untilTick : -Infinity), STAGGER_SRC);
+  }
   return fired;
 }

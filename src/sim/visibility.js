@@ -55,7 +55,7 @@ const teamOfUnit = (battle, id) => battle.units.find((u) => u.id === id)?.team;
 //   - 物（object）：敵の罠を置いたことは出さない。踏まれた・柵・旗は見せる
 //   - 攻撃・撃破（attack / kill）：自分の鬼が見えない敵から受けたものは、当たったことだけ
 //   - 吹っ飛ばし技（autoSkill）：技を出した鬼が見えるなら全部。見えなければ、自分の鬼への当たり（hits）があれば名前だけ、なければ出さない。
-//     自軍の技でも hits には見えない敵が入ることがある（回転斬り・盾押しは範囲の敵全員に当たる）：画面は visibleEnemyIds にない敵への当たりを描かない
+//     自軍の技でも hits には見えない敵が入ることがある（回転斬り・盾押しは範囲の敵全員に当たる）：画面は visibleHits で、見えない敵への当たりを除いてから描く
 //   - 必殺技（ultimate）：戦場の天使は、よみがえった鬼が見えるときだけ場所も
 //   - そのほか（薬など、地面に見えるもの）：見せる
 export function eventVisibleTo(event, team, battle) {
@@ -80,4 +80,13 @@ export function eventVisibleTo(event, team, battle) {
     return visibleEnemyIds(battle, team).has(event.revived) ? FULL : NAME_ONLY;
   }
   return FULL;
+}
+
+// 吹っ飛ばし技の出来事（autoSkill）の当たりのうち、team に描いてよいもの。
+// 自軍の技は、team から見えない敵への当たりを除く（回転斬り・盾押しは範囲の敵全員に当たるので）。敵の技の当たりは自分の鬼なので全部
+export function visibleHits(event, team, battle) {
+  const hits = Array.isArray(event?.hits) ? event.hits : [];
+  if (event.team !== team) return hits.slice();
+  const seen = visibleEnemyIds(battle, team);
+  return hits.filter((h) => seen.has(h.to));
 }

@@ -194,7 +194,8 @@ export const AUTO_SKILLS = deepFreeze({
   // 回転斬り：まわり triggerRadius に（見えている）敵が triggerCount 体以上で出る。まわり radius の敵全員に当て、外へ knockbackDist
   spin: { role: 'melee', triggerRadius: 2, triggerCount: 2, radius: 2.5, damageMul: 0.6, knockbackDist: 3, cooldownTicks: 160, staggerTicks: 6 },
   // 盾押し：allyRadius 以内の味方（自分は除く）が直近 allyRecentTicks 刻みに敵の攻撃を受けた、または前 0〜frontReach・横 halfWidth 以内に
-  // 見えている敵がいるときに出る。前へ stepDist 踏みこみ、正面（前 0〜hitReach・横 halfWidth 以内）の敵を前へ knockbackDist 押し返す
+  // 見えている敵がいるときに出る。ただし正面（前 0〜hitReach・横 halfWidth 以内）に見えている敵がいなければ出さない（待ち時間も使わない）。
+  // 前へ stepDist 踏みこみ、正面の敵を前へ knockbackDist 押し返す
   shove: {
     role: 'balance', allyRadius: 2, allyRecentTicks: 20, frontReach: 1.5, halfWidth: 1, stepDist: 1.5, hitReach: 2.5,
     damageMul: 0.5, knockbackDist: 4, cooldownTicks: 200, staggerTicks: 10,

@@ -6,7 +6,7 @@ import { AUTO_SKILLS as A } from '../src/sim/constants.js';
 import { damage } from '../src/sim/combat.js';
 import { passableFor } from '../src/sim/maps.js';
 import { AUTO_SKILL_NAMES, resolveAutoSkills } from '../src/sim/autoSkills.js';
-import { eventVisibleTo } from '../src/sim/visibility.js';
+import { eventVisibleTo, visibleEnemyIds, visibleHits } from '../src/sim/visibility.js';
 import { withPotions } from './helpers.js';
 
 const SLOTS = ['melee', 'melee', 'melee', 'balance', 'balance', 'balance', 'ranged', 'ranged', 'ranged', 'healer'];
@@ -24,6 +24,7 @@ const live = (x, px, py) => { x.atk = x.atk0; x.holdUntil = 0; put(x, px, py); r
 const target = (x, px, py) => { put(x, px, py); return x; };
 const stag = (x) => x.effects.filter((e) => e.source === 'auto:stagger');
 const evs = (b, skill) => b.events.filter((e) => e.type === 'autoSkill' && (!skill || e.skill === skill));
+const dist = (a, b) => Math.sqrt((a.x - b.x) ** 2 + (a.y - b.y) ** 2);
 const close = (a, b, msg) => assert.ok(Math.abs(a - b) < 1e-9, `${msg}: ${a} vs ${b}`);
 
 test('AUTO_SKILLS：17章の数値と名前', () => {
@@ -112,11 +113,12 @@ test('盾押し：すぐ前1.5mの敵で出て、前へ1.5m踏みこみ、正面
   }
 });
 
-test('盾押し：後ろの敵ではでない。2m以内の味方が直近に敵から攻撃されたら出る（自分の被弾・古い被弾は数えない）', () => {
+test('盾押し：後ろの敵ではでない。2m以内の味方が直近に敵から攻撃され、正面（前2.5m・幅2m）に見えている敵がいれば出る（自分の被弾・古い被弾は数えない）', () => {
   const b = mk();
   const sh = live(u(b, 'red', 3), 10, 20);
   target(u(b, 'blue', 0), 10, 19);
-  assert.equal(resolveAutoSkills(b).size, 0, '後ろの敵');
+  const e = target(u(b, 'blue', 1), 10, 22); // 前 2m：すぐ前（1.5m）ではないが、正面の範囲
+  assert.equal(resolveAutoSkills(b).size, 0, '後ろの敵・2m前の敵だけ');
   sh.lastEnemyHitAt = b.tick;
   assert.equal(resolveAutoSkills(b).size, 0, '自分の被弾');
   const ally = target(u(b, 'red', 4), 11.5, 20);
@@ -125,6 +127,23 @@ test('盾押し：後ろの敵ではでない。2m以内の味方が直近に敵
   ally.lastEnemyHitAt = b.tick - A.shove.allyRecentTicks;
   assert.deepEqual([...resolveAutoSkills(b)], [sh.id]);
   assert.equal(sh.y, 21.5, '前へ踏みこむ');
+  assert.equal(e.y, 26, '正面の敵を押し返す');
+});
+
+test('盾押し：味方が攻撃されても、正面に見えている敵がいなければ出ない（踏みこまない・待ち時間も使わない）', () => {
+  const b = mk();
+  const sh = live(u(b, 'red', 3), 10, 20);
+  const ally = target(u(b, 'red', 4), 11.5, 20);
+  ally.lastEnemyHitAt = b.tick;
+  target(u(b, 'blue', 0), 12.5, 20.5); // 味方のそばの敵（正面の外）
+  const hidden = target(u(b, 'blue', 1), 10, 22); // 正面だが見えない
+  hidden.hiddenRadius = 0.5;
+  const hp = hidden.hp;
+  assert.equal(resolveAutoSkills(b).size, 0);
+  assert.deepEqual([sh.x, sh.y], [10, 20]);
+  assert.equal(sh.autoSkillReadyAt ?? 0, 0);
+  assert.equal(hidden.hp, hp);
+  assert.equal(evs(b, 'shove').length, 0);
 });
 
 test('盾押し：見えない敵は「すぐ前の敵」のきっかけにならない', () => {
@@ -253,4 +272,78 @@ test('出来事 autoSkill の見え方：自軍は全部、見えている敵の
   m.hiddenRadius = 0.5;
   assert.deepEqual(eventVisibleTo(ev, 'red', b), { show: true, coords: false });
   assert.deepEqual(eventVisibleTo({ ...ev, hits: [] }, 'red', b), { show: false, coords: false });
+});
+
+test('持ち場の鬼が吹っ飛ばされたら、隠れたまま持ち場へ歩いて戻る（場所は変わらない・鏡写し）', () => {
+  const POST = withPotions({
+    slots: ['melee', 'melee', 'balance', 'balance', 'ranged', 'ranged', 'ranged', 'healer', 'melee', 'balance'],
+    formation: presetFormation('gyorin'), general: 2, strategist: 9,
+    schemes: [{ id: 'kakei', slots: [4, 5, 6], at: { dx: 0, dy: 15 } }],
+  });
+  const b = createBattle({ seed: 1, mapId: 'heigen', red: POST, blue: POST });
+  const park = (x) => {
+    x.atk = 0; x.holdUntil = Infinity;
+    if (x.team === 'red') put(x, 0.5 + x.slot * 2, 0.5); else put(x, 19.5 - x.slot * 2, 39.5);
+  };
+  const posted = (team) => b.units.filter((x) => x.team === team && x.post);
+  const others = b.units.filter((x) => !x.post);
+  const atk = new Map(others.map((x) => [x.id, x.atk]));
+  others.forEach(park);
+  const mirror = () => {
+    for (let k = 0; k < 10; k++) {
+      const r = u(b, 'red', k);
+      const bl = u(b, 'blue', k);
+      assert.ok(bl.x === 20 - r.x && bl.y === 40 - r.y && bl.hp === r.hp, `tick ${b.tick} slot ${k}`);
+    }
+  };
+  for (let t = 0; t < 200; t++) { stepBattle(b, {}); mirror(); }
+  const place = { ...b.schemePlaces.red[0] };
+  const placeBlue = { ...b.schemePlaces.blue[0] };
+  for (const x of posted('red')) assert.ok(dist(x, place) <= 1.5, '着いている');
+  // 敵の近接が持ち場のそば（戦場の中央の側）で回転斬り（両軍とも鏡写しに）。持ち場の鬼は自軍の側へ飛ばされる
+  const sb = u(b, 'blue', 8);
+  const sr = u(b, 'red', 8);
+  sb.atk = atk.get(sb.id); sb.holdUntil = 0; put(sb, place.x, place.y + 1.5);
+  sr.atk = atk.get(sr.id); sr.holdUntil = 0; put(sr, 20 - place.x, 40 - place.y - 1.5);
+  stepBattle(b, {});
+  mirror();
+  assert.equal(evs(b, 'spin').length, 2);
+  const away = Math.max(...posted('red').map((x) => dist(x, place)));
+  assert.ok(away > 2, `吹っ飛ばされた ${away}`);
+  park(sb); park(sr);
+  for (let t = 0; t < 120; t++) {
+    stepBattle(b, {});
+    mirror();
+    const seen = visibleEnemyIds(b, 'blue');
+    for (const x of posted('red')) assert.ok(!seen.has(x.id), `tick ${b.tick} 見えた`);
+  }
+  for (const x of posted('red')) assert.ok(dist(x, place) <= 1.5, `戻った ${dist(x, place)}`);
+  assert.deepEqual(b.schemePlaces.red[0], place);
+  assert.deepEqual(b.schemePlaces.blue[0], placeBlue);
+  assert.ok(posted('red').every((x) => x.post && x.holdUntil > b.tick));
+});
+
+test('visibleHits：自軍の技の当たりから、見えない敵への当たりを除く（敵の技の当たりは自分の鬼なので全部）', () => {
+  const b = mk();
+  live(u(b, 'red', 0), 10, 20);
+  target(u(b, 'blue', 3), 10, 21);
+  target(u(b, 'blue', 4), 11, 20);
+  const hidden = target(u(b, 'blue', 5), 9, 20);
+  resolveAutoSkills(b);
+  const ev = evs(b, 'spin')[0];
+  assert.equal(ev.hits.length, 3);
+  hidden.hiddenRadius = 0.5;
+  assert.deepEqual(visibleHits(ev, 'red', b).map((h) => h.to).sort(), [u(b, 'blue', 3).id, u(b, 'blue', 4).id].sort());
+  assert.equal(visibleHits(ev, 'blue', b).length, 3);
+});
+
+test('よろけ：残っているよろけより短い技が当たっても、短くならない', () => {
+  const b = mk();
+  live(u(b, 'red', 0), 10, 20);
+  const e1 = target(u(b, 'blue', 3), 10, 21);
+  target(u(b, 'blue', 4), 11, 20);
+  e1.effects.push({ kind: 'root', value: 1, untilTick: b.tick + 50, source: 'auto:stagger' });
+  e1.effects = e1.effects.filter((x) => x.source !== 'auto:stagger' || x.untilTick === b.tick + 50);
+  resolveAutoSkills(b);
+  assert.deepEqual(stag(e1).map((x) => x.untilTick), [b.tick + 50]);
 });
