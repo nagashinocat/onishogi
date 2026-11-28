@@ -37,7 +37,7 @@ test('遊び方：数字はシミュレーションの決まりと同じ', () =>
 });
 
 test('遊び方：各ページは短く（4行まで・1行21字まで＝390pxの画面で1行に収まる）、図の種類がある', () => {
-  assert.ok(HOWTO_PAGES.length >= 6 && HOWTO_PAGES.length <= 12);
+  assert.ok(HOWTO_PAGES.length >= 6 && HOWTO_PAGES.length <= 14); // 14 個の点が 390px の画面に収まる（24px ずつ）
   for (const p of HOWTO_PAGES) {
     assert.ok(p.title && p.title.length <= 12, p.title);
     assert.ok(p.lines.length >= 1 && p.lines.length <= 4, p.title);
@@ -69,4 +69,14 @@ test('遊び方：遊んでいて引っかかる決まりを、そのまま書�
   assert.ok(sch.includes('毒と火薬は1体まで'));
   // 将：ヒーラーは将にできない
   assert.ok(pageText('将と軍師').includes('ヒーラーは将にできません'));
+});
+
+test('遊び方：計画7の地形（深い川・浅瀬・橋・坂・茂み）と城攻め（城壁・門）のページがある', async () => {
+  const { TERRAIN_RULES } = await import('../../src/sim/constants.js');
+  const t = pageText('地形');
+  for (const w of ['深い川', '浅瀬', '橋', '落', '坂', '茂み', `${TERRAIN_RULES.bushSightRange}m`]) assert.ok(t.includes(w), `地形に「${w}」がない`);
+  const c = pageText('城攻め');
+  for (const w of ['城壁', '門', `${TERRAIN_RULES.gateHp}`]) assert.ok(c.includes(w), `城攻めに「${w}」がない`);
+  assert.equal(HOWTO_PAGES.find((p) => p.title === '地形').part, '戦闘');
+  assert.equal(HOWTO_PAGES.at(-1).title, '勝ち方');
 });

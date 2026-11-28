@@ -1,6 +1,6 @@
 // 遊び方のページ（文と図の種類）。数字はシミュレーションの決まりから作る。図は screens/howto.js が描く。
 import {
-  MOVE_ORDER_COOLDOWN, TICKS_PER_SEC, TIME_LIMIT_TICKS, ULTIMATE_RULES, RALLY_DURATION, RALLY_COOLDOWN,
+  MOVE_ORDER_COOLDOWN, TICKS_PER_SEC, TIME_LIMIT_TICKS, ULTIMATE_RULES, RALLY_DURATION, RALLY_COOLDOWN, TERRAIN_RULES,
 } from '../../../src/sim/constants.js';
 
 const MOVE_SEC = MOVE_ORDER_COOLDOWN / TICKS_PER_SEC;
@@ -96,6 +96,23 @@ export const HOWTO_PAGES = Object.freeze([
       '「陣形技」を押すと、技のカードが並ぶ。',
       '陣形ボーナスごとに1回ずつ使えます。',
       '陣形がくずれると使えません。',
+    ],
+  },
+  {
+    part: '戦闘', title: '地形', art: 'terrain',
+    lines: [
+      '深い川は橋で渡る。浅瀬は渡れるが遅い。',
+      '橋は爆弾・落石・火計で落とせる。',
+      '坂の上から下への近接攻撃は強い。',
+      `茂みの中は${TERRAIN_RULES.bushSightRange}mより遠くから見えない。`,
+    ],
+  },
+  {
+    part: '戦闘', title: '城攻め', art: 'castle',
+    lines: [
+      '城攻めの砦は城壁の中。入り口は門だけ。',
+      '自分の門は通れる。敵の門は叩いて壊す。',
+      `門の体力は${TERRAIN_RULES.gateHp}。壊れたらだれでも通れる。`,
     ],
   },
   {

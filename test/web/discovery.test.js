@@ -265,7 +265,8 @@ test('隠れたカードはどれも見つけられる', () => {
   // 隠れた計略：どこかのステージの敵が使う（見る・クリアで覚える）か、ステージのほうび
   const used = new Set(STAGES.flatMap((st) => st.enemy.schemes.map((s) => s.id)));
   const rewards = new Set(Object.values(STAGE_REWARDS));
-  assert.deepEqual(Object.keys(STAGE_REWARDS).sort(), STAGES.map((s) => s.id).sort());
+  // 其の一〜五はほうびがある（其の六・城攻めのころには、隠れた計略はもうすべて覚えている）
+  assert.deepEqual(Object.keys(STAGE_REWARDS).sort(), STAGES.slice(0, 5).map((s) => s.id).sort());
   for (const c of CARD_CATALOG.filter((x) => x.kind === 'scheme' && !x.basic)) {
     assert.ok(used.has(c.id) || rewards.has(c.id), `計略 ${c.name} を覚える方法がない`);
   }
@@ -281,7 +282,7 @@ test('隠れたカードはどれも見つけられる', () => {
 });
 
 test('ほうびの計略は1回目のクリアで覚える（全部のステージ）', () => {
-  for (const st of STAGES) {
+  for (const st of STAGES.filter((x) => Object.hasOwn(STAGE_REWARDS, x.id))) {
     assert.ok(discoveriesFromStageClear(st).some((c) => c.id === STAGE_REWARDS[st.id]), st.id);
     assert.ok(unlockedSchemes().includes(STAGE_REWARDS[st.id]));
   }

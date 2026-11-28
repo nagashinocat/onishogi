@@ -7,10 +7,12 @@
 //  fresh … 見つけた記録を消してから（「新発見！」の確認用）
 //  found … 見つけたことにするカード（kind:id をカンマ区切り）
 //  army=rich … 自分の軍を、陣形ボーナスがたくさん成立する並びにする（開戦エフェクトの確認用）
-// ステージ（Task 7）ができたら &stage=... もここで受ける。
+//  stage=N … ステージ N の敵軍と台本で（自分は最初の軍）。team=blue なら同じ軍を点対称にして青から見る
 import { showScreen } from '../router.js';
 import { forgetDiscovered, discover } from '../game/discovery.js';
 import { presetFormation } from '../../../src/sim/formations.js';
+import { STAGES } from '../game/stages.js';
+import { newArmy } from '../game/strategyModel.js';
 
 const potionsFor = (slots, strategist, kinds = {}) => slots.map((r, i) => (r === 'healer' && i !== strategist ? kinds[i] ?? 'heal' : null));
 
@@ -62,6 +64,21 @@ export function mount(query) {
   }
   const myTeam = query.get('team') === 'blue' ? 'blue' : 'red';
   const enemy = myTeam === 'red' ? 'blue' : 'red';
+  const stage = query.get('stage') ? STAGES[Number(query.get('stage')) - 1] : null;
+  if (stage) {
+    // 台本は青の座標。自分が青なら、敵（ステージの軍）は赤にいるので移動だけ点対称にする
+    const script = enemy === 'blue' ? stage.script : mirror(stage.script);
+    showScreen('battle', {
+      setup: { seed: Number(query.get('seed') || 1), mapId: stage.mapId, [myTeam]: newArmy(), [enemy]: stage.enemy },
+      myTeam,
+      cpuScript: script,
+      autoOrders: query.get('auto') ? [{ tick: 0, kind: 'move', ...(myTeam === 'red' ? { x: 10, y: 38 } : { x: 10, y: 2 }) }] : undefined,
+      fastForward: Number(query.get('tick') || 0),
+      paused: !!query.get('pause'),
+      onReady: ({ loop, scene }) => { window.__loop = loop; window.__scene = scene; window.__ready = true; },
+    });
+    return;
+  }
   const setup = { seed: Number(query.get('seed') || 5), mapId: query.get('map') || 'heigen', [myTeam]: query.get('army') === 'rich' ? DEMO_RICH : DEMO_MINE, [enemy]: DEMO_ENEMY };
   if (query.get('bad')) setup[enemy] = null; // 失敗したときの画面の確認用
   showScreen('battle', {

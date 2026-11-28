@@ -79,7 +79,9 @@ const PLACE_NOTES = {
   kagemusha: 'ここに、にせものの将旗を立てます',
   sakamogi: 'ここに横向きの柵を立てて、道をふさぎます',
   hazeru: 'ここに横向きの柵を立てて、道をふさぎます',
-  mizuzeme: '川の水を流します（効きめは川の中の敵に）',
+  mizuzeme: '川の水を流します（効きめは浅瀬の中の敵に）',
+  rakuseki: '岩を落とします。木の橋の上なら、橋もこわせます',
+  kakei: 'ここを燃やします。木の橋の上なら、橋も焼けます',
 };
 export const schemePlaceNote = (id) => (Object.hasOwn(PLACE_NOTES, id) ? PLACE_NOTES[id] : null);
 
