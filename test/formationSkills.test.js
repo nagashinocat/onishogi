@@ -389,10 +389,12 @@ for (const mapId of ['heigen', 'tanimichi', 'kawa']) {
 
 test('鏡写しのファズ：乱数の軍と指示（陣形技を両軍とも乱数で）で、毎刻み点対称・受け付けも同じ', () => {
   let ok = 0;
+  const fired = new Set();
   for (const mapId of Object.keys(MAPS)) {
     for (let n = 0; n < 6; n++) {
       const rng = createRng(31000 + n * 7 + mapId.charCodeAt(2));
-      const a = fuzzArmy(rng);
+      // 半分は乱数の軍、半分は亀甲・一斉射・突進なども成り立つ試験用の軍（乱数の陣形ではまれなので）
+      const a = n % 2 === 0 ? fuzzArmy(rng) : [T, P, I][(n >> 1) % 3];
       const redOrders = fuzzOrders(rng, a, TIME_LIMIT_TICKS);
       const blueOrders = mirrorOrders(redOrders);
       const b = createBattle({ seed: n, mapId, red: a, blue: a });
@@ -401,11 +403,14 @@ test('鏡写しのファズ：乱数の軍と指示（陣形技を両軍とも�
         const { accepted } = stepBattle(b, { red: redOrders.filter((o) => o.tick === t), blue: blueOrders.filter((o) => o.tick === t) });
         const st = (team) => accepted.filter((x) => x.team === team).map((x) => x.status);
         assert.deepEqual(st('blue'), st('red'), `${mapId} #${n} t${t}`);
-        ok += accepted.filter((x) => x.team === 'red' && x.order.kind === 'formationSkill' && x.status === 'ok').length;
+        for (const x of accepted) {
+          if (x.team === 'red' && x.order.kind === 'formationSkill' && x.status === 'ok') { ok++; fired.add(x.order.skill); }
+        }
         checkMirror(b, `${mapId} #${n} t${t}`);
       }
       assert.equal(b.result.winner, 'draw', `${mapId} #${n}`);
     }
   }
   assert.ok(ok >= 10, `受け付けた陣形技 ${ok}`);
+  for (const id of ['tatemusou', 'phalanx', 'twoman', 'yarabusuma', 'yumishu', 'teppeki', 'ittoppa', 'yuugeki']) assert.ok(fired.has(id), `ファズで使われた: ${id}`);
 });
