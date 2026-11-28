@@ -4,10 +4,7 @@ import { createBattle, stepBattle } from '../../../src/sim/battle.js';
 import { newArmy, applyPreset, setRole, setGeneral } from './strategyModel.js';
 import { createCpu } from './cpu.js';
 
-// 近接3・バランス3・遠距離2・ヒーラー2、魚鱗（ステージの手ごたえを測る基準の軍。いまの newArmy は隠れた計略がそろわないよう組みかえてあるので、ここでは役職を決めなおす）
-const START = newArmy();
-const base = ['melee', 'melee', 'melee', 'balance', 'balance', 'balance', 'ranged', 'ranged', 'healer', 'healer']
-  .reduce((a, r, i) => setRole(a, i, r), START);
+const base = newArmy(); // 近接3・バランス3・遠距離2・ヒーラー2、魚鱗
 
 // 弓を増やした軍：近接1体と、バランス1体を遠距離に
 const archers = setRole(setRole(base, 0, 'ranged'), 3, 'ranged');
@@ -16,7 +13,6 @@ const brawlers = setRole(setRole(setRole(base, 3, 'melee'), 5, 'melee'), 6, 'mel
 
 export const PLAYER_ARMIES = Object.freeze([
   { id: 'default', name: '最初の軍（魚鱗）', army: base },
-  { id: 'start', name: 'はじめて開いた作戦画面の軍（魚鱗）', army: START },
   { id: 'kakuyoku', name: '最初の軍（鶴翼）', army: applyPreset(base, 'kakuyoku') },
   { id: 'houen', name: '最初の軍（方円）', army: applyPreset(base, 'houen') },
   { id: 'archers', name: '弓多め（魚鱗）', army: archers },

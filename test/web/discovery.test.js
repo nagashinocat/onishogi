@@ -15,8 +15,7 @@ import { FORMATION_BONUS_NAMES } from '../../src/sim/formationBonuses.js';
 import { FORMATION_PRESETS } from '../../src/sim/formations.js';
 import { ULTIMATES } from '../../src/sim/ultimates.js';
 import { STAGES } from '../../web/src/game/stages.js';
-import { setStrategist, setRole, setPotion } from '../../web/src/game/strategyModel.js';
-import { classicArmy as newArmy } from './classicArmy.js';
+import { newArmy, setStrategist, setRole, setPotion } from '../../web/src/game/strategyModel.js';
 import { createBattle, stepBattle } from '../../src/sim/battle.js';
 import { presetFormation } from '../../src/sim/formations.js';
 import { cardArtSvg, cardIconSvg } from '../../web/src/ui/cardArt.js';
@@ -28,9 +27,11 @@ beforeEach(() => {
 });
 
 const BASIC = {
-  scheme: ['kakei', 'rakuseki', 'toki', 'enmaku', 'otoshiana'],
+  scheme: ['kakei', 'rakuseki', 'toki', 'enmaku', 'otoshiana', 'sakamogi', 'kishuu', 'fukuhei', 'mizuzeme', 'kagemusha'],
   generalBonus: ['kogun', 'ikki', 'yuumou', 'jintou', 'hitonowa'],
 };
+
+const bombArmy = () => setStrategist(setPotion(newArmy(), 8, 'bomb'), 9);
 
 test('カードの一覧は、計略・将ボーナス・陣形ボーナス・必殺技・名前つき陣形をすべてふくむ', () => {
   const ids = (kind) => CARD_CATALOG.filter((c) => c.kind === kind).map((c) => c.id).sort();
@@ -58,27 +59,26 @@ test('基本のカードは最初から見える', () => {
   for (const id of ['tatemusou', 'twoman', ...Object.keys(FORMATION_PRESETS).map((p) => `preset:${p}`)]) assert.equal(isKnown('formationBonus', id), true, id);
   for (const u of Object.values(ULTIMATES)) assert.equal(isKnown('ultimate', u.id), true);
   for (const id of Object.keys(FORMATION_PRESETS)) assert.equal(isKnown('formation', id), true);
-  for (const id of ['kishuu', 'fukuhei', 'sakamogi', 'mizuzeme', 'bakudan']) assert.equal(isKnown('scheme', id), false, id);
+  for (const id of ['bakudan', 'dokuen', 'mahi', 'dokuana', 'hazeru']) assert.equal(isKnown('scheme', id), false, id); // 隠れた計略は薬の組み合わせの5つだけ
   for (const id of ['senpuku', 'shikaku', 'kyuso']) assert.equal(isKnown('generalBonus', id), false, id);
   for (const id of ['phalanx', 'yarabusuma']) assert.equal(isKnown('formationBonus', id), false, id);
   assert.deepEqual(unlockedSchemes().sort(), [...BASIC.scheme].sort());
-  assert.deepEqual(knownCount(), { known: 5 + 5 + 10 + 4 + 8, total: CARD_CATALOG.length });
+  assert.deepEqual(knownCount(), { known: 10 + 5 + 10 + 4 + 8, total: CARD_CATALOG.length });
 });
 
 test('隠れた計略は作戦画面で選べない', () => {
-  // 近接3・バランス3・弓2・ヒーラー2、軍師はヒーラー（落石・奇襲・伏兵がそろう）
-  let army = newArmy();
-  army = setStrategist(army, 9);
+  // 近接3・バランス3・弓2・ヒーラー2（片方は火薬）、軍師はヒーラー（落石・爆弾投擲がそろう）
+  const army = bombArmy();
   const cards = strategySchemeCards(army, 'heigen');
   assert.equal(cards.length, Object.keys(SCHEMES).length);
   const byId = Object.fromEntries(cards.map((c) => [c.id, c]));
-  assert.equal(byId.kishuu.known, false);
-  assert.equal(byId.kishuu.usable, false);
+  assert.equal(byId.bakudan.known, false);
+  assert.equal(byId.bakudan.usable, false);
   assert.equal(byId.rakuseki.known, true);
   assert.equal(byId.rakuseki.usable, true);
   // 見つけたあとは選べる
-  discover('scheme', 'kishuu');
-  assert.equal(strategySchemeCards(army, 'heigen').find((c) => c.id === 'kishuu').usable, true);
+  discover('scheme', 'bakudan');
+  assert.equal(strategySchemeCards(army, 'heigen').find((c) => c.id === 'bakudan').usable, true);
   // 軍師がいないと、見つけていても選べない
   assert.equal(strategySchemeCards(newArmy(), 'heigen').find((c) => c.id === 'rakuseki').usable, false);
 });
@@ -149,20 +149,20 @@ test('相手の陣形ボーナスでは見つからない', () => {
 });
 
 test('見つけていない計略は作戦の軍から外す（前の記録の軍）', () => {
-  let army = setStrategist(newArmy(), 9);
-  army = { ...army, schemes: [{ id: 'kishuu', slots: [0, 1] }, { id: 'otoshiana', slots: [3, 4] }] };
+  let army = bombArmy();
+  army = { ...army, schemes: [{ id: 'bakudan', slots: [6, 7, 8] }, { id: 'otoshiana', slots: [3, 4] }] };
   const r = withoutLockedSchemes(army);
   assert.deepEqual(r.army.schemes.map((s) => s.id), ['otoshiana']);
-  assert.deepEqual(r.removed, ['奇襲']);
+  assert.deepEqual(r.removed, ['爆弾投擲']);
   assert.equal(validateArmy(r.army).ok, true);
   assert.equal(withoutLockedSchemes(r.army).army, r.army); // 何も外さなければ同じ軍
-  discover('scheme', 'kishuu');
+  discover('scheme', 'bakudan');
   assert.deepEqual(withoutLockedSchemes(army).removed, []);
 });
 
 test('挑戦状を作るとき、見つけていない計略と、その指示は入らない', () => {
-  let army = setStrategist(newArmy(), 9);
-  army = { ...army, schemes: [{ id: 'kishuu', slots: [0, 1] }, { id: 'otoshiana', slots: [3, 4] }] };
+  let army = bombArmy();
+  army = { ...army, schemes: [{ id: 'bakudan', slots: [6, 7, 8] }, { id: 'otoshiana', slots: [3, 4] }] };
   const orders = [
     { tick: 0, kind: 'move', x: 10, y: 18 },
     { tick: 10, kind: 'scheme', scheme: 0, x: 10, y: 20 },
@@ -198,58 +198,58 @@ test('百発万中と戦場の天使のカードは、シミュレーション�
 });
 
 test('保存するとき、別のタブで見つけた記録を消さない', () => {
-  discover('scheme', 'kishuu');
+  discover('scheme', 'bakudan');
   // 別のタブが書いた記録
   const other = JSON.parse(storage.getItem('oni-gassen.discovered'));
-  storage.setItem('oni-gassen.discovered', JSON.stringify([...other, 'scheme:mizuzeme']));
-  discover('scheme', 'fukuhei');
+  storage.setItem('oni-gassen.discovered', JSON.stringify([...other, 'scheme:dokuen']));
+  discover('scheme', 'mahi');
   const saved = JSON.parse(storage.getItem('oni-gassen.discovered'));
-  assert.ok(saved.includes('scheme:mizuzeme') && saved.includes('scheme:kishuu') && saved.includes('scheme:fukuhei'));
+  assert.ok(saved.includes('scheme:dokuen') && saved.includes('scheme:bakudan') && saved.includes('scheme:mahi'));
 });
 
 test('敵の計略を見たら覚える（名前だけの出来事でも）', () => {
   const events = [
-    { tick: 3, type: 'scheme-cast', team: 'blue', id: 'fukuhei', hideCoords: true },
-    { tick: 3, type: 'scheme', team: 'blue', id: 'fukuhei', hideCoords: true },
-    { tick: 3, type: 'scheme-cast', team: 'red', id: 'kishuu' }, // 自分の計略では覚えない（そもそも使えない）
+    { tick: 3, type: 'scheme-cast', team: 'blue', id: 'hazeru', hideCoords: true },
+    { tick: 3, type: 'scheme', team: 'blue', id: 'hazeru', hideCoords: true },
+    { tick: 3, type: 'scheme-cast', team: 'red', id: 'bakudan' }, // 自分の計略では覚えない（そもそも使えない）
   ];
   const r = discoveriesFromTick({ events, battle: { tick: 3, units: [] }, myTeam: 'red' });
-  assert.deepEqual(r.map((c) => `${c.kind}:${c.id}`), ['scheme:fukuhei']);
-  assert.ok(unlockedSchemes().includes('fukuhei'));
-  assert.ok(!unlockedSchemes().includes('kishuu'));
+  assert.deepEqual(r.map((c) => `${c.kind}:${c.id}`), ['scheme:hazeru']);
+  assert.ok(unlockedSchemes().includes('hazeru'));
+  assert.ok(!unlockedSchemes().includes('bakudan'));
 });
 
 test('ステージをクリアすると、そのステージの敵の計略を覚える', () => {
   const s4 = STAGES.find((s) => s.id === 's4');
   const r = discoveriesFromStageClear(s4);
-  assert.deepEqual(r.map((c) => c.id).sort(), ['dokuana', 'fukuhei', 'kishuu']); // 火計は基本、毒落とし穴はほうび
+  assert.deepEqual(r.map((c) => c.id).sort(), ['dokuana']); // 伏兵・奇襲・火計は基本、毒落とし穴はほうび
   assert.ok(isStageReward(s4, cardOf('scheme', 'dokuana')));
-  assert.ok(!isStageReward(s4, cardOf('scheme', 'fukuhei')));
+  assert.ok(!isStageReward(s4, cardOf('scheme', 'kishuu')));
   assert.deepEqual(discoveriesFromStageClear(s4), []); // 2回目のクリアでは何ももらえない
-  assert.deepEqual(discoveriesFromStageClear(STAGES[0]).map((c) => c.id), ['kagemusha']); // 計略を使わないステージでもほうび
+  assert.deepEqual(discoveriesFromStageClear(STAGES[0]).map((c) => c.id), ['dokuen']); // 計略を使わないステージでもほうび
   assert.deepEqual(discoveriesFromStageClear(null), []);
 });
 
 test('見つけた記録は保存して読みなおせる', () => {
-  discover('scheme', 'sakamogi');
-  assert.match(storage.getItem('oni-gassen.discovered'), /scheme:sakamogi/);
+  discover('scheme', 'hazeru');
+  assert.match(storage.getItem('oni-gassen.discovered'), /scheme:hazeru/);
   useDiscoveryStorage(storage); // 読みなおし
   loadDiscovered();
-  assert.equal(isKnown('scheme', 'sakamogi'), true);
-  assert.equal(discover('scheme', 'sakamogi'), false);
+  assert.equal(isKnown('scheme', 'hazeru'), true);
+  assert.equal(discover('scheme', 'hazeru'), false);
   assert.equal(discover('scheme', 'no-such-scheme'), false);
   // 壊れた中身は無視する
   storage.setItem('oni-gassen.discovered', '{oops');
   useDiscoveryStorage(storage);
-  assert.equal(isKnown('scheme', 'sakamogi'), false);
+  assert.equal(isKnown('scheme', 'hazeru'), false);
 });
 
 test('保存できなくても例外を出さない（その場だけ覚える）', () => {
   const broken = { getItem() { throw new Error('denied'); }, setItem() { throw new Error('denied'); } };
   assert.doesNotThrow(() => useDiscoveryStorage(broken));
   assert.doesNotThrow(() => loadDiscovered());
-  assert.equal(discover('scheme', 'mizuzeme'), true);
-  assert.equal(isKnown('scheme', 'mizuzeme'), true);
+  assert.equal(discover('scheme', 'dokuana'), true);
+  assert.equal(isKnown('scheme', 'dokuana'), true);
   assert.doesNotThrow(() => saveDiscovered());
   assert.doesNotThrow(() => useDiscoveryStorage(null));
   assert.equal(discover('generalBonus', 'toka'), true);
@@ -335,12 +335,13 @@ test('回復1・毒1のヒーラー2体では毒煙はそろわない', () => {
   assert.ok(!discoveriesFromArmy(a).some((c) => c.id === 'dokuen'));
 });
 
-test('「どの鬼でも1体」の計略（影武者）：鬼が1体でもいれば見つかり、軍師だけでは見つからない', () => {
-  const only = (strategist) => ({ slots: ['melee'], potions: [null], strategist, schemes: [] });
-  assert.ok(!discoveriesFromArmy(only(0)).some((c) => c.id === 'kagemusha'));
-  assert.equal(isKnown('scheme', 'kagemusha'), false);
-  assert.ok(discoveriesFromArmy(only(null)).some((c) => c.id === 'kagemusha'));
-  assert.equal(isKnown('scheme', 'kagemusha'), true);
+test('役職だけで組める計略は最初から見えていて、作戦画面で新発見にならない', () => {
+  for (const id of ['sakamogi', 'kishuu', 'fukuhei', 'mizuzeme', 'kagemusha']) assert.equal(isKnown('scheme', id), true, id);
+  assert.deepEqual(discoveriesFromArmy(newArmy()), []); // 火薬も毒もない軍：隠れた計略はそろわない
+  // 隠れた計略はどれも薬の鬼が要る
+  for (const c of CARD_CATALOG.filter((x) => x.kind === 'scheme' && !x.basic)) {
+    assert.ok(Object.keys(SCHEMES[c.id].req).some((k) => ['bomb', 'poison'].includes(k)), c.id);
+  }
 });
 
 test('組み合わせで見つかる計略は、図鑑の数に反映される', () => {
