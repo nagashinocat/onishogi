@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { loadOniModels, createUnitViews, snapshotUnits } from '../render/units.js';
 import { createScene } from '../render/scene.js';
-import { displayToWorld } from '../render/sceneMath.js';
+import { displayToWorld, BATTLE_PITCH } from '../render/sceneMath.js';
 import { createEffects } from '../render/effects.js';
 import { createBattle, stepBattle } from '../../../src/sim/battle.js';
 import { presetFormation } from '../../../src/sim/formations.js';
@@ -182,7 +182,7 @@ export async function mount(root, query) {
   const models = await loadOniModels();
   const canvas = canvasFor(root);
   const viewTeam = query.get('team') === 'blue' ? 'blue' : 'red';
-  const sc = createScene(canvas, { mapId: query.get('map') || 'heigen', viewTeam });
+  const sc = createScene(canvas, { mapId: query.get('map') || 'heigen', viewTeam, pitch: query.get('real') ? BATTLE_PITCH : undefined }); // &real=1：戦闘画面と同じカメラ
   if ((query.get('mode') || 'gallery') === 'script') script(sc, models, query);
   else gallery(sc, models, query);
   window.__ready = true;

@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import { terrainAt, FORTS } from '../../../src/sim/maps.js';
 import { SCHEMES } from '../../../src/sim/schemes.js';
 import { ULTIMATES } from '../../../src/sim/ultimates.js';
-import { TICKS_PER_SEC } from '../../../src/sim/constants.js';
+import { TICKS_PER_SEC, POTIONS } from '../../../src/sim/constants.js';
 import { fromSim } from '../game/coords.js';
 import { displayToWorld } from './sceneMath.js';
 import { HIGH_HEIGHT, TEAM_COLORS } from './scene.js';
@@ -317,12 +317,12 @@ export function createEffects(target, viewTeam = 'red') {
     const c = document.createElement('canvas');
     const g0 = c.getContext('2d');
     g0.font = font;
-    const w = Math.ceil(g0.measureText(word).width) + 24;
+    const w = Math.ceil(g0.measureText(word).width) + 28;
     c.width = w; c.height = 68;
     const g = c.getContext('2d');
     g.font = font; g.textBaseline = 'middle'; g.lineJoin = 'round';
-    g.strokeStyle = '#fff'; g.lineWidth = 12; g.strokeText(word, 12, 36);
-    g.strokeStyle = POP_COLOR[word] ?? '#ff8a3c'; g.lineWidth = 6; g.strokeText(word, 12, 36);
+    g.strokeStyle = '#fff'; g.lineWidth = 17; g.strokeText(word, 14, 36);
+    g.strokeStyle = POP_COLOR[word] ?? '#ff8a3c'; g.lineWidth = 10; g.strokeText(word, 14, 36);
     g.fillStyle = '#fff'; g.fillText(word, 12, 36);
     const tx = new THREE.CanvasTexture(c);
     tx.colorSpace = THREE.SRGBColorSpace;
@@ -341,7 +341,11 @@ export function createEffects(target, viewTeam = 'red') {
     const lift = p.lift === 'chest' ? (u ? chestLift(u) : 0.9) + 0.35 : p.lift;
     const w = wpos(battle, p.x, p.y, lift);
     const jx = (rand() - 0.5) * 0.5;
-    const h = 0.95;
+    const tilt = (rand() - 0.5) * 0.5;
+    it.mat.rotation = tilt;
+    const popPx = 40; // 画面での高さ（文字そのものは約27px）：カメラの遠さによらず同じに見せる
+    const vh = renderer?.domElement?.clientHeight || 844;
+    const fovK = camera ? 2 * Math.tan((camera.fov * Math.PI) / 360) : 0.7;
     let age = 0;
     actors.push({
       update(dt) {
@@ -349,8 +353,10 @@ export function createEffects(target, viewTeam = 'red') {
         const q = age / POP_LIFE;
         if (q >= 1) { popSprites.put(it); return false; }
         const pop = q < 0.2 ? 0.5 + 0.8 * (q / 0.2) : q < 0.35 ? 1.3 - 0.3 * ((q - 0.2) / 0.15) : 1; // ぽんとはずむ
+        const dist = camera ? camera.position.distanceTo(it.obj.position) : 30;
+        const h = (popPx * dist * fovK) / vh;
         it.obj.scale.set(h * t.aspect * pop, h * pop, 1);
-        it.obj.position.set(w.x + jx, w.y + q * 0.6, w.z);
+        it.obj.position.set(w.x + jx, w.y + q * 0.9, w.z);
         it.mat.opacity = q > 0.7 ? (1 - q) / 0.3 : 1;
         return true;
       },
@@ -496,10 +502,10 @@ export function createEffects(target, viewTeam = 'red') {
     let age = 0;
     const it = sprites.get();
     if (!it) { onLand(); return; }
-    const look = kind === 'bomb' ? { map: tex.bomb, s: 1.25 } : kind === 'poison' ? { map: tex.flask, s: 1.25 } : { map: tex.glow, s: 0.7 };
+    const look = kind === 'bomb' ? { map: tex.bomb, s: 2.4 } : kind === 'poison' ? { map: tex.flask, s: 2.4 } : { map: tex.glow, s: 1.0 };
     it.mat.map = look.map; it.mat.color.setHex(kind === 'heal' ? color : 0xffffff); it.mat.blending = THREE.NormalBlending; it.mat.opacity = 1; it.mat.rotation = 0; it.mat.needsUpdate = true;
     it.obj.scale.set(look.s, look.s, 1);
-    const arcH = kind === 'heal' ? 1.6 : 2.1;
+    const arcH = kind === 'heal' ? 1.8 : 2.6;
     actors.push({
       update(dt) {
         age += dt;
@@ -509,20 +515,25 @@ export function createEffects(target, viewTeam = 'red') {
         if (kind !== 'heal') it.mat.rotation = p * Math.PI * 3;
         if (kind === 'bomb') {
           // 導火線の火花
-          addP.emit({ x: x + 0.12, y: y + 0.3, z, vy: 0.8, vx: (rand() - 0.5), vz: (rand() - 0.5), life: 0.22, size0: 0.4, size1: 0.03, color: rand() < 0.5 ? 0xffd04a : 0xff7a22, a: 1 });
-        } else if (rand() < 0.7) addP.emit({ x, y, z, life: 0.3, size0: 0.2, size1: 0.02, color, a: 0.8 });
+          addSprite({ color: 0xfff2a0, x: x + 0.25, y: y + 0.65, z, s0: 0.9, s1: 0.2, life: 0.12, op: 1, add: true });
+          normP.emit({ x, y, z, vy: 0.3, vx: 0, vz: 0, life: 0.5, size0: 0.4, size1: 0.9, color: 0x8a8690, a: 0.5 });
+          addP.emit({ x: x + 0.25, y: y + 0.65, z, vy: 0.8, vx: (rand() - 0.5), vz: (rand() - 0.5), life: 0.25, size0: 0.5, size1: 0.03, color: rand() < 0.5 ? 0xffd04a : 0xff7a22, a: 1 });
+        } else if (kind === 'poison') {
+          addP.emit({ x, y, z, vy: -0.4, life: 0.4, size0: 0.4, size1: 0.05, color: rand() < 0.5 ? 0x7dff6e : 0xc58cff, a: 0.9 });
+        } else if (rand() < 0.8) addP.emit({ x, y, z, life: 0.35, size0: 0.4, size1: 0.03, color, a: 0.9 });
         if (p >= 1) { sprites.put(it); onLand(); return false; }
         return true;
       },
     });
   }
   // 回復：薬師のまわりから、ゾーンの方へキラキラの星が飛び散る
-  function healSparkles(from, to) {
-    later(0.2, () => {
-      const dx = to.x - from.x, dz = to.z - from.z, len = Math.sqrt(dx * dx + dz * dz) || 1;
-      for (let i = 0; i < 10; i++) {
-        const a = Math.atan2(dz, dx) + (rand() - 0.5) * 2.4, sp = 3 + rand() * 3 + Math.min(3, len * 0.6);
-        addSprite({ map: tex.star, color: i % 2 ? 0xfff6a0 : 0xb8ffd0, x: from.x, y: from.y + 0.2, z: from.z, s0: 0.55, s1: 0.15, life: 0.55 + rand() * 0.2, op: 1, add: true, vx: Math.cos(a) * sp, vy: 1.2 + rand() * 1.5, vz: Math.sin(a) * sp, rotV: 5 });
+  function healSparkles(from, to, radius = 3) {
+    later(0.1, () => {
+      for (let i = 0; i < 12; i++) {
+        const a = rand() * Math.PI * 2, d = radius * (0.75 + rand() * 0.3); // ゾーンのふちへ
+        const life = 0.55 + rand() * 0.15;
+        const dx = to.x + Math.cos(a) * d - from.x, dz = to.z + Math.sin(a) * d - from.z;
+        addSprite({ map: tex.star, color: i % 2 ? 0xfff6a0 : 0xb8ffd0, x: from.x, y: from.y + 0.2, z: from.z, s0: 1.3, s1: 0.4, life, op: 1, add: true, vx: dx / life, vy: 2.2 + rand() * 1.6, vz: dz / life, rotV: 5 });
       }
     });
   }
@@ -531,18 +542,29 @@ export function createEffects(target, viewTeam = 'red') {
     addGround({ map: tex.glow, color: 0x9dffb4, x: p.x, y: p.y, z: p.z, r0: 0.5, r1: 2.6, life: 0.7, op: 0.5 });
     burst(addP, p.x, p.y, p.z, 14, { speed: 1.4, up: 2.2, life: 0.9, size0: 0.22, size1: 0.05, color: [0x9dffb4, 0xe6ffe9], spread: 1.2, drag: 1 });
   }
-  function poisonBurst(p) {
-    addSprite({ map: tex.flask, color: 0xffffff, x: p.x, y: p.y + 0.6, z: p.z, s0: 1.2, s1: 2.0, life: 0.18, op: 0.9, vy: 1 }); // 割れる
-    addGround({ color: 0x7a3fb0, x: p.x, y: p.y, z: p.z, r0: 0.5, r1: 2.2, life: 1.2, op: 0.55 }); // 水たまり
-    addGround({ color: 0xc58cff, x: p.x, y: p.y, z: p.z, r0: 0.3, r1: 2.5, life: 0.6, op: 0.85 });
-    burst(normP, p.x, p.y, p.z, 20, { speed: 1.9, up: 1.8, life: 1.1, size0: 0.5, size1: 0.14, color: [0x9b59d6, 0xc58cff, 0xe0b8ff], a: 0.9, spread: 0.8, drag: 1.5 });
+  function poisonBurst(p, radius = 2.5) {
+    addSprite({ map: tex.flask, color: 0xffffff, x: p.x, y: p.y + 0.7, z: p.z, s0: 2.2, s1: 3.6, life: 0.2, op: 0.9, vy: 1 }); // 割れる
+    addSprite({ map: tex.glow, color: 0xe0b8ff, x: p.x, y: p.y + 0.5, z: p.z, s0: radius * 0.8, s1: radius * 2.2, life: 0.3, op: 0.9, add: true });
+    addGround({ color: 0x7a3fb0, x: p.x, y: p.y, z: p.z, r0: 0.5, r1: radius * 0.95, life: 1.8, op: 0.7 }); // 水たまり
+    addGround({ color: 0xd9a8ff, x: p.x, y: p.y, z: p.z, r0: 0.3, r1: radius * 1.15, life: 0.6, op: 1 });
+    burst(normP, p.x, p.y, p.z, 30, { speed: 2.6, up: 2.6, life: 1.1, size0: 0.8, size1: 0.2, color: [0x9b59d6, 0xc58cff, 0xe0b8ff, 0x7dff6e], a: 0.95, spread: 0.8, drag: 1.3 });
+    // ぽこぽこ泡：水たまりから、少しの間わき出る
+    for (let i = 0; i < 9; i++) later(0.08 * i, () => {
+      const a = rand() * Math.PI * 2, d = Math.sqrt(rand()) * radius * 0.8;
+      normP.emit({ x: p.x + Math.cos(a) * d, y: p.y + 0.1, z: p.z + Math.sin(a) * d, vy: 1.0 + rand() * 0.8, vx: 0, vz: 0, life: 0.7, size0: 0.35 + rand() * 0.3, size1: 0.6, color: rand() < 0.5 ? 0xc58cff : 0xe9d0ff, a: 0.95 });
+    });
   }
   function bombBurst(p, radius = 1.5) {
-    addSprite({ color: 0xffd98a, x: p.x, y: p.y + 0.5, z: p.z, s0: radius * 1.2, s1: radius * 3.2, life: 0.28, op: 1 });
-    addSprite({ color: 0xff8a2a, x: p.x, y: p.y + 0.5, z: p.z, s0: radius * 0.8, s1: radius * 2.4, life: 0.5, op: 0.9 });
-    addGround({ color: 0xffb060, x: p.x, y: p.y, z: p.z, r0: 0.3, r1: radius * 2, life: 0.45, op: 0.9 });
-    burst(addP, p.x, p.y, p.z, 22, { speed: 4.2, up: 0.9, life: 0.55, size0: 0.5, size1: 0.1, color: [0xff7a22, 0xffb347, 0xffe08a], spread: 0.3, drag: 2.4 });
-    burst(normP, p.x, p.y, p.z, 12, { speed: 2.2, up: 1.1, life: 1.3, size0: 0.6, size1: 1.3, color: [0x4a4650, 0x6b6670, 0x3a3640], a: 0.7, spread: 0.5, drag: 1.2, lift: 0.3 });
+    addSprite({ map: tex.glow, color: 0xffffff, x: p.x, y: p.y + 0.6, z: p.z, s0: radius * 2.2, s1: radius * 5, life: 0.2, op: 1, add: true }); // まぶしい閃光
+    addSprite({ color: 0xffd98a, x: p.x, y: p.y + 0.6, z: p.z, s0: radius * 1.6, s1: radius * 3.8, life: 0.3, op: 1 });
+    addSprite({ color: 0xff8a2a, x: p.x, y: p.y + 0.6, z: p.z, s0: radius * 1.1, s1: radius * 3, life: 0.5, op: 0.95 });
+    addGround({ color: 0xffd070, x: p.x, y: p.y, z: p.z, r0: 0.3, r1: radius * 1.5, life: 0.5, op: 1 }); // 実際の範囲の輪
+    burst(addP, p.x, p.y, p.z, 30, { speed: 5, up: 1, life: 0.6, size0: 0.7, size1: 0.1, color: [0xff7a22, 0xffb347, 0xffe08a], spread: 0.3, drag: 2.4 });
+    for (let i = 0; i < 10; i++) { // もくもくの煙の輪
+      const a = (i / 10) * Math.PI * 2;
+      normP.emit({ x: p.x + Math.cos(a) * radius * 0.5, y: p.y + 0.5, z: p.z + Math.sin(a) * radius * 0.5, vx: Math.cos(a) * radius * 1.6, vz: Math.sin(a) * radius * 1.6, vy: 0.8, life: 1.0, size0: 0.9, size1: 1.9, color: i % 2 ? 0xd8d4dc : 0x77737d, a: 0.85 });
+    }
+    burst(normP, p.x, p.y, p.z, 8, { speed: 4, up: 2.4, life: 0.8, size0: 0.28, size1: 0.18, color: [0x2a2630, 0x4a3a2a], a: 1, spread: 0.2, gravity: 9, drag: 0.5 }); // かけら
   }
   function dustPuff(p, radius = 1.2, color = 0xcdb48a, n = 12) {
     burst(normP, p.x, p.y, p.z, n, { speed: 1.6, up: 0.5, life: 0.9, size0: 0.5, size1: 1.2, color: [color, 0xe6d6b0], a: 0.6, spread: radius * 0.5, drag: 1.8, lift: 0.1 });
@@ -1000,7 +1022,7 @@ export function createEffects(target, viewTeam = 'red') {
         case 'heal-zone': {
           const h = byId.get(e.from);
           const p = wpos(battle, e.x, e.y);
-          if (h && seen(h)) { const hp = wpos(battle, h.x, h.y, 1.2); throwPotion(hp, p, 0x7dff9e, () => healBurst(p), 'heal'); healSparkles(hp, p); }
+          if (h && seen(h)) { const hp = wpos(battle, h.x, h.y, 1.2); throwPotion(hp, p, 0x7dff9e, () => healBurst(p), 'heal'); healSparkles(hp, p, POTIONS.heal.radius); }
           else healBurst(p);
           break;
         }
@@ -1008,7 +1030,7 @@ export function createEffects(target, viewTeam = 'red') {
           const h = byId.get(e.from);
           const p = wpos(battle, e.x, e.y);
           const poison = e.potion === 'poison';
-          const land = () => (poison ? poisonBurst(p) : bombBurst(p));
+          const land = () => (poison ? poisonBurst(p, POTIONS.poison.radius) : bombBurst(p, POTIONS.bomb.radius));
           if (h && seen(h)) throwPotion(wpos(battle, h.x, h.y, 1.2), p, poison ? 0xc58cff : 0xffb060, land, poison ? 'poison' : 'bomb');
           else land();
           break;

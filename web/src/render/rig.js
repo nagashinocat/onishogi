@@ -269,9 +269,9 @@ function actionPose(o, role, p, kind = null) {
     o.rootY += 0.06 * bump(p, 0.5, 0.62, 0.65, 0.8);
     // 回復：くるっと1回転（跳ねながら）。撒く動きの前に回りきる
     if (kind === 'heal') {
-      const sp = seg(p, 0.12, 0.62);
+      const sp = seg(p, 0.08, 0.52); // 0.8秒の動きのうち約0.35秒で1回転
       o.spin += (sp * sp * (3 - 2 * sp)) * Math.PI * 2;
-      o.rootY += 0.14 * Math.sin(sp * Math.PI);
+      o.rootY += 0.26 * Math.sin(sp * Math.PI);
     }
   }
 }
