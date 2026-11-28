@@ -1,6 +1,7 @@
 // 通しの確認（node tools/screenshot.mjs --final から呼ぶ）。
-// 本物の Chrome（390×844）で、タイトル → 遊び方 → ステージ選択 → 作戦（軍師・役職・計略を指で決める）→ 戦闘を3回続けて最後まで
-// → 結果 → ステージ選択、作戦リンクを作る → 試し合戦 → 作戦コード → 受け手として開く → 戦闘 → 結果、壊れたリンク、を順に進める。
+// 本物の Chrome（390×844）で、タイトル → 遊び方 → ステージ選択 → 作戦（軍師・役職・動きの優先・計略と場所を指で決める）
+// → 戦闘（計略の発動・号令・陣形技・必殺技）を3回続けて最後まで
+// → 結果 → ステージ選択、作戦リンクを作る → 試し合戦 → 作戦コード → 受け手として開く → 戦闘 → 結果、壊れたリンク・古い版のリンク、を順に進める。
 // 調べること：コンソールのエラー（favicon 以外は失敗）、戦闘の1秒あたりのコマ数、3回の戦闘のあとのメモリ、44px 未満のボタン。
 // 撮った画面は docs/screens/final-*.png（色数を減らして保存）。
 import { resolve } from 'node:path';
@@ -8,6 +9,8 @@ import { renameSync } from 'node:fs';
 import sharp from 'sharp';
 
 const VIEW = { width: 390, height: 844, deviceScaleFactor: 2 };
+// 計画5までの作戦コード（版 1）。開くと「古い作戦コードです」
+const V1_CODE = '1NyvMS23R4fGVoXDkESBvW0AJYJhkyaS81iVEJ2CWQULCMnajUTwP0g06ZNBvxQYtc6rtBYxOa97O';
 const TAP_YS = [330, 300, 380, 350, 410, 320]; // 前へのタップの高さ（決まった順で、毎回同じ動き）
 let tapN = 0;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -97,7 +100,7 @@ export async function runFinal({ url, browser, outDir }) {
     else if (!(await page.evaluate(() => !!window.__battle?.battle.result))) await click(page, '.bt-speed'); // 撮る戦闘は ×1、ほかは ×2
     await tapAt(page, 195, 380); // 前へ
     if (measure) fps[measure] = await rafRate(page);
-    let usedScheme = false, usedUlt = false, lastTap = Date.now();
+    let usedScheme = false, usedUlt = false, usedRally = false, usedSkill = false, lastTap = Date.now();
     const deadline = Date.now() + 300000;
     while (Date.now() < deadline) {
       const st = await page.evaluate(() => {
@@ -107,15 +110,17 @@ export async function runFinal({ url, browser, outDir }) {
           tick: b.tick, result: !!b.result,
           scheme: !!document.querySelector('.bt-scheme:not(.disabled)'),
           ult: !!document.querySelector('.bt-ult.ready'),
+          rally: !!document.querySelector('.bt-rally.ready'),
+          skill: !!document.querySelector('.bt-skill.ready'),
         };
       });
       if (process.env.E2E_DEBUG) log('battle', JSON.stringify(st));
       if (st.gone || st.result) break;
       if (shotPrefix && st.tick >= 150 && !shots.includes(`final-${shotPrefix}-mid.png`)) await save(page, `${shotPrefix}-mid`);
       if (!usedScheme && st.scheme && st.tick >= 10) {
-        // 計略（場所をタップ）、続けて光っていれば必殺技（必殺技のあとは計略の鬼が使えなくなることがあるので、この順）
+        // 計略（仕掛けた場所で発動。場所のタップはいらない）、続けて光っていれば必殺技（必殺技のあとは計略の鬼が使えなくなることがあるので、この順）
         usedScheme = true;
-        if (await click(page, '.bt-scheme:not(.disabled)', null, 3000).catch(() => false)) await tapAt(page, 195, 330);
+        await click(page, '.bt-scheme:not(.disabled)', null, 3000).catch(() => false);
         const t0 = await tick(page);
         let ultShotAt = null;
         if (!usedUlt && (await page.$eval('.bt-ult', (b) => b.classList.contains('ready')))) {
@@ -137,6 +142,21 @@ export async function runFinal({ url, browser, outDir }) {
         }
         if (shotPrefix) { await waitTick(page, t0 + 62); await save(page, `${shotPrefix}-scheme`); }
         if (shotPrefix) await page.evaluate(() => { if (window.__battle) window.__battle.timeScale = 1; });
+      } else if (!usedRally && st.rally && st.tick >= 60) {
+        // 号令：全軍、砦へ！（受け付けられると号令中のボタンが光る）
+        usedRally = true;
+        if (await click(page, '.bt-rally-btn[data-stance="siege"]', null, 3000).catch(() => false)) {
+          const on = await page.waitForSelector('.bt-rally-btn.active', { timeout: 10000 }).then(() => true, () => false);
+          if (!on && !(await page.evaluate(() => !!window.__battle?.battle.result))) errors.push('battle: rally was not accepted');
+          if (shotPrefix) await save(page, `${shotPrefix}-rally`);
+        }
+      } else if (!usedSkill && st.skill && st.tick >= 80) {
+        // 陣形技：カードを開いて、使えるものを1つ
+        usedSkill = true;
+        if (await click(page, '.bt-skill.ready', null, 3000).catch(() => false)) {
+          if (shotPrefix) await save(page, `${shotPrefix}-skills`);
+          await click(page, '.bt-skill-card.ready', null, 3000).catch(() => false);
+        }
       } else if (!usedUlt && st.ult && st.tick >= 36) {
         usedUlt = true;
         await click(page, '.bt-ult.ready', null, 3000).catch(() => false);
@@ -200,8 +220,9 @@ export async function runFinal({ url, browser, outDir }) {
   for (let k = 1; k <= 8; k++) await page.mouse.move(320 - k * 25, 402);
   await page.mouse.up(); await sleep(400);
   const counter = await page.$eval('.ht-count', (e) => e.textContent);
-  if (counter !== '2 / 8') errors.push(`howto swipe: counter ${counter}`);
-  for (let i = 3; i <= 8; i++) { await click(page, '.ht-next'); if (i === 6 || i === 8) await save(page, `howto-${i}`); }
+  if (counter !== '2 / 12') errors.push(`howto swipe: counter ${counter}`);
+  // 5 動きの優先・6 計略の場所・9 号令・11 陣形技
+  for (let i = 3; i <= 12; i++) { await click(page, '.ht-next'); if ([5, 6, 9, 11].includes(i)) await save(page, `howto-${i}`); }
   await click(page, '.ht-back');
   await click(page, '.menu-btn', 'ひとりで遊ぶ');
   await save(page, 'stages');
@@ -218,12 +239,26 @@ export async function runFinal({ url, browser, outDir }) {
     await click(page, '.st-role-btn.role-melee');
     await click(page, '.st-sheet-close');
   }
-  // 落石：近接2体を割り振る
-  await click(page, '.st-scheme[data-scheme="rakuseki"]');
+  // 動きの優先：先頭の近接を砦優先、弓の1体を砦守り
   await click(page, '.st-piece[data-slot="0"]');
+  await click(page, '.st-stance-btn', '砦攻め');
+  await click(page, '.st-sheet-close');
+  await click(page, '.st-piece[data-slot="7"]');
+  await click(page, '.st-stance-btn', '砦守り');
+  await click(page, '.st-sheet-close');
+  // 落石：近接2体を割り振る → そろうと地図が開く → 戦場のまん中より少し敵寄りをタップ → 決定
+  await click(page, '.st-scheme[data-scheme="rakuseki"]');
   await click(page, '.st-piece[data-slot="1"]');
+  await click(page, '.st-piece[data-slot="2"]');
+  await page.waitForSelector('.st-place.open .st-place-map', { timeout: 5000 }).catch(() => errors.push('strategy: placement map did not open'));
+  const mm = await (await page.$('.st-place-map'))?.boundingBox();
+  if (mm) await tapAt(page, mm.x + mm.width / 2, mm.y + mm.height * 0.4);
+  await save(page, 'strategy-place');
+  await click(page, '.st-place-done');
   await save(page, 'strategy');
   await click(page, '.st-assign-done');
+  const placed = await page.evaluate(() => document.querySelectorAll('.st-minimap .mm-scheme').length);
+  if (placed !== 1) errors.push(`strategy: ${placed} scheme icons on the small map`);
   const goDisabled = await page.$eval('.st-go', (b) => b.disabled);
   if (goDisabled) errors.push('strategy: 出陣 disabled after setup');
   await click(page, '.st-go');
@@ -323,6 +358,14 @@ export async function runFinal({ url, browser, outDir }) {
   });
   if (overlap) errors.push('broken link: notice overlaps logo kana');
   await save(page, 'broken');
+  await page.close();
+
+  // ---------- 5) 古い版（計画5まで）のリンク ----------
+  page = await newPage('old');
+  await page.goto(`${url}#c-${V1_CODE}`, { waitUntil: 'load' });
+  await page.waitForFunction('window.__ready === true', { timeout: 30000 });
+  const oldNotice = await page.$eval('.tt-notice', (e) => e.textContent).catch(() => null);
+  if (oldNotice !== '古い作戦コードです') errors.push(`old link: notice ${oldNotice}`);
   await page.close();
 
   console.log('\n===== final e2e =====');

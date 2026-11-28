@@ -60,6 +60,8 @@ export function mount(root, params = {}) {
   // 見つけていない計略が入っていたら外す（前の記録の軍や、挑戦状を作りなおすときの軍）
   const unlocked = withoutLockedSchemes(params.army ?? state.army ?? newArmy());
   let army = unlocked.army;
+  // 計画5までの軍（優先を持たない）は、すべて自動にする
+  if (!Array.isArray(army.stances) || army.stances.length !== 10) army = { ...army, stances: Array(10).fill('auto') };
   let sheetSlot = null; // 下から出る設定の対象
   let assignId = null; // 計略の割り振り中の計略 id
   let placeId = null; // 場所を決めている計略 id（地図のシートが開く）
