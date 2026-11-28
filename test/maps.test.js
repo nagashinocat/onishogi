@@ -6,7 +6,10 @@ test('谷道の壁は通れない、谷の中は通れる', () => {
   assert.equal(terrainAt(MAPS.tanimichi, 3, 20).passable, false);
   assert.equal(terrainAt(MAPS.tanimichi, 10, 20).passable, true);
 });
-test('川は速さ半分', () => assert.equal(terrainAt(MAPS.kawa, 10, 20).speedMul, 0.5));
+test('川の浅瀬は速さ半分（今までの川と同じ）、深い川は通れない', () => {
+  assert.equal(terrainAt(MAPS.kawa, 10, 20).speedMul, 0.5);
+  assert.equal(terrainAt(MAPS.kawa, 2, 20).passable, false);
+});
 test('戦場の外は通れない', () => assert.equal(terrainAt(MAPS.heigen, -1, 5).passable, false));
 test('どの戦場も点対称', () => {
   for (const m of Object.values(MAPS)) for (const z of m.zones)
