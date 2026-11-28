@@ -35,7 +35,7 @@ export const MOVE_ORDER_COOLDOWN = 200;
 
 export const AGGRO_RADIUS = 8;
 export const FORT_HP = 600;
-// 狙う相手のいない戦う鬼が、敵の砦を攻めに行く距離（m）
+// 敵兵優先で狙う相手のいない戦う鬼が、陣形のずれに関係なく敵の砦を攻めに行く距離（m）
 export const SIEGE_RADIUS = 10;
 
 // 動きの優先（1体ずつ）。auto は陣形の前半分が attack、後ろ半分が guardAlly
