@@ -3,7 +3,10 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { MAPS, FORTS, FORT_RADIUS } from '../../../src/sim/maps.js';
-import { displayToWorld, zoneToDisplay, fitCamera, rayToDisplay, makeHeightAt, FIELD_CORNERS, FIELD } from './sceneMath.js';
+import { displayToWorld, zoneToDisplay, fitCamera, rayToDisplay, FIELD_CORNERS, FIELD } from './sceneMath.js';
+import { TERRAIN_HEIGHTS, pickHeight } from './terrainLayout.js';
+import { createTerrainBuilder } from './terrainMeshes.js';
+import { toSim } from '../game/coords.js';
 import { MAP_LOOKS, createAtmosphere, addSway, createSharedUniforms, REVEAL_MAX } from './atmosphere.js';
 
 const FOREST_LEAF_OPACITY = 0.55;
@@ -21,14 +24,13 @@ const COLORS = {
   highTop: 0xd2f5a0,
   highEdge: 0xfff8d0,
   trunk: 0x9c6b4a,
-  river: 0x6ec6ff,
   wood: 0xd9a066,
   woodDark: 0xb97d49,
   dirt: 0xe8d4a8,
 };
 
-const WALL_HEIGHT = 2.4;
-export const HIGH_HEIGHT = 1.2;
+const WALL_HEIGHT = TERRAIN_HEIGHTS.wall;
+export const HIGH_HEIGHT = TERRAIN_HEIGHTS.high;
 
 // 絵が毎回同じになるよう、自前の簡単な乱数を使う
 function lcg(seed) {
@@ -84,7 +86,7 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
   // 戦場ごとの見た目（空・光・地面の色）。地形のしくみは変えない
   const look = MAP_LOOKS[mapId] || MAP_LOOKS.heigen;
   const C = { ...COLORS, ground: look.ground.a, groundAlt: look.ground.b, outer: look.ground.outer, dirt: look.ground.dirt };
-  for (const k of ['rock', 'rockTop', 'high', 'highTop', 'river']) if (look[k] != null) C[k] = look[k];
+  for (const k of ['rock', 'rockTop', 'high', 'highTop']) if (look[k] != null) C[k] = look[k];
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(COLORS.sky);
   
@@ -151,6 +153,11 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
   // 地形
   const forestRects = [];
   const riverRects = [];
+  const swayUniforms = createSharedUniforms(); // 揺れの時刻と、葉をすかす自軍の位置（atmosphere と共有）
+  const terrain = createTerrainBuilder({
+    root, map, viewTeam, look, toon, geo, rnd, blob, instanced, swayUniforms, waterRects: riverRects,
+    track: (o) => { disposables.push(o); return o; },
+  });
   const blocked = []; // 草や花を置かない場所（壁・高台・川）
   for (const zone of map.zones) {
     const z = zoneToDisplay(viewTeam, zone);
@@ -192,30 +199,16 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
         root.add(e);
       }
       blob(root, cx, cz, w + 1.4, d + 1.4);
-    } else if (z.type === 'river') {
-      const water = new THREE.Mesh(
-        geo(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2)),
-        toon(C.river, { transparent: true, opacity: 0.62, depthWrite: false }),
-      );
-      water.position.set(cx, 0.05, cz);
-      water.renderOrder = 2;
-      root.add(water);
-      riverRects.push({ cx, cz, w, d });
-      // 岸のふち（やわらかい水色のライン）
-      const edgeMat = toon(0xd6f3ff, { transparent: true, opacity: 0.8, depthWrite: false });
-      for (const s of [-1, 1]) {
-        const e = new THREE.Mesh(geo(new THREE.PlaneGeometry(w, 0.22).rotateX(-Math.PI / 2)), edgeMat);
-        e.position.set(cx, 0.06, cz + s * d / 2);
-        e.renderOrder = 3;
-        root.add(e);
-      }
+    } else if (terrain.addZone(zone)) {
+      // 深い川・浅瀬・坂・茂み・城壁（terrainMeshes.js）
     } else if (z.type === 'forest') {
       forestRects.push({ cx, cz, w, d });
     }
   }
 
+  terrain.finish();
+
   // 森：円柱＋円錐のインスタンス描画（葉は風で揺れる）
-  const swayUniforms = createSharedUniforms(); // 揺れの時刻と、葉をすかす自軍の位置（atmosphere と共有）
   for (const f of forestRects) {
     const spacing = 2.3;
     const cols = Math.max(1, Math.floor(f.w / spacing));
@@ -352,6 +345,7 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
 
   function render(t = 0) {
     atmosphere.update(t);
+    terrain.update(t);
     for (const f of flags) {
       const pos = f.cloth.geometry.attributes.position;
       for (let i = 0; i < pos.count; i++) {
@@ -376,7 +370,7 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
   // 戦場の外でも切り詰めない（呼び出し側で snapOrder すること）。青で操作するときは、
   // 返った値を game/coords.js の toSim('blue', x, y) でシミュレーションの座標にしてから使う。
   // 地面に当たらない（空）か、キャンバスの大きさが 0 のときは null。
-  const heightAt = makeHeightAt(map.zones.map((z) => zoneToDisplay(viewTeam, z)), { high: HIGH_HEIGHT, wall: WALL_HEIGHT });
+  const heightAt = (x, y) => { const p = toSim(viewTeam, x, y); return pickHeight(map, p.x, p.y); };
   function pick(clientX, clientY) {
     const r = canvas.getBoundingClientRect();
     if (!r.width || !r.height) return null;

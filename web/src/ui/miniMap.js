@@ -5,6 +5,7 @@ import { FORMATION_AREA, ANCHOR_FORWARD } from '../../../src/sim/formations.js';
 import { MAPS, FORTS } from '../../../src/sim/maps.js';
 import { SCHEMES, schemePlace } from '../../../src/sim/schemes.js';
 import { cardIconSvg } from './cardArt.js';
+import { miniTerrainShapes } from '../render/terrainLayout.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 
@@ -30,7 +31,6 @@ function schemeShape(id) {
 // opts.schemes: [{ id, at, active }] … 場所のアイコン（active は光らせ、効きめの広さも出す）
 // opts.onTap(at) … 地図をタップした場所（自軍から見た at）
 export function miniMap(mapId, myTeam, cls = 'st-minimap', opts = {}) {
-  const map = MAPS[mapId];
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '-0.5 -0.5 21 41');
   svg.setAttribute('class', cls);
@@ -49,8 +49,14 @@ export function miniMap(mapId, myTeam, cls = 'st-minimap', opts = {}) {
     });
   };
   add('rect', { x: 0, y: 0, width: 20, height: 40, rx: 1.2, fill: '#a8f08a' });
-  const fill = { wall: '#b8b3c4', high: '#e2c79a', forest: '#4fb86a', river: '#6ec6ff' };
-  for (const z of map.zones) rect(z.x0, z.y0, z.x1, z.y1, { fill: fill[z.type] ?? '#ccc' });
+  // 地形（深い川・浅瀬・坂・高台・茂み・森・崖・城壁）と、橋・門（門は軍の色）
+  for (const s of miniTerrainShapes(mapId, myTeam)) {
+    const attrs = { x: s.x, y: s.y, width: s.w, height: s.h, fill: s.fill, 'data-terrain': s.kind };
+    if (s.kind === 'bush') Object.assign(attrs, { rx: 0.7 });
+    if (s.kind === 'bridge' || s.kind === 'gate') Object.assign(attrs, { stroke: '#5a3d22', 'stroke-width': 0.2 });
+    if (s.kind === 'castleWall') Object.assign(attrs, { stroke: '#6b6474', 'stroke-width': 0.2 });
+    add('rect', attrs);
+  }
   const enemy = myTeam === 'red' ? 'blue' : 'red';
   for (const t of [myTeam, enemy]) {
     const p = fromSim(myTeam, FORTS[t].x, FORTS[t].y);

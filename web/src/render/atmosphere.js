@@ -90,7 +90,7 @@ export const MAP_LOOKS = Object.freeze({
     hemi: { sky: 0xf4fbff, ground: 0xd6efe0, intensity: 1.15 },
     sun: { color: 0xfffaf0, intensity: 2.1, pos: [-12, 24, 10] },
     ground: { a: 0x96dca2, b: 0x8cd398, outer: 0x78cdb0, dirt: 0xd8ccae },
-    river: 0x63c0ff,
+    terrain: { deep: 0x2f86d8, shallow: 0x8ee4ff },
     leafHue: [0.31, 0.05],
     rainbow: { opacity: 0.55 },
     ridges: [
