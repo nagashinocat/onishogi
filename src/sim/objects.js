@@ -36,10 +36,17 @@ export function placeMapObjects(battle) {
   }
 }
 
+// 橋・門の体力は 1/256 きざみで持つ（小数のごみで「体力 0.0000…1 の橋」が残らないように）。ダメージのたびに切り捨てる。
+// 体力のきざみは赤青に関係ないので、鏡写しのまま
+export const OBJECT_HP_STEP = 256;
+export function quantiseHp(o) {
+  if (o.kind === 'bridge' || o.kind === 'gate') o.hp = Math.floor(o.hp * OBJECT_HP_STEP) / OBJECT_HP_STEP;
+}
+
 // 点 (x, y) から半径 radius にかかる橋の体力を amount 減らす（爆弾投擲・落石）。落ちるのは tickObjects
 export function damageBridges(battle, x, y, radius, amount) {
   for (const o of battle.objects ?? []) {
-    if (o.kind === 'bridge' && o.hp > 0 && distanceToFence(o, x, y) <= radius) o.hp -= amount;
+    if (o.kind === 'bridge' && o.hp > 0 && distanceToFence(o, x, y) <= radius) { o.hp -= amount; quantiseHp(o); }
   }
 }
 
@@ -174,10 +181,11 @@ export function tickObjects(battle) {
   for (const z of battle.zones ?? []) {
     if (z.kind !== 'fire') continue;
     for (const o of objs) {
-      if (o.kind === 'bridge' && o.hp > 0 && distanceToFence(o, z.x, z.y) <= z.radius) o.hp -= (z.dps ?? 0) / TICKS_PER_SEC;
+      if (o.kind === 'bridge' && o.hp > 0 && distanceToFence(o, z.x, z.y) <= z.radius) { o.hp -= (z.dps ?? 0) / TICKS_PER_SEC; quantiseHp(o); }
     }
   }
-  // 橋が落ちる・門が壊れる
+  // 橋が落ちる・門が壊れる（ほかの場所で減った体力も、ここで 1/256 きざみにそろえてから見る）
+  for (const o of objs) quantiseHp(o);
   const fallen = objs.filter((o) => (o.kind === 'bridge' || o.kind === 'gate') && o.hp <= 0);
   for (const o of fallen) {
     o.hp = 0;

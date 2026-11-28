@@ -16,12 +16,12 @@ import { orderStatusText, rallyLabel } from '../game/text.js';
 import { STANCE_ICONS, STANCE_COLORS } from '../ui/stanceIcons.js';
 import { popChars } from '../ui/popFont.js';
 import { RALLY_STANCES } from '../../../src/sim/constants.js';
-import { createScene, TEAM_COLORS, HIGH_HEIGHT } from '../render/scene.js';
+import { createScene, TEAM_COLORS } from '../render/scene.js';
+import { groundHeight } from '../render/terrainLayout.js';
 import { BATTLE_PITCH, displayToWorld } from '../render/sceneMath.js';
 import { createUnitViews, snapshotUnits } from '../render/units.js';
 import { createEffects } from '../render/effects.js';
 import { getOniModels, releaseOniModelsGpu } from '../render/modelCache.js';
-import { terrainAt } from '../../../src/sim/maps.js';
 import { visibleEnemyIds } from '../../../src/sim/visibility.js';
 import { MOVE_ORDER_COOLDOWN, TICKS_PER_SEC } from '../../../src/sim/constants.js';
 import { el } from '../ui/dom.js';
@@ -107,7 +107,7 @@ function createMarkers(sc, myTeam, map) {
   const groundAt = (simX, simY) => {
     const d = fromSim(myTeam, simX, simY);
     const w = displayToWorld(d.x, d.y);
-    const h = terrainAt(map, simX, simY).high ? HIGH_HEIGHT : 0;
+    const h = Math.max(0, groundHeight(map, simX, simY)); // 坂の上ではその高さ（なめらか）
     return { x: w.x, y: h + 0.06, z: w.z };
   };
 

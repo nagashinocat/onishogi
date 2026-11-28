@@ -163,7 +163,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     const f = (name) => { const p = resolve(outDir, `${name}.png`); files.push(p); return p; };
     await withBrowser(async ({ url, browser }) => {
       const want = (k) => !only || only.includes(k);
-      for (const map of ['heigen', 'takadai', 'kawa', 'shiro'].filter(want)) {
+      for (const map of ['heigen', 'tanimichi', 'takadai', 'mori', 'kawa', 'shiro'].filter(want)) {
         for (const team of ['red', 'blue']) {
           await shootClean(browser, url, `view=battle&team=${team}&map=${map}&tick=150&auto=1`, f(`terrain-${map}${team === 'blue' ? '-blue' : ''}`));
         }
@@ -189,6 +189,8 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
           await shootAtTick(browser, url, `view=battle&team=${team}&map=kawa&tick=60`, f(`terrain-bridge-fall${team === 'blue' ? '-blue' : ''}`), { tick: 70, afterMs: 450, evaluate: dropBridge, hideDom: true });
         }
         await shootAtTick(browser, url, 'view=battle&stage=6&team=blue&tick=230', f('stage6-gate-break-blue'), { tick: 244, afterMs: 300, hideDom: true });
+        // ステージ6では、落石＋火計で青の橋が落ちる（刻み 349 ごろ）
+        await shootAtTick(browser, url, 'view=battle&stage=6&tick=330', f('stage6-bridge-fall'), { tick: 349, afterMs: 400, hideDom: true });
       }
     });
     await shrink(files);

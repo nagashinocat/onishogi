@@ -2,7 +2,7 @@
 
 import { AGGRO_RADIUS, COUNTER, COUNTER_MUL, COUNTERED_MUL, GROWTH, OBJECT_RULES, SCHEME_POST, TERRAIN_RULES } from './constants.js';
 import { FORTS, FORT_RADIUS, terrainAt } from './maps.js';
-import { blockingEnemyFence, distanceToFence, fenceInReach, gateInReach } from './objects.js';
+import { blockingEnemyFence, distanceToFence, fenceInReach, gateInReach, quantiseHp } from './objects.js';
 
 const dist = (a, b) => {
   const dx = a.x - b.x;
@@ -177,7 +177,7 @@ export function resolveAttacks(battle, choose = defaultChoice) {
     events.push({ tick, type: 'attack', from: f.from.id, to: `object:${f.fence.id}`, amount: f.amount });
     attackers.add(f.from);
   }
-  for (const f of fenceHits) f.fence.hp -= f.amount;
+  for (const f of fenceHits) { f.fence.hp -= f.amount; quantiseHp(f.fence); } // 門の体力は 1/256 きざみ（柵はそのまま）
   for (const h of hits) attackers.add(h.from);
   for (const a of attackers) {
     a.attackReadyAt = tick + Math.floor(a.attackTicks / (a.attackRateMul ?? 1));

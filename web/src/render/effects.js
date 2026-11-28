@@ -756,6 +756,7 @@ export function createEffects(target, viewTeam = 'red') {
     if (!it) return;
     const t = textTexture(text);
     it.mat.map = t.tex; it.mat.opacity = 1; it.mat.needsUpdate = true;
+    it.obj.renderOrder = 34; // 擬音の字（32）より上：知らせの文字が隠れないように
     // 画面での高さを決めて（カメラの遠さによらず同じ大きさ）、ポップの字より少し大きく
     const NOTICE_PX = 34;
     const vh = renderer?.domElement?.clientHeight || 844;
@@ -960,6 +961,7 @@ export function createEffects(target, viewTeam = 'red') {
     if (!it) return;
     const t = textTexture(bonusName(id));
     it.mat.map = t.tex; it.mat.opacity = 1; it.mat.needsUpdate = true;
+    it.obj.renderOrder = 30; // 使い回しの札なので、知らせの文字（34）から戻す
     const h = 0.42;
     it.obj.scale.set(h * t.aspect, h, 1);
     const slot = labelCount++ % 3;

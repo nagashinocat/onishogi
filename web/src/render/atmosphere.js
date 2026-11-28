@@ -114,11 +114,11 @@ export const MAP_LOOKS = Object.freeze({
     rock: 0xa8a6bc, rockTop: 0xc4c0d4,
     leafHue: [0.36, 0.05],
     bushHue: [0.38, 0.06],
-    moon: { color: '#fff6d6', glow: '#a8b4ff', x: -14, y: -14, size: 4.2 },
+    moon: { color: '#fff6d6', glow: '#a8b4ff', x: -15, y: -17.4, size: 2.6 }, // 上の操作パネルの下、遠くの山の上
     stars: { count: 60 },
     keep: { x: 6, z: -45, color: '#2a2552', windows: '#ffcf7a' },
     ridges: [
-      { kind: 'round', seed: 61, color: '#3e3a78', z: -50, y: -12.0, height: 4.2, width: 150 },
+      { kind: 'round', seed: 61, color: '#3e3a78', z: -50, y: -14.6, height: 3.4, width: 150 }, // 低めにして、月の見える夜空をあける
       { kind: 'roofs', seed: 62, color: '#35305e', z: -34, y: -6.2, height: 2.6, width: 130, lights: 22 },
       { kind: 'roofs', seed: 63, color: '#2c2850', z: -24.5, y: -1.8, height: 2.2, width: 110, lights: 16 },
     ],

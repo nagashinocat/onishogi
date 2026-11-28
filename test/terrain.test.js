@@ -221,10 +221,45 @@ test('橋：火計の火がかかっていると、1刻みに dps/20 ずつ減�
   const br = bridgeAt(b, 16);
   addZone(b, { kind: 'fire', team: 'red', x: 16, y: 23, radius: 4, untilTick: 1e9, dps: SCHEMES.kakei.dps, source: 'kakei' });
   tickObjects(b);
-  assert.ok(Math.abs(br.hp - (TERRAIN_RULES.bridgeHp - SCHEMES.kakei.dps / TICKS_PER_SEC)) < 1e-9);
+  // 体力は 1/256 きざみで切り捨て
+  assert.equal(br.hp, Math.floor((TERRAIN_RULES.bridgeHp - SCHEMES.kakei.dps / TICKS_PER_SEC) * 256) / 256);
   const ticks = Math.ceil(TERRAIN_RULES.bridgeHp / (SCHEMES.kakei.dps / TICKS_PER_SEC)) + 2;
   for (let i = 0; i < ticks && bridgeAt(b, 16); i++) tickObjects(b);
   assert.equal(bridgeAt(b, 16), undefined);
+});
+
+// 落石（60）＋火計まる1回（8 dps × 5 秒 = 40）で、ちょうど 100 の橋が落ちる（体力は 1/256 きざみで持つので、小数のごみが残らない）。
+// 赤が青の橋を、青が赤の橋を同じように焼く：落ちる刻みも体力も鏡写し
+test('橋：落石＋火計まる1回で、体力 100 の橋が落ちる（体力は 1/256 きざみ、赤青は鏡写し）', () => {
+  const run = (team) => {
+    const b = battleOn('shiro');
+    const y = team === 'red' ? 24.75 : 15.25;
+    const br = b.objects.find((o) => o.kind === 'bridge' && o.y === y);
+    SCHEME_HANDLERS.rakuseki.onFire(b, { team, x: 10, y, scheme: 0 }, SCHEMES.rakuseki);
+    SCHEME_HANDLERS.kakei.onFire(b, { team, x: 10, y, scheme: 1 }, SCHEMES.kakei);
+    const hps = [br.hp];
+    let fellAt = null;
+    for (let i = 0; i < SCHEMES.kakei.durationTicks && fellAt === null; i++) {
+      tickObjects(b);
+      if (!b.objects.includes(br)) fellAt = i; else hps.push(br.hp);
+    }
+    for (const hp of hps) assert.equal(hp * 256, Math.floor(hp * 256), `${team}: hp ${hp} is on the 1/256 grid`);
+    return { fellAt, hps, destroyed: b.events.some((e) => e.type === 'object' && e.action === 'destroy' && e.id === br.id) };
+  };
+  const red = run('red');
+  const blue = run('blue');
+  assert.notEqual(red.fellAt, null, 'the bridge falls');
+  assert.ok(red.destroyed);
+  assert.deepEqual(blue, red);
+});
+
+test('門：叩かれた体力も 1/256 きざみ', () => {
+  const b = battleOn('shiro');
+  const gate = gateOf(b, 'blue');
+  gate.hp -= 0.1;
+  tickObjects(b);
+  assert.equal(gate.hp * 256, Math.floor(gate.hp * 256));
+  assert.ok(gate.hp < TERRAIN_RULES.gateHp);
 });
 
 test('橋が落ちると、道さがしは残りの橋か浅瀬を通る', () => {
