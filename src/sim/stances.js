@@ -5,7 +5,7 @@
 import {
   GUARD_ALLY_RADIUS, GUARD_ALLY_RECENT_TICKS, GUARD_ALLY_WARD_RADIUS, GUARD_FORT_ANSWER_TICKS, GUARD_FORT_FRONT, GUARD_FORT_RADIUS,
   HEALER_FOLLOW_DIST,
-  OBJECT_RULES, RALLY_COOLDOWN, RALLY_DURATION, RALLY_STANCES, SIEGE_ENGAGE_RADIUS, SIEGE_RADIUS, UNIT_RADIUS,
+  OBJECT_RULES, RALLY_COOLDOWN, RALLY_DURATION, RALLY_STANCES, SIEGE_ENGAGE_RADIUS, SIEGE_RADIUS,
 } from './constants.js';
 import { FORTS, FORT_RADIUS } from './maps.js';
 import { formationOffset } from './formations.js';
@@ -161,38 +161,9 @@ function mostWounded(u, units) {
 const fortStop = (u) => Math.max(0, u.range * (u.rangeMul ?? 1) + FORT_RADIUS - 0.2);
 
 // 移動の段で使う向かう先：{ target }（追いかける相手）か { point, stop }
-// 砦守り（近接・バランス）：相手が自軍の城壁の向こうにいるなら、追って門から出ずに、門の内側
-// （門の内の縁から SIEGE_ENGAGE_RADIUS m 奥、相手に近い横の位置）で待つ。門の中に立つと外の敵に囲まれ、
-// 門の外の砦優先の遠距離からも撃たれるため。遠距離は射程まで寄る（門から出てもよい）。
-// 城壁（自軍の門）のない戦場や、相手が城壁のこちら側にいるときは null（ふつうに追う）
-function insideGateMouth(battle, me, target) {
-  const own = (battle.objects ?? []).filter((o) => o.kind === 'gate' && o.team === me.team);
-  if (own.length === 0) return null;
-  const f = FORTS[me.team];
-  let best = null;
-  let bestD = Infinity;
-  for (const g of own) {
-    const s = f.y < g.y ? -1 : 1; // 自軍の側の向き
-    if ((target.y - g.y) * s >= 0) continue; // 相手は城壁のこちら側
-    const d = dist(g, target);
-    if (d < bestD || (d === bestD && g.id < best.g.id)) { best = { g, s }; bestD = d; }
-  }
-  if (!best) return null;
-  const { g, s } = best;
-  const map = battle.map;
-  const span = g.halfW - UNIT_RADIUS;
-  const x = clamp(target.x, g.x - span, g.x + span);
-  const y = g.y + s * (g.halfT + SIEGE_ENGAGE_RADIUS);
-  return fromCenter(map, x - map.width / 2, y - map.length / 2, me.team, battle.objects);
-}
-
 export function stanceMove(battle, me, units) {
   const stance = stanceOf(battle, me);
   const target = stanceTarget(battle, me, units, stance);
-  if (target && stance === 'guardFort' && effectiveRange(me, target, battle.map) < SIEGE_ENGAGE_RADIUS) {
-    const mouth = insideGateMouth(battle, me, target);
-    if (mouth) return { point: mouth, stop: 0 };
-  }
   if (target) return { target };
   const { map, objects } = battle;
   const enemy = enemyOf(me.team);
