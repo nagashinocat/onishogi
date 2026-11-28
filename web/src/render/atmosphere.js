@@ -105,6 +105,29 @@ export const MAP_LOOKS = Object.freeze({
     particles: { kind: 'sparkle', count: 60, colors: ['#ffffff', '#d8f2ff', '#e6fff4'], size: 0.24 },
     sway: 0.08,
   },
+  shiro: {
+    name: '夜の城下',
+    sky: [[0, '#141a46'], [0.08, '#262c6e'], [0.15, '#5a4a8c'], [0.2, '#9a6f9c'], [1, '#a9809f']],
+    hemi: { sky: 0xc8d0ff, ground: 0xd8c8d8, intensity: 1.05 },
+    sun: { color: 0xe4e8ff, intensity: 1.85, pos: [12, 22, -6] }, // 月の光
+    ground: { a: 0xa3c8ae, b: 0x99bea6, outer: 0x5f7896, dirt: 0xd2c4ae },
+    rock: 0xa8a6bc, rockTop: 0xc4c0d4,
+    leafHue: [0.36, 0.05],
+    bushHue: [0.38, 0.06],
+    moon: { color: '#fff6d6', glow: '#a8b4ff', x: -14, y: -14, size: 4.2 },
+    stars: { count: 60 },
+    keep: { x: 6, z: -45, color: '#2a2552', windows: '#ffcf7a' },
+    ridges: [
+      { kind: 'round', seed: 61, color: '#3e3a78', z: -50, y: -12.0, height: 4.2, width: 150 },
+      { kind: 'roofs', seed: 62, color: '#35305e', z: -34, y: -6.2, height: 2.6, width: 130, lights: 22 },
+      { kind: 'roofs', seed: 63, color: '#2c2850', z: -24.5, y: -1.8, height: 2.2, width: 110, lights: 16 },
+    ],
+    grass: { count: 160, inField: 0.05, colors: ['#6fa88c', '#78b296', '#64a084'], height: 0.55 },
+    flowers: { count: 20, inField: 0.04, colors: ['#ffffff', '#ffe6a8'] },
+    particles: { kind: 'firefly', count: 60, colors: ['#ffd27a', '#ffb860', '#fff0c0'], size: 0.34 },
+    lanterns: true,
+    sway: 0.06,
+  },
 });
 
 export function particleTotal(look) {
@@ -148,6 +171,25 @@ export function ridgeProfile({ kind, seed, height, width }) {
       }
       if (kind === 'rocky') y *= 0.88 + rnd() * 0.12;
       pts.push({ x, y: Math.min(y, height * 1.5) });
+    }
+  } else if (kind === 'roofs') {
+    // 城下町の家並み：切妻の屋根がつづく（ときどき高い蔵）
+    const houses = [];
+    let x = -half - 2;
+    while (x < half + 3) {
+      const w = 2 + rnd() * 2.4;
+      houses.push({ x0: x, x1: x + w, base: height * (0.35 + rnd() * 0.3) * (rnd() < 0.15 ? 1.6 : 1), peak: height * (0.18 + rnd() * 0.12) });
+      x += w + rnd() * 0.3;
+    }
+    for (let i = 0; i <= n * 2; i++) {
+      const px = -half + i * step / 2;
+      let y = height * 0.2;
+      for (const h of houses) {
+        if (px < h.x0 || px > h.x1) continue;
+        const c = (h.x0 + h.x1) / 2, hw = (h.x1 - h.x0) / 2;
+        y = Math.max(y, h.base + h.peak * (1 - Math.abs(px - c) / hw));
+      }
+      pts.push({ x: px, y: Math.max(0, Math.min(y, height * 1.5)) });
     }
   } else {
     // 木の並び：丸い木（広葉樹）か、三角の木（針葉樹）
@@ -352,6 +394,52 @@ export function createAtmosphere({ scene, root, renderer, camera, look, isFree, 
     disc.position.set(s.x, -18.5, SKY_Z + 0.5);
     root.add(glow, disc);
   }
+  // 月（夜の城下）：やわらかい光の輪と、まるい月
+  if (look.moon) {
+    const s = look.moon;
+    const glow = new THREE.Mesh(track(new THREE.PlaneGeometry(s.size * 5, s.size * 5)), basic(s.glow, { map: soft, transparent: true, opacity: 0.55, depthWrite: false }));
+    glow.position.set(s.x, s.y, SKY_Z);
+    const disc = new THREE.Mesh(track(new THREE.CircleGeometry(s.size / 2, 32)), basic(s.color));
+    disc.position.set(s.x, s.y, SKY_Z + 0.5);
+    root.add(glow, disc);
+  }
+  // 星：空の上のほうに小さな点（1回の描画）。またたきは全体の明るさで
+  if (look.stars) {
+    const pos = [];
+    for (let i = 0; i < look.stars.count; i++) pos.push(-70 + rnd() * 140, -16 + rnd() * 30, SKY_Z - 1);
+    const g = track(new THREE.BufferGeometry());
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    const mat = track(new THREE.PointsMaterial({ color: 0xfff8e0, map: soft, size: 0.9, transparent: true, depthWrite: false, toneMapped: false }));
+    const stars = new THREE.Points(g, mat);
+    stars.renderOrder = -9;
+    root.add(stars);
+    updaters.push((t) => { mat.opacity = 0.75 + 0.2 * Math.sin(t * 1.7); });
+  }
+  // 遠くの天守（城の影絵）と、窓の明かり
+  if (look.keep) {
+    const k = look.keep;
+    const shape = new THREE.Shape();
+    const tiers = [[7, 0, 3.2], [5.4, 3.2, 2.6], [3.8, 5.8, 2.2], [2.6, 8.0, 1.9]];
+    shape.moveTo(-9, -6);
+    shape.lineTo(-8, 0);
+    for (const [hw, y0, h] of tiers) {
+      shape.lineTo(-hw, y0); shape.lineTo(-hw - 0.9, y0 + h * 0.55); shape.lineTo(-hw * 0.72, y0 + h * 0.55); shape.lineTo(-hw * 0.72, y0 + h);
+    }
+    shape.lineTo(-0.5, 10.6); shape.lineTo(0, 11.2); shape.lineTo(0.5, 10.6);
+    for (const [hw, y0, h] of [...tiers].reverse()) {
+      shape.lineTo(hw * 0.72, y0 + h); shape.lineTo(hw * 0.72, y0 + h * 0.55); shape.lineTo(hw + 0.9, y0 + h * 0.55); shape.lineTo(hw, y0);
+    }
+    shape.lineTo(8, 0); shape.lineTo(9, -6);
+    const keep = new THREE.Mesh(track(new THREE.ShapeGeometry(shape)), basic(k.color));
+    keep.position.set(k.x, -10.5, k.z);
+    keep.scale.setScalar(0.75);
+    root.add(keep);
+    const wins = [];
+    for (const [hw, y0, h] of tiers) for (let i = -1; i <= 1; i++) wins.push(k.x + i * hw * 0.38 * 0.75, -10.5 + (y0 + h * 0.3) * 0.75, k.z + 0.2);
+    const g = track(new THREE.BufferGeometry());
+    g.setAttribute('position', new THREE.Float32BufferAttribute(wins, 3));
+    root.add(new THREE.Points(g, track(new THREE.PointsMaterial({ color: k.windows, map: soft, size: 1.3, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }))));
+  }
   if (look.rainbow) {
     const ring = track(new THREE.RingGeometry(26, 29.5, 64, 6, 0, Math.PI));
     const colors = [];
@@ -401,6 +489,18 @@ export function createAtmosphere({ scene, root, renderer, camera, look, isFree, 
     const mesh = new THREE.Mesh(track(new THREE.ShapeGeometry(shape)), basic(r.color));
     mesh.position.set(0, r.y, r.z);
     root.add(mesh);
+    // 家の窓の明かり（城下町）
+    if (r.lights) {
+      const pos = [];
+      for (let i = 0; i < r.lights; i++) {
+        const pt = pts[Math.floor(rnd() * pts.length)];
+        pos.push(pt.x, r.y + pt.y * (0.25 + rnd() * 0.35), r.z + 0.1);
+      }
+      const g = track(new THREE.BufferGeometry());
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      const lights = new THREE.Points(g, track(new THREE.PointsMaterial({ color: '#ffc86a', map: soft, size: 0.9, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })));
+      root.add(lights);
+    }
   }
 
   // 霧（森）：遠景のあいだと戦場のまわりに、やわらかい白いもや
