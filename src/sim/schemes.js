@@ -263,6 +263,8 @@ export function initSchemePosts(battle) {
         u.routeProg = null;
         u.holdUntil = TIME_LIMIT_TICKS;
         u.post = { scheme: i };
+        // 向かうあいだも隠れる（着いてから消えると、消えた所が置き場所だと分かってしまう）。開戦の刻みから
+        hidePosted(u, 0);
       }
     });
   }
@@ -297,10 +299,18 @@ function releaseDeadPosts(battle) {
   for (const u of release) leavePost(u);
 }
 
-// 着いて待っている鬼は隠れる（伏兵と同じ見つかりにくさ）
+// 持ち場の鬼（向かっている途中も、着いて待っているあいだも）は隠れる（伏兵と同じ見つかりにくさ）。
+// 解くのは leavePost（発動・発動できなくなった）だけ
+function hidePosted(u, tick) {
+  addEffect(u, 'hidden', SCHEME_POST.hiddenRadius, tick + 2, 'post');
+  // 開戦の刻み（まだ recomputeModifiers が走っていない）でも見えないように、いまの値にも入れる
+  u.hiddenRadius = u.hiddenRadius === null || u.hiddenRadius === undefined
+    ? SCHEME_POST.hiddenRadius : Math.min(u.hiddenRadius, SCHEME_POST.hiddenRadius);
+}
+
 function tickPosts(battle) {
   for (const u of battle.units) {
-    if (!u.alive || !u.post || (u.route && u.route.length > 0)) continue;
+    if (!u.alive || !u.post) continue;
     addEffect(u, 'hidden', SCHEME_POST.hiddenRadius, battle.tick + 2, 'post');
   }
 }

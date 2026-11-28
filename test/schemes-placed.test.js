@@ -7,6 +7,7 @@ import { presetFormation } from '../src/sim/formations.js';
 import { MAPS, terrainAt } from '../src/sim/maps.js';
 import { SCHEME_POST } from '../src/sim/constants.js';
 import { schemePlace } from '../src/sim/schemes.js';
+import { visibleEnemyIds } from '../src/sim/visibility.js';
 import { withPotions } from './helpers.js';
 
 const army = (over = {}) => withPotions({
@@ -265,4 +266,29 @@ test('持ち場で待っている鬼は、必殺技（百発万中・バーサ�
   assert.equal(stepBattle(c, { red: [{ tick: c.tick, kind: 'ultimate', role: M }] }).accepted[0].status, 'ok');
   for (const s of [0, 1]) assert.ok(!slotOf(c, 'red', s).effects.some((e) => e.source === 'ultimate:berserker'), `slot ${s}`);
   assert.ok(slotOf(c, 'red', 2).effects.some((e) => e.source === 'ultimate:berserker'));
+});
+
+// ---- 持ち場へ向かうあいだも隠れる（final review Important 1） ----
+test('持ち場へ向かう鬼も、開戦の刻みから敵に見えない（hiddenRadius より近い敵からだけ見える）。赤青どちらでも', () => {
+  const posted = army({
+    schemes: [{ id: 'kakei', slots: [4, 5, 6], at: { dx: 7, dy: 18 } }, { id: 'fukuhei', slots: [0, 1], at: { dx: -6, dy: 25 } }],
+  });
+  for (const mapId of Object.keys(MAPS)) {
+    for (const team of ['red', 'blue']) {
+      const foe = team === 'red' ? 'blue' : 'red';
+      const b = createBattle({ seed: 3, mapId, red: team === 'red' ? posted : noSchemes(), blue: team === 'blue' ? posted : noSchemes() });
+      let travelling = 0;
+      for (let t = 0; t <= 240 && !b.result; t++) {
+        const seen = visibleEnemyIds(b, foe);
+        for (const u of b.units) {
+          if (u.team !== team || !u.alive || !u.post) continue;
+          if (u.route && u.route.length > 0) travelling++;
+          const near = b.units.some((v) => v.alive && v.team === foe && dist(v, u) <= SCHEME_POST.hiddenRadius);
+          if (!near) assert.ok(!seen.has(u.id), `${mapId} ${team} tick ${b.tick} slot ${u.slot} seen (route ${u.route?.length})`);
+        }
+        stepBattle(b, {});
+      }
+      assert.ok(travelling > 0, `${mapId} ${team}: someone travelled`);
+    }
+  }
 });
