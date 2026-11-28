@@ -95,7 +95,7 @@ export async function shootClean(browser, url, query, file, { settleMs = 2500, v
 }
 
 // 戦いを進めて、刻み tick を過ぎてから afterMs 待って撮る（橋が落ちる・門が壊れる瞬間など）。clean なら重ねの文字を消す
-export async function shootAtTick(browser, url, query, file, { tick, afterMs = 300, clean = false } = {}) {
+export async function shootAtTick(browser, url, query, file, { tick, afterMs = 300, clean = false, evaluate = null, hideDom = false } = {}) {
   const page = await browser.newPage();
   page.on('pageerror', (e) => console.error('pageerror:', e.message));
   page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
@@ -103,8 +103,9 @@ export async function shootAtTick(browser, url, query, file, { tick, afterMs = 3
   if (clean) await page.evaluateOnNewDocument(() => { globalThis.__cleanShot = true; });
   await page.goto(`${url}?${query}`, { waitUntil: 'load' });
   await page.waitForFunction('window.__ready === true', { timeout: 60000 });
-  if (clean) await page.addStyleTag({ content: CLEAN_CSS });
+  if (clean || hideDom) await page.addStyleTag({ content: CLEAN_CSS }); // hideDom：画面の重ね（新発見など）だけ消し、3D の字は残す
   await page.waitForFunction(`(window.__loop?.battle?.tick ?? 0) >= ${tick}`, { timeout: 120000, polling: 16 });
+  if (evaluate) await page.evaluate(evaluate); // 撮影のための仕掛け（例：橋の体力を 0 にして、次の刻みで落とす）
   await new Promise((r) => setTimeout(r, afterMs));
   mkdirSync(dirname(file), { recursive: true });
   await page.screenshot({ path: file, type: 'png' });
@@ -177,9 +178,13 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
         await shoot(browser, url, 'view=strategy&stage=6', f('stage6-strategy'));
         await shootClean(browser, url, 'view=battle&stage=6&tick=200&pause=1', f('stage6-siege'), { settleMs: 800 });
         await shootClean(browser, url, 'view=battle&stage=6&team=blue&tick=200&pause=1', f('stage6-siege-blue'), { settleMs: 800 });
-        await shootAtTick(browser, url, 'view=battle&stage=6&tick=230', f('stage6-gate-break'), { tick: 244, afterMs: 250 });
-        await shootAtTick(browser, url, 'view=battle&stage=6&tick=330', f('stage6-bridge-fall'), { tick: 352, afterMs: 350 });
-        await shootAtTick(browser, url, 'view=battle&stage=6&team=blue&tick=230', f('stage6-gate-break-blue'), { tick: 244, afterMs: 250 });
+        await shootAtTick(browser, url, 'view=battle&stage=6&tick=230', f('stage6-gate-break'), { tick: 244, afterMs: 300, hideDom: true });
+        // 橋が落ちる瞬間：川の戦場で、手前の左の橋の体力を 0 にして、次の刻みで落とす（落ちかた・水しぶき・文字はふだんどおりの処理）
+        const dropBridge = `{ const b = window.__loop.battle; const br = b.objects.filter((o) => o.kind === 'bridge').sort((p, q) => p.x - q.x)[0]; br.hp = 0; }`;
+        for (const team of ['red', 'blue']) {
+          await shootAtTick(browser, url, `view=battle&team=${team}&map=kawa&tick=60`, f(`terrain-bridge-fall${team === 'blue' ? '-blue' : ''}`), { tick: 70, afterMs: 450, evaluate: dropBridge, hideDom: true });
+        }
+        await shootAtTick(browser, url, 'view=battle&stage=6&team=blue&tick=230', f('stage6-gate-break-blue'), { tick: 244, afterMs: 300, hideDom: true });
       }
     });
     await shrink(files);

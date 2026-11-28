@@ -756,9 +756,12 @@ export function createEffects(target, viewTeam = 'red') {
     if (!it) return;
     const t = textTexture(text);
     it.mat.map = t.tex; it.mat.opacity = 1; it.mat.needsUpdate = true;
-    const h = 0.62;
-    it.obj.scale.set(h * t.aspect, h, 1);
-    const p = wpos(battle, x, y, lift);
+    // 画面での高さを決めて（カメラの遠さによらず同じ大きさ）、ポップの字より少し大きく
+    const NOTICE_PX = 34;
+    const vh = renderer?.domElement?.clientHeight || 844;
+    const fovK = camera ? 2 * Math.tan((camera.fov * Math.PI) / 360) : 0.7;
+    // 端の橋でも字が画面からはみ出さないよう、戦場のまん中へ寄せる
+    const p = wpos(battle, x + (10 - x) * 0.5, y, lift);
     let age = 0;
     actors.push({
       update(dt) {
@@ -766,6 +769,8 @@ export function createEffects(target, viewTeam = 'red') {
         const q = age / 2.2;
         if (q >= 1) { labels.put(it); return false; }
         const pop = q < 0.08 ? 0.6 + 0.4 * (q / 0.08) : 1;
+        const dist = camera ? camera.position.distanceTo(it.obj.position) : 30;
+        const h = (NOTICE_PX * dist * fovK) / vh;
         it.obj.scale.set(h * t.aspect * pop, h * pop, 1);
         it.obj.position.set(p.x, p.y + q * 0.4, p.z);
         it.mat.opacity = q > 0.75 ? (1 - q) / 0.25 : 1;
@@ -1126,10 +1131,10 @@ export function createEffects(target, viewTeam = 'red') {
             addGround({ color: 0xffd9a0, x: p.x, y: p.y, z: p.z, r0: 0.3, r1: 2, life: 0.4, op: 0.8 });
           } else if (e.action === 'destroy' && e.kind === 'bridge') {
             bridgeSplash(p, mapObjs?.find(e.id));
-            noticeLabel(battle, '橋が落ちた！', e.x, e.y, 1.9);
+            noticeLabel(battle, '橋が落ちた！', e.x, e.y, 3.4); // ポップの字（ドボーン！）より上
           } else if (e.action === 'destroy' && e.kind === 'gate') {
             gateBurst(p);
-            noticeLabel(battle, e.team === own ? '門が破られた！' : '門を破った！', e.x, e.y, 3.4);
+            noticeLabel(battle, e.team === own ? '門が破られた！' : '門を破った！', e.x, e.y, 5.2); // ポップの字（バキーン！）より上
           } else if (e.action === 'destroy') {
             burst(normP, p.x, p.y, p.z, 14, { speed: 3, up: 1.6, life: 0.8, size0: 0.22, size1: 0.1, color: [0xc98f55, 0x8f5f33], spread: 1.5, gravity: 7, drag: 0.4, lift: 0.4 });
             dustPuff(p, 1.8, 0xcdb48a, 8);
