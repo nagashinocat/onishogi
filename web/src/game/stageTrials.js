@@ -44,3 +44,23 @@ export function runStageTrial(stage, trial, seed = 1, { onAccepted = null } = {}
   }
   return battle.result;
 }
+
+// 測るときに種ごとに試しを変える（シミュレーションは種ではほとんど変わらないため）。種 1 はそのまま。
+// 種 k：指示の刻みを 30×(k−1) 遅らせ、偶数の種では陣形と移動先を左右に入れかえる（x → 20 − x）
+export function variedTrial(trial, seed = 1) {
+  const k = Math.max(1, Math.floor(seed));
+  if (k === 1) return trial;
+  const flip = k % 2 === 0;
+  const army = flip
+    ? { ...trial.army, formation: { ...trial.army.formation, offsets: trial.army.formation.offsets.map((o) => ({ dx: -o.dx, dy: o.dy })) } }
+    : trial.army;
+  const orders = trial.orders.map((o) => ({ ...o, tick: o.tick + 30 * (k - 1), ...(flip && o.kind === 'move' ? { x: 20 - o.x } : {}) }));
+  return { ...trial, id: `${trial.id}#${k}`, army, orders };
+}
+
+// 同じく、種ごとに敵の台本を少し変える：刻み 0 の行のほかを 20×(k−1) 遅らせる（種 1 はそのまま）
+export function variedStage(stage, seed = 1) {
+  const k = Math.max(1, Math.floor(seed));
+  if (k === 1) return stage;
+  return { ...stage, script: stage.script.map((o) => (o.tick === 0 ? o : { ...o, tick: o.tick + 20 * (k - 1) })) };
+}
