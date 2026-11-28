@@ -34,6 +34,8 @@ function run(guard, { noSieger = false } = {}) {
   const { b, archer } = setup(guard);
   if (noSieger) { archer.alive = false; archer.hp = 0; }
   const mine = b.units.find((u) => u.team === guard && u.slot === 4); // 守る側の遠距離
+  const melee = b.units.filter((u) => u.team === guard && u.role !== 'ranged' && u.role !== 'healer');
+  let meleeOut = 0; // 近接・バランスが城壁の外側（赤なら y > 門の外の縁）へ出た最大の距離
   let shotGate = -1, answered = -1, died = -1;
   const trace = [];
   for (let t = 0; t < 1200 && !b.result; t++) {
@@ -45,8 +47,9 @@ function run(guard, { noSieger = false } = {}) {
     if (answered >= 0 && t === answered + 40 && archer.alive) { archer.alive = false; archer.hp = 0; }
     if (died < 0 && !archer.alive) died = t;
     trace.push([mine.x, mine.y]);
+    for (const u of melee) if (u.alive) meleeOut = Math.max(meleeOut, guard === 'red' ? u.y - 13.5 : 26.5 - u.y);
   }
-  return { b, mine, shotGate, answered, died, trace };
+  return { b, mine, shotGate, answered, died, trace, meleeOut };
 }
 
 test('城攻め：門を外から射る敵に、砦守りの遠距離が答えて撃つ（守る範囲の外でも）', () => {
@@ -63,7 +66,8 @@ test('城攻め：門を射る敵を倒したら、砦守りは持ち場へ戻�
   assert.ok(r.died >= 0);
   const out = r.trace.reduce((m, [x, y]) => Math.max(m, dist({ x, y }, post)), 0);
   assert.ok(out > 3, `持ち場から出ていない（最大 ${out.toFixed(2)} m）`);
-  assert.ok(dist(r.mine, post) < 0.5, `持ち場へ戻らない：(${r.mine.x.toFixed(2)}, ${r.mine.y.toFixed(2)}) 持ち場 (${post.x.toFixed(2)}, ${post.y.toFixed(2)})`);
+  assert.ok(dist(r.mine, post) < 1.5, // 味方に押されて、持ち場のまわりで少しずれることはある
+    `持ち場へ戻らない：(${r.mine.x.toFixed(2)}, ${r.mine.y.toFixed(2)}) 持ち場 (${post.x.toFixed(2)}, ${post.y.toFixed(2)})`);
 });
 
 test('城攻め：門を射る敵への答えは、赤と青で鏡写し', () => {
@@ -76,4 +80,12 @@ test('城攻め：門を射る敵への答えは、赤と青で鏡写し', () =>
     const [bx, by] = blue.trace[i];
     assert.ok(Math.abs(x - (20 - bx)) < 1e-9 && Math.abs(y - (40 - by)) < 1e-9, `刻み ${i}: (${x}, ${y}) と (${bx}, ${by})`);
   });
+});
+
+test('城攻め：近接の砦守りは、門の外の敵を追って門から出ない（門の内側で待つ）', () => {
+  for (const guard of ['red', 'blue']) {
+    const r = run(guard);
+    assert.ok(r.answered >= 0);
+    assert.ok(r.meleeOut <= 0, `${guard}: 近接が門の外へ ${r.meleeOut.toFixed(2)} m 出た`);
+  }
 });
