@@ -215,13 +215,13 @@ test('落石：谷道の壁ぎわで半径4.5、離れていれば3', () => {
 test('落石：高台の上なら半径4.5', () => {
   const b = setup();
   b.map = MAPS.takadai;
-  b.units.push(mk('melee', 'blue', 3, 5 + 4, 15)); // 高台(2..8,13..17)内の中心(5,15)から4m
-  fireAt(b, 1, 5, 15);
+  b.units.push(mk('melee', 'blue', 3, 4 + 4, 15)); // 高台(0..8,12.5..18)内の(4,15)から4m
+  fireAt(b, 1, 4, 15);
   assert.equal(b.units[9].hp, ROLE_STATS.melee.hp - 60);
   const c = setup();
   c.map = MAPS.takadai;
-  c.units.push(mk('melee', 'blue', 3, 5 + 4, 20));
-  fireAt(c, 1, 5, 20); // 高台でない
+  c.units.push(mk('melee', 'blue', 3, 4 + 4, 25));
+  fireAt(c, 1, 4, 25); // 高台でない（崖からも3m より遠い）
   assert.equal(c.units[9].hp, ROLE_STATS.melee.hp);
 });
 

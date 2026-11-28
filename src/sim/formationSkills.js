@@ -44,9 +44,11 @@ const slotUnits = (battle, team, fbs, pick = (fb) => fb.slots) => {
 const allUnits = (who = () => true) => (battle, team) => mineOf(battle, team).filter((u) => joinable(u) && who(u));
 
 // 駆ける先：前へ d m（格子へ丸める）
+// 通れない場所（崖・城壁・深い川・敵の門）なら、同じ y の通れる x へ寄せる
 const forwardPoint = (battle, u, d) => {
   const map = battle.map;
-  return snapPoint(map, u.x, clamp(u.y + forward(u.team) * d, 0, map.length));
+  const p = snapPoint(map, u.x, clamp(u.y + forward(u.team) * d, 0, map.length));
+  return { x: nearestPassableX(map, p.x, p.y, u.team, battle.objects), y: p.y };
 };
 
 // 鬼たちの中心：戦場の中心からのずれの平均を格子へ丸めた点（青は赤のちょうど点対称）
@@ -85,7 +87,7 @@ function flankPoint(battle, team, s, gap) {
   }
   const x = cx + snapOffset(clamp(rx, -cx, cx));
   const y = cy + snapOffset(clamp(ry, -cy, cy));
-  return { x: nearestPassableX(map, x, y, team), y };
+  return { x: nearestPassableX(map, x, y, team, battle.objects), y };
 }
 
 const dash = (battle, u, p, stop, speedMul, ticks) => ({ unit: u, x: p.x, y: p.y, stop, speedMul, untilTick: battle.tick + ticks });
@@ -152,7 +154,7 @@ const SKILLS = {
         if (!(s.atk > 0)) continue;
         const inRange = enemies.filter((e) => dist(s, e) <= effectiveRange(s, e, battle.map));
         const to = chooseTarget(s, inRange, battle.map, battle.zones);
-        if (to) out.hits.push({ from: s, to, amount: damage(s, to) * C.yumishu.volleyMul });
+        if (to) out.hits.push({ from: s, to, amount: damage(s, to, battle.map) * C.yumishu.volleyMul });
       }
     },
   },

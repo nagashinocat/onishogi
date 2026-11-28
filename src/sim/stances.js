@@ -101,12 +101,12 @@ export function attackChoice(battle, u, units) {
 }
 
 // 戦場の中心からのずれ（rx, ry）を格子へ丸め、通れる x へ寄せた点（赤と青でずれが符号反転なら点対称）
-function fromCenter(map, rx, ry, team) {
+function fromCenter(map, rx, ry, team, objects = null) {
   const cx = map.width / 2;
   const cy = map.length / 2;
   const x = cx + snapOffset(clamp(rx, -cx, cx));
   const y = cy + snapOffset(clamp(ry, -cy, cy));
-  return { x: nearestPassableX(map, x, y, team), y };
+  return { x: nearestPassableX(map, x, y, team, objects), y };
 }
 
 // 砦守り：自軍の砦の前（敵のほうへ GUARD_FORT_FRONT m）、横は陣形の dx だけずらす
@@ -115,18 +115,18 @@ function fortFront(battle, u) {
   const f = FORTS[u.team];
   const o = formationOffset(u.team, battle.armies[u.team].formation, u.slot);
   const s = u.team === 'red' ? 1 : -1;
-  return fromCenter(map, (f.x - map.width / 2) + o.dx, (f.y - map.length / 2) + s * GUARD_FORT_FRONT, u.team);
+  return fromCenter(map, (f.x - map.width / 2) + o.dx, (f.y - map.length / 2) + s * GUARD_FORT_FRONT, u.team, battle.objects);
 }
 
 // 味方守り：将のそば（陣形での将からのずれを保つ）。将自身は陣形の位置（waypoint＋ずれ）へ
 function nearGeneral(battle, u, units) {
   const formation = battle.armies[u.team].formation;
   const g = units.find((x) => x.team === u.team && x.isGeneral);
-  if (!g || !g.alive || g.id === u.id) return desiredPoint(u, battle.teams[u.team], formation, battle.map);
+  if (!g || !g.alive || g.id === u.id) return desiredPoint(u, battle.teams[u.team], formation, battle.map, battle.objects);
   const map = battle.map;
   const om = formationOffset(u.team, formation, u.slot);
   const og = formationOffset(u.team, formation, g.slot);
-  return fromCenter(map, (g.x - map.width / 2) + (om.dx - og.dx), (g.y - map.length / 2) + (om.dy - og.dy), u.team);
+  return fromCenter(map, (g.x - map.width / 2) + (om.dx - og.dx), (g.y - map.length / 2) + (om.dy - og.dy), u.team, battle.objects);
 }
 
 // いちばん傷ついた味方（hp/maxHp が小さい順、同じなら id の小さいほう）。自分は除く
@@ -148,7 +148,7 @@ export function stanceMove(battle, me, units) {
   if (target) return { target };
   const { map, objects } = battle;
   const enemy = enemyOf(me.team);
-  const formationPoint = () => desiredPoint(me, battle.teams[me.team], battle.armies[me.team].formation, map);
+  const formationPoint = () => desiredPoint(me, battle.teams[me.team], battle.armies[me.team].formation, map, objects);
   if (stance === 'siege') {
     if (me.atk > 0 && battle.forts[enemy].hp > 0) return { point: FORTS[enemy], stop: fortStop(me) };
     return { point: formationPoint(), stop: 0 };

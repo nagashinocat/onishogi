@@ -83,7 +83,17 @@ export const BONUS_RULES = deepFreeze({
 });
 
 // 地形と遠距離：高台で射程が伸び、森では縮む。森の中の敵はこの距離より遠いと見えない
-export const TERRAIN_RULES = deepFreeze({ highRangeMul: 1.4, forestRangeMul: 0.6, forestSightRange: 4 });
+// downhillMeleeMul：高いところ（高台・坂）から低いところへの攻撃（近接も）のダメージ倍率
+// bushSightRange：茂みの中の鬼は、この距離（m）より遠くの敵から見えない（射程は縮まない）
+// bridgeHp / gateHp：橋（爆弾・落石・火計で減る）と門（敵が叩く）の体力
+export const TERRAIN_RULES = deepFreeze({
+  highRangeMul: 1.4, forestRangeMul: 0.6, forestSightRange: 4,
+  downhillMeleeMul: 1.2, bushSightRange: 2, bridgeHp: 100, gateHp: 400,
+});
+// 道さがし（navigation.js）：cell m 間隔の格子で、まっすぐ行けないときだけ回り道を探す。
+// 縦横の一歩の重さ orthCost、斜めは diagCost。敵の門を通る一歩は gateCost を足す（ほかに道がなければ門を壊しに行く）。
+// lookahead：道の先の何点目まで、まっすぐ見通せる点を探すか
+export const NAV = deepFreeze({ cell: 1, orthCost: 2, diagCost: 3, gateCost: 1000, lookahead: 8 });
 
 // 毒ゾーンが中の敵につける noHeal の長さ（tick）
 export const POISON_NOHEAL_TICKS = 20;

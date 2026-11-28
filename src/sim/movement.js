@@ -1,7 +1,7 @@
 // 移動・移動指示・壁の回避。決定性のため + - * / と Math.sqrt/min/max/abs/floor だけを使う。
 
 import { GRID_TIE_EPS, KNOCKBACK_STEP, MOVE_ORDER_COOLDOWN, ROUTE_ARRIVE_DIST, ROUTE_STALL_TICKS, UNIT_RADIUS } from './constants.js';
-import { terrainAt } from './maps.js';
+import { passableFor, terrainAt } from './maps.js';
 import { formationOffset } from './formations.js';
 import { fenceBlocks } from './objects.js';
 
@@ -40,8 +40,9 @@ const WALL_SEARCH_STEP = 1 / 32;
 // 通れるかは、点対称な格子へ丸めた点で判定する。赤と青で座標が1ulpずれていても、
 // 壁や戦場の端（0 と 20 では浮動小数の細かさが違う）で判定が分かれないように。
 // 壁の端は格子の上にあるので、丸めた点が壁の外なら元の点も壁の外。戦場の外へのはみ出しは clamp で戻す。
-function passableSnapped(map, x, y) {
-  return terrainAt(map, snap(x, map.width / 2), snap(y, map.length / 2)).passable;
+// 深い川は橋の上だけ、敵の門（壊れていない）は通れない（maps.js の passableFor）
+export function passableSnapped(map, x, y, objects = null, team = 'red') {
+  return passableFor(map, objects, snap(x, map.width / 2), snap(y, map.length / 2), team);
 }
 
 // 柵：入ろうとする点が柵の中なら通れない（いま柵の中にいるなら、その柵からは出られる）。これも格子に丸めた点で判定する。
@@ -52,26 +53,27 @@ function fenceFree(map, objects, x, y, fromX, fromY) {
   return !fenceBlocks(objects, snap(x, cx), snap(y, cy), snap(fromX, cx), snap(fromY, cy));
 }
 
-export function desiredPoint(unit, teamState, formation, map) {
+export function desiredPoint(unit, teamState, formation, map, objects = null) {
   const o = formationOffset(unit.team, formation, unit.slot);
   // 中心からのずれで計算する：青は赤のずれのちょうど符号反転になる
   const cx = map.width / 2;
   const cy = map.length / 2;
   const x = cx + snapOffset(clamp((teamState.waypoint.x - cx) + o.dx, -cx, cx));
   const y = cy + snapOffset(clamp((teamState.waypoint.y - cy) + o.dy, -cy, cy));
-  return { x: nearestPassableX(map, x, y, unit.team), y };
+  return { x: nearestPassableX(map, x, y, unit.team, objects), y };
 }
 
 // 同じ y で通れるいちばん近い x（その点が通れるならそのまま）。同じ近さなら赤は小さい x、青は大きい x（点対称にするため）。
-// 見つからなければ x のまま
-export function nearestPassableX(map, x, y, team) {
-  if (terrainAt(map, x, y).passable) return x;
+// objects を渡すと、橋の上は通れる・敵の門は通れないとして探す。見つからなければ x のまま
+export function nearestPassableX(map, x, y, team, objects = null) {
+  const pass = (px) => passableFor(map, objects, px, y, team);
+  if (pass(x)) return x;
   const n = Math.floor(map.width / WALL_SEARCH_STEP) + 1;
   for (let i = 1; i <= n; i++) {
     const l = x - i * WALL_SEARCH_STEP;
     const r = x + i * WALL_SEARCH_STEP;
-    const lok = l >= 0 && terrainAt(map, l, y).passable;
-    const rok = r <= map.width && terrainAt(map, r, y).passable;
+    const lok = l >= 0 && pass(l);
+    const rok = r <= map.width && pass(r);
     if (team === 'red') {
       if (lok) return l;
       if (rok) return r;
@@ -119,7 +121,7 @@ export function moveToward(unit, point, map, dt, tick, stopDist = 0, objects = [
   const mul = terrainAt(map, unit.x, unit.y).speedMul * (unit.speedMul ?? 1);
   const step = Math.min(unit.speed * mul * dt, dist - stopDist);
   if (step <= 0) return;
-  const ok = (x, y) => passableSnapped(map, x, y) && fenceFree(map, objects, x, y, unit.x, unit.y);
+  const ok = (x, y) => passableSnapped(map, x, y, objects, unit.team) && fenceFree(map, objects, x, y, unit.x, unit.y);
   const put = (x, y) => { unit.x = clamp(x, 0, map.width); unit.y = clamp(y, 0, map.length); };
   // まず斜めにそのまま、だめなら y だけ、それもだめなら x だけ
   const nx = unit.x + (dx / dist) * step;
@@ -162,7 +164,7 @@ export function separate(units, map, objects = []) {
     if (push[i].x === 0 && push[i].y === 0) continue;
     const x = u.x + push[i].x;
     const y = u.y + push[i].y;
-    if (passableSnapped(map, x, y) && fenceFree(map, objects, x, y, u.x, u.y)) {
+    if (passableSnapped(map, x, y, objects, u.team) && fenceFree(map, objects, x, y, u.x, u.y)) {
       u.x = clamp(x, 0, map.width); u.y = clamp(y, 0, map.length);
     }
   }
@@ -180,7 +182,7 @@ const gridCandidates = (v, c) => {
   if (a !== lo) out.push(c + (s * (near === lo ? lo + 1 : lo)) / GRID);
   return out;
 };
-export function quantizePositions(units, map) {
+export function quantizePositions(units, map, objects = null) {
   const cx = map.width / 2;
   const cy = map.length / 2;
   for (const u of units) {
@@ -189,7 +191,7 @@ export function quantizePositions(units, map) {
     const tries = [[xs[0], ys[0]], [xs[1], ys[0]], [xs[0], ys[1]], [xs[1], ys[1]]];
     for (const [x, y] of tries) {
       if (x === undefined || y === undefined) continue;
-      if (terrainAt(map, x, y).passable) { u.x = x; u.y = y; break; }
+      if (passableFor(map, objects, x, y, u.team)) { u.x = x; u.y = y; break; }
     }
   }
 }
@@ -213,7 +215,7 @@ export function knockback(unit, fromX, fromY, dist, map, objects = []) {
     const step = Math.min(KNOCKBACK_STEP, dist - moved);
     const nx = x0 + ux * (moved + step);
     const ny = y0 + uy * (moved + step);
-    if (!passableSnapped(map, nx, ny) || !fenceFree(map, objects, nx, ny, x, y)) break;
+    if (!passableSnapped(map, nx, ny, objects, unit.team) || !fenceFree(map, objects, nx, ny, x, y)) break;
     x = nx;
     y = ny;
     moved += step;

@@ -90,7 +90,7 @@ export function resolveVolleys(battle) {
     for (const s of joiners(battle, team, 'ranged')) {
       if (!(s.atk > 0)) continue;
       const to = chooseTarget(s, enemies, battle.map, [], VOLLEY_OPTS);
-      if (to) hits.push({ from: s, to, amount: damage(s, to) * R.hyappatsu.volleyMul });
+      if (to) hits.push({ from: s, to, amount: damage(s, to, battle.map) * R.hyappatsu.volleyMul });
     }
   }
   applyUnitHits(battle, hits);

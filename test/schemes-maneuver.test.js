@@ -159,20 +159,23 @@ test('伏兵：通れない地点へ向かう route は、40刻み進めなけ�
   assert.equal(red(b, 0).holdUntil, 0);
 });
 
-test('水攻め：川の中の敵すべてに40ダメージと root 40。赤は +x、青は −x へ4m', () => {
+test('水攻め：浅瀬の中の敵すべてに40ダメージと root 40。赤は +x、青は −x へ4m（深い川の手前で止まる）', () => {
   const b = mk('mizuzeme', [0, 1, 2], 'kawa');
   freezeBlue(b);
   freezeOthers(b, [0, 1, 2]);
-  const [a, c, far] = [blue(b, 5), blue(b, 6), blue(b, 7)];
-  a.x = 8; a.y = 20; c.x = 4; c.y = 19; far.x = 10; far.y = 30;
+  const [a, c, far, onBridge] = [blue(b, 5), blue(b, 6), blue(b, 7), blue(b, 8)];
+  // 浅瀬は x 8..12（両側は深い川）。橋（x 3..5）の上は川の中ではない
+  a.x = 8.5; a.y = 20; c.x = 9; c.y = 19; far.x = 10; far.y = 30; onBridge.x = 4; onBridge.y = 20;
   const farHp = far.hp;
+  const bridgeHp = onBridge.hp;
   cast(b, 'red', 10, 20);
   run(b, 80);
   assert.equal(a.hp, a.maxHp - 40);
   assert.equal(c.hp, c.maxHp - 40);
   assert.equal(far.hp, farHp);
-  assert.equal(a.x, 12);
-  assert.equal(c.x, 8);
+  assert.equal(onBridge.hp, bridgeHp);
+  assert.equal(a.x, 11.75);
+  assert.equal(c.x, 11.75);
   assert.equal(far.x, 10);
   run(b, 1);
   assert.equal(a.rooted, true);
@@ -182,10 +185,10 @@ test('水攻め：川の中の敵すべてに40ダメージと root 40。赤は 
   const b2 = mk('mizuzeme', [0, 1, 2], 'kawa');
   for (const u of b2.units) if (u.team === 'red' || u.slot > 2) u.busyUntil = 1e9;
   const r = red(b2, 5);
-  r.x = 12; r.y = 20;
+  r.x = 11.5; r.y = 20;
   cast(b2, 'blue', 10, 20);
   run(b2, 80);
-  assert.equal(r.x, 8);
+  assert.equal(r.x, 8.25);
   assert.equal(r.hp, r.maxHp - 40);
 });
 

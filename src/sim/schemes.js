@@ -4,9 +4,9 @@ import { deepFreeze, MANEUVER_ARRIVE_DIST, SCHEME_POST, TIME_LIMIT_TICKS } from 
 import { hurtUnit } from './combat.js';
 import { addEffect } from './modifiers.js';
 import { knockback, nearestPassableX, snapPoint } from './movement.js';
-import { terrainAt, distanceToWall, inRiver, FORTS } from './maps.js';
+import { terrainAt, distanceToWall, inRiver, FORTS, nearestPoint, objectContains } from './maps.js';
 import { addZone, tickZones } from './zones.js';
-import { placeObject, tickObjects } from './objects.js';
+import { damageBridges, placeObject, tickObjects } from './objects.js';
 
 // req の鍵：melee/balance/ranged（役職）、heal/poison/bomb（その薬の薬師）、any（どの役職でも）
 // maps: 使える戦場（なければどこでも）。地形ボーナスの倍率もこの表に置く
@@ -96,6 +96,7 @@ export const SCHEME_HANDLERS = {
     onCast() {},
     onFire(battle, p, def) {
       const radius = boostedRadius(battle, def, p.x, p.y);
+      damageBridges(battle, p.x, p.y, radius, def.damage);
       for (const u of battle.units) {
         if (!u.alive || u.team === p.team || !inRadius(u, p.x, p.y, radius)) continue;
         addEffect(u, 'speed', 0.5, battle.tick + def.slowTicks, 'rakuseki');
@@ -109,6 +110,7 @@ export const SCHEME_HANDLERS = {
       // 先に当たる敵を全員決め、移動前の位置でまとめてダメージ → 生き残りを吹き飛ばす
       const hit = battle.units.filter((u) => u.alive && u.team !== p.team && inRadius(u, p.x, p.y, def.radius));
       for (const u of hit) hurtUnit(battle, u, def.damage * u.takenMul);
+      damageBridges(battle, p.x, p.y, def.radius, def.damage);
       for (const u of hit) if (u.alive) knockback(u, p.x, p.y, def.knockbackDist, battle.map, battle.objects);
     },
   },
@@ -233,26 +235,10 @@ export function schemePlace(map, team, at) {
 
 function redPlace(map, at) {
   const p = snapPoint(map, map.width / 2 + at.dx, at.dy);
-  if (terrainAt(map, p.x, p.y).passable) return p;
-  const s = SCHEME_POST.searchStep;
-  const maxK = Math.floor(Math.max(map.width, map.length) / s) + 1;
-  let best = null;
-  let bestD = Infinity;
-  // 外へ広がる正方形の輪 k ごとに調べ、輪の内側の距離（k）がいまの最良より遠くなったらやめる
-  for (let k = 1; k <= maxK && k * k <= bestD; k++) {
-    for (let j = -k; j <= k; j++) {
-      const edge = j === -k || j === k;
-      for (let i = -k; i <= k; i += edge ? 1 : 2 * k) {
-        const d = i * i + j * j;
-        if (d > bestD) continue;
-        const x = p.x + i * s;
-        const y = p.y + j * s;
-        if (!terrainAt(map, x, y).passable) continue;
-        if (d < bestD || j < best.j || (j === best.j && i < best.i)) { best = { x, y, i, j }; bestD = d; }
-      }
-    }
-  }
-  return best ? { x: best.x, y: best.y } : p;
+  // 赤の向きで探す：通れない地形（崖・城壁・深い川。橋は落ちることがあるので数えない）と、敵（青）の門の中はさける
+  const gates = (map.objects ?? []).filter((o) => o.kind === 'gate' && o.team !== 'red');
+  const ok = (x, y) => terrainAt(map, x, y).passable && !gates.some((g) => objectContains(g, x, y));
+  return nearestPoint(map, 'red', p.x, p.y, SCHEME_POST.searchStep, ok);
 }
 
 // 開戦時：計略ごとの場所を battle.schemePlaces[team][i] に置き、担当の鬼に持ち場（unit.post）を与える。

@@ -2,7 +2,7 @@
 
 import { AGGRO_RADIUS, COUNTER, COUNTER_MUL, COUNTERED_MUL, GROWTH, OBJECT_RULES, SCHEME_POST, TERRAIN_RULES } from './constants.js';
 import { FORTS, FORT_RADIUS, terrainAt } from './maps.js';
-import { blockingEnemyFence, distanceToFence, fenceInReach } from './objects.js';
+import { blockingEnemyFence, distanceToFence, fenceInReach, gateInReach } from './objects.js';
 
 const dist = (a, b) => {
   const dx = a.x - b.x;
@@ -21,9 +21,12 @@ export function effectiveRange(unit, target, map, opts = {}) {
   return r;
 }
 
+// 茂みの中の鬼は TERRAIN_RULES.bushSightRange より遠くから見えない（ignoreForest でも消えない。射程は縮まない）
 export function canSee(unit, target, map, ignoreForest = false) {
   if (target.hiddenRadius != null && dist(unit, target) > target.hiddenRadius) return false;
-  if (!ignoreForest && terrainAt(map, target.x, target.y).forest) return dist(unit, target) <= TERRAIN_RULES.forestSightRange;
+  const t = terrainAt(map, target.x, target.y);
+  if (t.bush && dist(unit, target) > TERRAIN_RULES.bushSightRange) return false;
+  if (!ignoreForest && t.forest) return dist(unit, target) <= TERRAIN_RULES.forestSightRange;
   return true;
 }
 
@@ -74,13 +77,20 @@ export function fortInReach(u, team) {
   return dist(u, FORTS[team]) <= u.range * (u.rangeMul ?? 1) + FORT_RADIUS;
 }
 
-export function damage(attacker, target) {
+// 高いところ（高台・坂）から低いところへの攻撃（近接も遠距離も）の倍率
+export function downhillMul(map, attacker, target) {
+  if (!map) return 1;
+  return terrainAt(map, attacker.x, attacker.y).high && !terrainAt(map, target.x, target.y).high ? TERRAIN_RULES.downhillMeleeMul : 1;
+}
+
+// map を渡すと、高いところから低いところへの倍率も掛ける
+export function damage(attacker, target, map = null) {
   let mul = 1;
   if (COUNTER[attacker.role] === target.role) mul = COUNTER_MUL;
   else if (COUNTER[target.role] === attacker.role) mul = COUNTERED_MUL;
   let amount = attacker.atk * attacker.atkMul * mul * target.takenMul * (attacker.firstHitMul ?? 1);
   if (attacker.role === 'ranged') amount *= target.rangedTakenMul ?? 1;
-  return amount;
+  return amount * downhillMul(map, attacker, target);
 }
 
 // 計略・ゾーンなど、攻撃以外のダメージ。倒れたら kill（from は null）
@@ -117,7 +127,7 @@ export function resolveAttacks(battle, choose = defaultChoice) {
   const units = battle.units.slice().sort((a, b) => a.id - b.id);
   const hits = []; // { from, to: Unit }
   const fortHits = []; // { from, team, amount }
-  const fenceHits = []; // { from, fence, amount }
+  const fenceHits = []; // { from, fence, amount }（敵の門も）
   const objects = battle.objects ?? [];
   const reachable = (u, f) => distanceToFence(f, u.x, u.y) <= u.range * (u.rangeMul ?? 1) + OBJECT_RULES.fenceReachExtra;
 
@@ -135,9 +145,10 @@ export function resolveAttacks(battle, choose = defaultChoice) {
     if (target) {
       if (dist(u, target) <= effectiveRange(u, target, map)) hits.push({ from: u, to: target });
       else {
-        // 相手との間を敵の柵がふさいでいて届かないなら、柵を壊す
+        // 相手との間を敵の柵がふさいでいて届かないなら、柵を壊す。でなければ届く敵の門を叩く（門の向こうの相手）
         const f = blockingEnemyFence(objects, u, target);
-        if (f && reachable(u, f)) fenceHits.push({ from: u, fence: f, amount: u.atk * u.atkMul });
+        const g = f && reachable(u, f) ? f : gateInReach(objects, u);
+        if (g) fenceHits.push({ from: u, fence: g, amount: u.atk * u.atkMul });
       }
       continue;
     }
@@ -148,7 +159,11 @@ export function resolveAttacks(battle, choose = defaultChoice) {
     }
     if (battle.forts[enemyTeam].hp > 0 && fortInReach(u, enemyTeam)) {
       fortHits.push({ from: u, team: enemyTeam, amount: u.atk * u.atkMul });
+      continue;
     }
+    // 砦に届かず、敵の門に届くなら門を叩く（砦優先の鬼は、門を壊してから砦へ）
+    const gate = gateInReach(objects, u);
+    if (gate) fenceHits.push({ from: u, fence: gate, amount: u.atk * u.atkMul });
   }
 
   // 先に全員分のダメージを出してから、まとめて当てる
@@ -179,7 +194,7 @@ export function applyUnitHits(battle, hits) {
   const units = battle.units.slice().sort((a, b) => a.id - b.id);
   const dealt = new Map(); // target.id -> Map(from.id -> amount)
   for (const h of hits) {
-    const amount = h.amount ?? damage(h.from, h.to);
+    const amount = h.amount ?? damage(h.from, h.to, battle.map);
     events.push({ tick, type: 'attack', from: h.from.id, to: h.to.id, amount });
     if (!dealt.has(h.to.id)) dealt.set(h.to.id, new Map());
     dealt.get(h.to.id).set(h.from.id, amount);

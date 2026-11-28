@@ -15,6 +15,8 @@ import { applyUltimateOrder, guardPoint, resolveVolleys } from './ultimates.js';
 import { blockingEnemyFence } from './objects.js';
 import { applyRallyOrder, attackChoice, stanceMove } from './stances.js';
 import { applyFormationSkill, resolveFormationSkills, settleDashes } from './formationSkills.js';
+import { routeAround } from './navigation.js';
+import { placeMapObjects } from './objects.js';
 
 const TEAMS = ['red', 'blue'];
 const other = (team) => (team === 'red' ? 'blue' : 'red');
@@ -63,6 +65,8 @@ export function createBattle(input) {
     objects: [],
     objectSeq: 0,
     zoneSeq: 0,
+    // 橋が落ちる・門が壊れるたびに増える（道さがしの作り直し）
+    navVersion: 0,
     pendingSchemes: [],
     maneuvers: [],
     ultimateUsed: { red: false, blue: false },
@@ -76,7 +80,8 @@ export function createBattle(input) {
     result: null,
     rng: createRng(setup.seed),
   };
-  // 仕掛ける計略：場所を決め、担当を持ち場へ向かわせる
+  // 戦場の物（橋・門）を置く。そのあと仕掛ける計略の場所を決め、担当を持ち場へ向かわせる
+  placeMapObjects(battle);
   initSchemePosts(battle);
   return battle;
 }
@@ -158,17 +163,23 @@ export function stepBattle(battle, orders) {
     const detour = currentRouteTarget(units[i]);
     const guard = detour ? null : guardPoint(battle, units[i]);
     const objects = battle.objects;
+    // まっすぐ行けなければ回り道（navigation.js）：崖・城壁・深い川・敵の門をよける。敵の門しか道がなければ門へ
+    const go = (point, stop) => {
+      const way = routeAround(battle, me, point, stop);
+      if (way) moveToward(mover, way, map, dt, tick, 0, objects);
+      else moveToward(mover, point, map, dt, tick, stop, objects);
+    };
     if (detour) {
-      moveToward(mover, detour, map, dt, tick, 0, objects);
+      go(detour, 0);
     } else if (me.holdUntil > tick) {
       // 待ち伏せ中：その場で止まる（攻撃は resolveAttacks が届く相手にする）
     } else if (me.dash) {
       // 陣形技で駆ける：ふつうの移動で、足を dash.speedMul 倍にして向かう（攻撃は届く相手にする）
       mover.speedMul = (me.speedMul ?? 1) * me.dash.speedMul;
-      moveToward(mover, me.dash, map, dt, tick, me.dash.stop, objects);
+      go(me.dash, me.dash.stop);
     } else if (guard) {
       // 近衛兵：将のまわりの持ち場へ（攻撃は届く相手にする）
-      moveToward(mover, guard, map, dt, tick, 0, objects);
+      go(guard, 0);
     } else {
       // 動きの優先（stances.js）で、追いかける相手か向かう先を決める。移動前の位置（snap）で決める
       const plan = stanceMove(battle, me, snap);
@@ -180,12 +191,12 @@ export function stepBattle(battle, orders) {
         const dx = target.x - me.x;
         const dy = target.y - me.y;
         if (fence && Math.sqrt(dx * dx + dy * dy) > range) moveToward(mover, fence, map, dt, tick, 0, objects);
-        else moveToward(mover, target, map, dt, tick, range * 0.9, objects);
+        else go(target, range * 0.9);
       } else {
         // 向かう先との間に敵の柵があれば、柵の中心へ（固まらないため）
         const fence = blockingEnemyFence(objects, me, plan.point);
         if (fence) moveToward(mover, fence, map, dt, tick, 0, objects);
-        else moveToward(mover, plan.point, map, dt, tick, plan.stop, objects);
+        else go(plan.point, plan.stop);
       }
     }
     return mover;
@@ -193,9 +204,9 @@ export function stepBattle(battle, orders) {
   units.forEach((u, i) => { if (moved[i]) { u.x = moved[i].x; u.y = moved[i].y; } });
   // 押し離す前にも格子へそろえる：移動の浮動小数の誤差（赤 y=1.7e-18、青 y=40 など）で、
   // 「ぴったり重なった」かどうかが赤青で分かれないように
-  quantizePositions(units.filter((u) => u.alive), map);
+  quantizePositions(units.filter((u) => u.alive), map, battle.objects);
   separate(units, map, battle.objects);
-  quantizePositions(units.filter((u) => u.alive), map);
+  quantizePositions(units.filter((u) => u.alive), map, battle.objects);
   for (const u of units) if (u.alive) trackRouteProgress(u, tick);
   settleDashes(battle);
 
