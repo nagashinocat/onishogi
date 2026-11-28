@@ -31,7 +31,8 @@ import { createOpeningFx } from '../render/openingFx.js';
 import { createDiscoveryPop } from '../ui/cards.js';
 import { cardIconSvg, KIND_COLORS } from '../ui/cardArt.js';
 import { ownSchemeMarks } from '../game/schemeMarks.js';
-import { sfx, eventSounds } from '../audio/sfx.js';
+import { sfx, eventSounds, skillSoundPlan, createSkillSoundClock } from '../audio/sfx.js';
+import { nextSpeed } from '../game/speed.js';
 import { music } from '../audio/music.js';
 
 const STEP = 1 / TICKS_PER_SEC;
@@ -384,7 +385,7 @@ export function mount(root, params = {}) {
   else { hud.ultBtn.textContent = '必殺技なし'; hud.ultBtn.classList.add('none'); }
   hud.ultBtn.addEventListener('click', onUltimate);
   hud.speedBtn.addEventListener('click', () => {
-    speed = speed >= 3 ? 1 : speed + 1; // ×1 → ×2 → ×3 → ×1
+    speed = nextSpeed(speed); // ×1 → ×2 → ×3 → ×1
     hud.speedBtn.textContent = `×${speed}`;
     hud.speedBtn.classList.toggle('fast', speed >= 2);
   });
@@ -573,11 +574,18 @@ export function mount(root, params = {}) {
   }
 
   // 出来事の音（見せてよい出来事だけ。見えない敵は seen で除く）。砦が壊れたら大きな音
+  // 強射のドーンは、矢が届く時刻（エフェクトの時計 fx.clock()。戦いの速さで進む）に予約して鳴らす。溜めの音は速さに合わせて短いもの
   const fortDown = { red: false, blue: false };
+  const skillSounds = createSkillSoundClock((name) => sfx.play(name));
   function playSounds(shown) {
     const byId = new Map(battle.units.map((u) => [u.id, u]));
     const seen = (u) => u.team === myTeam || !visibleEnemies || visibleEnemies.has(u.id);
-    for (const [name] of eventSounds(shown, { own: myTeam, byId, seen })) sfx.play(name);
+    for (const [name] of eventSounds(shown, { own: myTeam, byId, seen })) {
+      for (const [n, delay] of skillSoundPlan(name, speed)) {
+        if (delay > 0) skillSounds.add(n, fx.clock() + delay);
+        else sfx.play(n);
+      }
+    }
     for (const t of ['red', 'blue']) {
       if (!fortDown[t] && battle.forts[t].hp <= 0) { fortDown[t] = true; sfx.play('fortCrash'); }
     }
@@ -686,8 +694,12 @@ export function mount(root, params = {}) {
       shotClock = shotClock === null ? now : shotClock + (paused ? 0 : dt * speed * devScale);
       tNow = shotClock;
     }
-    units.update(prev, curr, alpha, events, tNow, visibleEnemies);
+    // 吹っ飛ばし技は、矢・字（fx）、鬼の動き（units）、ドーンの音をみなエフェクトの時計で（×2・×3 でもそろう）。
+    // この frame の出来事は fx.update の前の時刻に起きたもの（fx.onEvents と同じ）
+    const fxAt = fx.clock();
     fx.update(paused ? 0 : dt * speed * devScale);
+    units.update(prev, curr, alpha, events, tNow, visibleEnemies, fx.clock(), fxAt);
+    skillSounds.flush(fx.clock());
     try {
       opening.update(paused ? 0 : dt * devScale);
     } catch (e) {

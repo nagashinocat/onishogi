@@ -91,13 +91,13 @@ export async function runFinal({ url, browser, outDir }) {
   const waitTick = (page, t, timeout = 120000) => page.waitForFunction((t) => (window.__battle?.battle.tick ?? -1) >= t || !!window.__battle?.battle.result, { timeout, polling: 50 }, t);
 
   // 戦闘を最後まで：×2、ときどき前へタップ、計略は敵の多いあたりへ、必殺技は光ったら。shotPrefix があれば撮る
-  async function playBattle(page, { shotPrefix = null, measure = null } = {}) {
+  async function playBattle(page, { shotPrefix = null, measure = null, keepSpeed = false } = {}) {
     await page.waitForFunction(() => window.__battle && !document.querySelector('.bt-loading'), { timeout: 60000, polling: 50 });
     // 撮る戦闘は、操作と撮影が間に合うように開発用のつまみで 1/5 の速さにする（swiftshader は遅い）
     if (shotPrefix) await page.evaluate(() => { window.__battle.timeScale = 0.2; });
     if (shotPrefix) battleStartMem = await page.evaluate(() => ({ ...window.__battle.renderer.info.memory }));
     if (shotPrefix) await save(page, `${shotPrefix}-start`);
-    else if (!(await page.evaluate(() => !!window.__battle?.battle.result))) await click(page, '.bt-speed'); // 撮る戦闘は ×1、ほかは ×2
+    else if (!keepSpeed && !(await page.evaluate(() => !!window.__battle?.battle.result))) await click(page, '.bt-speed'); // 撮る戦闘は ×1、ほかは ×2（keepSpeed ならそのまま）
     await tapAt(page, 195, 380); // 前へ
     if (measure) fps[measure] = await rafRate(page);
     let usedScheme = false, usedUlt = false, usedRally = false, usedSkill = false, lastTap = Date.now();
@@ -338,12 +338,25 @@ export async function runFinal({ url, browser, outDir }) {
   await save(page, 'strategy-blue');
   await click(page, '.st-go');
   await page.waitForFunction(() => window.__battle && !document.querySelector('.bt-loading'), { timeout: 60000 });
+  // 受け手の戦闘は ×3 で（×1 → ×2 → ×3）。ボタンの字と、刻みが ×1（20刻み/秒）より速く進むことを見る
   await click(page, '.bt-speed');
+  await click(page, '.bt-speed');
+  const speedLabel = await page.$eval('.bt-speed', (e) => e.textContent);
+  if (speedLabel !== '×3') errors.push(`receiver: speed button shows ${speedLabel}, want ×3`);
   await tapAt(page, 195, 380);
   fps['battle-blue'] = await rafRate(page);
+  {
+    const t0 = await tick(page), w0 = Date.now();
+    await new Promise((r) => setTimeout(r, 2000));
+    const rate = ((await tick(page)) - t0) / ((Date.now() - w0) / 1000);
+    console.log('receiver ×3: ticks/s', Math.round(rate * 10) / 10);
+    const done = await page.evaluate(() => !!window.__battle?.battle.result);
+    // 1フレーム最大8刻み：とても遅い環境（8 × fps が ×1 の速さに届かない）では比べない
+    if (!done && fps['battle-blue'] * 8 > 40 && rate < 26) errors.push(`receiver: ×3 runs ${rate.toFixed(1)} ticks/s (×1 is 20)`);
+  }
   await waitTick(page, 280);
   await save(page, 'battle-blue');
-  await playBattle(page);
+  await playBattle(page, { keepSpeed: true });
   await save(page, 'result-challenge');
   await page.close();
 

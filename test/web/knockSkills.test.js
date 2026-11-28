@@ -167,6 +167,8 @@ test('鬼の動き：回した鬼は回り、見える敵は吹っ飛ぶ。見�
   assert.ok(v(s.e1).knock && v(s.e2).knock, 'visible foes are knocked');
   assert.equal(v(s.foe).knock, null);
   assert.equal(v(s.foe).hitAt, -Infinity);
+  assert.equal(v(s.foe).skillHitAt, -Infinity, 'hidden foe gets no skill hit flash');
+  assert.ok(v(s.e1).skillHitAt > -Infinity, 'visible foe flashes');
   // 吹っ飛ぶ途中：当たる前の場所から、少しずつ飛んでいく（いきなり飛ばない）
   const e1Before = worldOf('red', 10, 21.5), e1After = worldOf('red', s.e1.x, s.e1.y);
   const hp = v(s.e1).holder.position;

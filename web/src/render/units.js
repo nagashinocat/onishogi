@@ -277,14 +277,14 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
       heading: u.team === ownTeam ? Math.PI : 0, // 自軍は奥（-Z）、敵は手前（+Z）を向いて始まる
       baseHeading: u.team === ownTeam ? Math.PI : 0, // 最後に動いた・攻撃した向き（止まったときの振り向きの元）
       move: 0, groundY: null,
-      action: null, hitAt: -Infinity, specialAt: null, deathAt: null, gone: false,
+      action: null, hitAt: -Infinity, skillHitAt: -Infinity, specialAt: null, deathAt: null, gone: false,
       grownScale: u.scale ?? 1, grownAt: -Infinity, // 大きくなった瞬間（弾ませる）
       face: null, faceUntil: -Infinity, fadeMat: null,
       vis: 1, visTarget: 1, lx: u.x, ly: u.y, // 見え方（敵だけ変わる）と、最後に見えた位置
       wx: w.x, wz: w.z,
       px: w.x, pz: w.z, // 描いた位置（吹っ飛ばされる途中は、シミュレーションの位置と違う）
       knockPose: { kind: null, p: 0 },
-      knock: null, // 吹っ飛ばされている途中 { kind, t0, dur, ox, oz }（ox, oz は飛びはじめの描いた位置）
+      knock: null, // 吹っ飛ばされている途中 { kind, t0, dur, ox, oz }（ox, oz は飛びはじめの描いた位置。t0 はエフェクトの時計）
     });
   }
 
@@ -299,27 +299,29 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
   // 吹っ飛ばし技（autoSkill）：e.hits は battleLoop の visibleEvents で選んだもの（見せてよい当たりだけ）なので、そのまま使う。
   // 技を出した鬼は、自軍か見えている敵のときだけ動かす（見えない敵の技は、当たった自分の鬼だけ）。
   // シミュレーションは当てた刻みに一気に飛ばすので、画面は飛びはじめ（いま描いている位置）からなめらかに飛ばす。
-  // 強射は、弓が光ってから矢が届くまで（POWER_IMPACT 秒）待って飛ぶ
+  // 強射は、弓が光ってから矢が届くまで（POWER_IMPACT 秒）待って飛ぶ。
+  // 技の動き（回る・押す・引きしぼる、吹っ飛ぶ、当たって光る）は、エフェクトの時計（fx：戦いの速さで進む）で数える。
+  // 矢・ドーンの字（effects.js）、ドーンの音（battle.js）と同じ時計なので、×2・×3 でも同じときに届き、長さも速さで縮む
   function knockOf(v, kind, t0) {
     v.knock = { kind, t0, dur: KNOCK_SECONDS[kind], ox: v.px, oz: v.pz };
   }
-  function autoSkillEvent(e, now, unseen) {
+  function autoSkillEvent(e, fx, now, unseen) {
     const v = views.get(e.unit);
     const shown = !!v && (v.own || (!e.hideCoords && !unseen(e.unit)));
     const hits = Array.isArray(e.hits) ? e.hits : [];
     const first = hits.length ? views.get(hits[0].to) : null;
     if (shown && v.deathAt === null) {
-      v.action = { role: v.role, start: now, kind: e.skill };
-      if (e.skill === 'shove') knockOf(v, 'lunge', now);
+      v.action = { role: v.role, start: fx, kind: e.skill, fx: true };
+      if (e.skill === 'shove') knockOf(v, 'lunge', fx);
       if (first && e.skill !== 'spin') faceToward(v, first.wx, first.wz, now);
     }
     const delay = e.skill === 'powerShot' && shown ? POWER_IMPACT : 0;
     for (const h of hits) {
       const t = views.get(h.to);
       if (!t || t.gone) continue;
-      t.hitAt = now + delay;
+      t.skillHitAt = fx + delay;
       const alive = battle.units.find((x) => x.id === h.to)?.alive;
-      if (alive && t.deathAt === null) knockOf(t, e.skill, now + delay);
+      if (alive && t.deathAt === null) knockOf(t, e.skill, fx + delay);
     }
   }
 
@@ -329,7 +331,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
   }
 
   // visibleEnemies：いま見えている敵の id（null ならすべて見える）。見えない敵に当たった攻撃は、向きも当たりも動きも出さない
-  function handleEvents(events, now, visibleEnemies = null) {
+  function handleEvents(events, now, visibleEnemies = null, fxAt = now) {
     if (!events || !events.length) return;
     let maxTick = lastEventTick;
     const unseen = (id) => {
@@ -356,7 +358,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
           if (t) t.hitAt = now;
         }
       } else if (e.type === 'autoSkill') {
-        autoSkillEvent(e, now, unseen);
+        autoSkillEvent(e, fxAt, now, unseen);
       } else if (e.type === 'potion' || e.type === 'heal-zone') {
         const v = views.get(e.from);
         if (v && v.deathAt === null) {
@@ -403,10 +405,12 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
 
   // visibleEnemies：いま見えている敵の id の Set（sim/visibility.js の visibleEnemyIds）。null ならすべて見える。
   // 見えない敵は薄くして消し、最後に見えた位置に置いたままにする（位置も動きも更新しない）
-  function update(prevSnapshot, currSnapshot, alpha = 1, events = [], now = performance.now() / 1000, visibleEnemies = null) {
+  // fxNow：エフェクトの時計のいま（effects.clock()）。fxAt：この events が起きたときのエフェクトの時計（ふつうは fx.update の前の値）。
+  // 省くと now（テスト・時計を分けない使い方）
+  function update(prevSnapshot, currSnapshot, alpha = 1, events = [], now = performance.now() / 1000, visibleEnemies = null, fxNow = now, fxAt = fxNow) {
     const dt = lastNow === null ? 0 : Math.min(0.1, Math.max(0, now - lastNow));
     lastNow = now;
-    handleEvents(events, now, visibleEnemies);
+    handleEvents(events, now, visibleEnemies, fxAt);
     prevById.clear();
     for (const p of prevSnapshot || []) prevById.set(p.id, p);
     const a = Math.min(1, Math.max(0, alpha));
@@ -437,7 +441,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
       if (v.knock && (hidden || !c.alive)) v.knock = null;
       if (v.knock) {
         const kn = v.knock;
-        const q = (now - kn.t0) / kn.dur;
+        const q = (fxNow - kn.t0) / kn.dur;
         if (q >= 1) v.knock = null;
         else {
           const e = q <= 0 ? 0 : 1 - (1 - q) * (1 - q);
@@ -489,7 +493,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
       // 動き
       let action = null;
       if (v.action) {
-        const ap = (now - v.action.start) / actionSeconds(v.action.role, v.action.kind);
+        const ap = ((v.action.fx ? fxNow : now) - v.action.start) / actionSeconds(v.action.role, v.action.kind);
         if (ap >= 1) v.action = null; else action = { role: v.action.role, p: ap, kind: v.action.kind };
       }
       let special = null;
@@ -497,7 +501,10 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
         special = (now - v.specialAt) / SPECIAL_SECONDS;
         if (special >= 1) { v.specialAt = null; special = null; }
       }
-      const hit = now < v.hitAt ? 0 : Math.max(0, 1 - (now - v.hitAt) / HIT_SECONDS); // 強射の当たりは矢が届いてから
+      const hit = Math.max(
+        now < v.hitAt ? 0 : Math.max(0, 1 - (now - v.hitAt) / HIT_SECONDS),
+        fxNow < v.skillHitAt ? 0 : Math.max(0, 1 - (fxNow - v.skillHitAt) / HIT_SECONDS), // 技の当たり（強射は矢が届いてから）
+      );
       const death = v.deathAt === null ? null : (now - v.deathAt) / DEATH_SECONDS;
       const pose = computePose({ t: now, phase: v.phase, move: v.move, action, hit, death, special, knock: kp });
       applyPose(v.inst, pose, v.tpl.cfg.side);

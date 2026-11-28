@@ -216,7 +216,8 @@ function makePool(cap, create) {
   };
 }
 
-export function createEffects(target, viewTeam = 'red') {
+// hooks.onPowerImpact(time)：強射の矢が届いたとき（エフェクトの時計の時刻。確認用）
+export function createEffects(target, viewTeam = 'red', hooks = {}) {
   const parent = target.isObject3D ? target : target.scene;
   const renderer = target.renderer ?? null;
   const camera = target.camera ?? null;
@@ -351,7 +352,7 @@ export function createEffects(target, viewTeam = 'red') {
   }
   function spawnPop(battle, p, byId) {
     if (cleanShot()) return;
-    if (p.delay) { later(p.delay, () => spawnPop(battle, { ...p, delay: 0 }, byId)); return; }
+    if (p.delay) { laterAt(time + p.delay, () => spawnPop(battle, { ...p, delay: 0 }, byId)); return; } // 強射の字：矢が届くのと同じ時刻
     if (!popLimiter.allow(p.key, effectsClock)) return;
     const it = popSprites.get();
     if (!it) return;
@@ -395,6 +396,8 @@ export function createEffects(target, viewTeam = 'red') {
   // ---- 動くもの（actors） ----
   const actors = [];
   const later = (sec, fn) => { actors.push({ wait: sec, fn }); };
+  // エフェクトの時計（time）がこの時刻になったら。強射の矢・字・鬼の吹っ飛び（units.js）・ドーンの音（battle.js）は、みな同じ時刻にそろえる
+  const laterAt = (at, fn) => { actors.push({ at, fn }); };
   let time = 0;
 
   function addSprite({ map = tex.glow, color = 0xffffff, x, y, z, s0 = 1, s1 = 1, sy0, sy1, life = 0.4, op = 1, add = false, rot = 0, rotV = 0, vx = 0, vy = 0, vz = 0, ease = 1 }) {
@@ -677,6 +680,7 @@ export function createEffects(target, viewTeam = 'red') {
   }
   // 強射の着弾：光の輪・まぶしい光・星
   function powerImpact(b) {
+    hooks.onPowerImpact?.(time);
     addSprite({ map: tex.glow, color: 0xffffff, x: b.x, y: b.y, z: b.z, s0: 2.2, s1: 0.6, life: 0.24, op: 1, add: true });
     addSprite({ map: tex.ring, color: 0xffd23f, x: b.x, y: b.y, z: b.z, s0: 0.5, s1: 3, life: 0.42, op: 1 });
     addSprite({ map: tex.ring, color: 0xffffff, x: b.x, y: b.y, z: b.z, s0: 0.3, s1: 1.8, life: 0.3, op: 0.9 });
@@ -688,23 +692,22 @@ export function createEffects(target, viewTeam = 'red') {
   }
   const trailDot = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0.4, size0: 0.42, size1: 0.05, color: 0xffffff, a: 1, gravity: 0, drag: 2 };
   // 太くて光る矢：先が相手まで伸び（flight 秒）、通ったあとに光の粒を残す
-  function thickArrow(a, b, flight) {
+  // 着弾（powerImpact）は powerShotFx が時計の時刻で出す。矢は見た目だけ
+  function thickArrow(a, b, flight, startAt = time) {
     const it = beams.get();
-    if (!it) { powerImpact(b); return; }
+    if (!it) return;
     it.outerMat.color.setHex(0xffc83a);
     const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
     const len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 0.01;
     it.obj.position.set(a.x, a.y, a.z);
     it.obj.lookAt(b.x, b.y, b.z);
-    let age = 0, hitDone = false;
     const fade = 0.22;
     actors.push({
-      update(dt) {
-        age += dt;
+      update() {
+        const age = time - startAt; // 時計の時刻で（矢の先が届くのは startAt + flight、着弾と同じフレーム）
         const head = Math.min(1, age / flight);
         const tail = Math.max(0, (age - flight) / fade);
         if (tail >= 1) { beams.put(it); return false; }
-        if (head >= 1 && !hitDone) { hitDone = true; powerImpact(b); }
         const l = len * head * (1 - tail);
         it.obj.position.set(a.x + dx * head * tail, a.y + dy * head * tail, a.z + dz * head * tail);
         it.outer.scale.set(0.62 * (1 - tail * 0.5), 0.62 * (1 - tail * 0.5), Math.max(0.001, l));
@@ -730,6 +733,7 @@ export function createEffects(target, viewTeam = 'red') {
     const q = t ? (seenBefore(t, hits[0]) ? before(t) : t) : null;
     const b = t ? wpos(battle, q.x, q.y, chestLift(t)) : null;
     if (!shown) { if (b) powerImpact(b); return; }
+    const impactAt = time + POWER_IMPACT;
     const a = wpos(battle, from.x, from.y, chestLift(from) * 1.05);
     addSprite({ map: tex.glow, color: 0xffe27a, x: a.x, y: a.y, z: a.z, s0: 0.4, s1: 1.9, life: POWER_WINDUP, op: 0.95, add: true, ease: 0 });
     addGround({ map: tex.ring, color: 0xffd23f, x: a.x, y: groundH(battle, from.x, from.y), z: a.z, r0: 1.5, r1: 0.4, life: POWER_WINDUP, op: 0.9 });
@@ -739,10 +743,11 @@ export function createEffects(target, viewTeam = 'red') {
       const life = POWER_WINDUP * (0.8 + rand() * 0.2);
       addP.emit({ x: a.x + ox, y: a.y + h, z: a.z + oz, vx: -ox / life, vy: -h / life, vz: -oz / life, life, size0: 0.2, size1: 0.4, color: i % 2 ? 0xffffff : 0xffd23f, a: 1 });
     }
-    later(POWER_WINDUP, () => {
+    laterAt(time + POWER_WINDUP, () => {
       addSprite({ map: tex.glow, color: 0xffffff, x: a.x, y: a.y, z: a.z, s0: 1.8, s1: 0.3, life: 0.2, op: 1, add: true }); // 放つ光
-      if (b) thickArrow(a, b, POWER_IMPACT - POWER_WINDUP);
+      if (b) thickArrow(a, b, POWER_IMPACT - POWER_WINDUP, impactAt - (POWER_IMPACT - POWER_WINDUP));
     });
+    if (b) laterAt(impactAt, () => powerImpact(b));
   }
   // e.hits は battleLoop の visibleEvents で選んだもの（見せてよい当たりだけ）。技を出した鬼は自軍か見えている敵のときだけ描く
   function autoSkillFx(battle, e, byId) {
@@ -1350,9 +1355,9 @@ export function createEffects(target, viewTeam = 'red') {
     time += dt;
     for (let i = actors.length - 1; i >= 0; i--) {
       const a = actors[i];
-      if (a.fn) { // 待ちのあとに実行
-        a.wait -= dt;
-        if (a.wait <= 0) { actors.splice(i, 1); a.fn(); }
+      if (a.fn) { // 待ちのあとに実行（at：時計の時刻、wait：残りの秒）
+        const due = a.at !== undefined ? time >= a.at : (a.wait -= dt) <= 0;
+        if (due) { actors.splice(i, 1); a.fn(); }
       } else if (!a.update(dt)) actors.splice(i, 1);
     }
     updateZones(dt);
@@ -1390,5 +1395,7 @@ export function createEffects(target, viewTeam = 'red') {
     for (const id of ids ?? []) seenBonuses.add(id);
   }
 
-  return { onEvents, update, dispose, group, quietBonuses };
+  // エフェクトの時計：戦いの速さで進み、1フレーム 0.1 秒まで（止めているあいだは進まない）。吹っ飛ばし技の動き・音はこれに合わせる
+  const clock = () => time;
+  return { onEvents, update, dispose, group, quietBonuses, clock };
 }

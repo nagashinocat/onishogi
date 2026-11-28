@@ -33,6 +33,17 @@ export const LOB = 0.34; // 薬を投げて着地するまでの見た目の秒�
 // 光る長さ POWER_WINDUP 秒、矢が届くまで POWER_IMPACT 秒（effects.js・units.js・pops.js と同じ）
 export const POWER_WINDUP = 0.3;
 export const POWER_IMPACT = 0.42;
+// 強射の溜め「きゅいーん」→ ヒュッ（放つ）。k は戦いの速さ：光る長さ（エフェクトの時計で POWER_WINDUP 秒）が実時間で 1/k になるので、音も 1/k に縮める。
+// ドーン（powerShotHit）は入れない：戦いでは battle.js が、矢が届く時刻（エフェクトの時計）に別に鳴らす
+function powerShotCharge(k) {
+  const w = POWER_WINDUP / k;
+  return [w + 0.1, (c, o, t) => {
+    tone(c, o, t, { wave: 'sine', f0: 620, f1: 1900, glide: w, attack: w - 0.03 / k, decay: 0.04, vel: 0.09 });
+    tone(c, o, t, { wave: 'triangle', f0: 1240, f1: 3800, glide: w, attack: w - 0.03 / k, decay: 0.03, vel: 0.03 });
+    [0.06, 0.14, 0.22].forEach((d, i) => bell(c, o, t + d / k, midiHz(84 + i * 4), { vel: 0.05, decay: 0.12 / k }));
+    noise(c, o, t + w, { type: 'bandpass', freq: 5200, freq1: 1800, sweep: 0.1, q: 2, attack: 0.008, decay: 0.08, vel: 0.16 });
+  }];
+}
 const SOUNDS = {
   // 近接（金棒）ポカッ：やわらかい打撃。高めの音が下がる
   attack: [0.14, (c, o, t, n) => {
@@ -153,14 +164,15 @@ const SOUNDS = {
     noise(c, o, t, { type: 'lowpass', freq: 2200, freq1: 160, sweep: 0.3, q: 0.7, attack: 0.003, decay: 0.32, vel: 0.32 });
     bell(c, o, t + 0.04, midiHz(91), { vel: 0.07, decay: 0.3 });
   }],
-  // 強射：引きしぼって光る「きゅいーん」→ ヒュッ（放つ）→ ドーン（届く）
+  // 強射：引きしぼって光る「きゅいーん」→ ヒュッ（放つ）→ ドーン（届く）。×1 で通して聞く用（図鑑の書き出しなど）。
+  // 戦いでは skillSoundPlan で、溜め（速さに合わせた powerShotCharge…）とドーンに分けて鳴らす
   powerShot: [POWER_IMPACT + 0.6, (c, o, t, n) => {
-    tone(c, o, t, { wave: 'sine', f0: 620, f1: 1900, glide: POWER_WINDUP, attack: POWER_WINDUP - 0.03, decay: 0.04, vel: 0.09 });
-    tone(c, o, t, { wave: 'triangle', f0: 1240, f1: 3800, glide: POWER_WINDUP, attack: POWER_WINDUP - 0.03, decay: 0.03, vel: 0.03 });
-    [0.06, 0.14, 0.22].forEach((d, i) => bell(c, o, t + d, midiHz(84 + i * 4), { vel: 0.05, decay: 0.12 }));
-    noise(c, o, t + POWER_WINDUP, { type: 'bandpass', freq: 5200, freq1: 1800, sweep: 0.1, q: 2, attack: 0.008, decay: 0.08, vel: 0.16 });
+    SOUNDS.powerShotCharge[1](c, o, t, n);
     SOUNDS.powerShotHit[1](c, o, t + POWER_IMPACT, n);
   }],
+  powerShotCharge: powerShotCharge(1),
+  powerShotCharge2: powerShotCharge(2),
+  powerShotCharge3: powerShotCharge(3),
   // 砦に当たる ドン：丸い音
   fortHit: [0.3, (c, o, t, n) => {
     const p = vary(n, 0.04);
@@ -231,6 +243,34 @@ export function createSfx(engine = defaultEngine) {
 }
 
 export const sfx = createSfx();
+
+// ---- 時計に合わせて鳴らす（吹っ飛ばし技） ----
+// 強射の溜めの音の名前（戦いの速さ ×1・×2・×3）
+export function powerShotChargeName(speed = 1) {
+  const k = Math.max(1, Math.min(3, Math.round(speed) || 1));
+  return k === 1 ? 'powerShotCharge' : `powerShotCharge${k}`;
+}
+// eventSounds の音の名前 → [[鳴らす音, 何秒あとか（エフェクトの時計）]]。
+// 強射は溜めをすぐ、ドーンは矢が届く POWER_IMPACT 秒あと（エフェクトの時計は戦いの速さで進むので、×3 なら実時間で 1/3）
+export function skillSoundPlan(name, speed = 1) {
+  if (name === 'powerShot') return [[powerShotChargeName(speed), 0], ['powerShotHit', POWER_IMPACT]];
+  return [[name, 0]];
+}
+// 予約した音を、時計（エフェクトの時計）の時刻が来たら鳴らす。止めているあいだは時計が進まないので鳴らない
+export function createSkillSoundClock(play) {
+  let queue = [];
+  return {
+    add(name, at) { queue.push({ name, at }); },
+    flush(now) {
+      if (!queue.length) return;
+      const due = queue.filter((q) => q.at <= now).sort((a, b) => a.at - b.at);
+      if (!due.length) return;
+      queue = queue.filter((q) => q.at > now);
+      for (const q of due) play(q.name);
+    },
+    clear() { queue = []; },
+  };
+}
 
 // ---- 戦闘の出来事 → 音の名前 ----
 // events は見せてよい出来事だけ（battleLoop の shown）。hideCoords: true は「名前・当たったことだけ」。
