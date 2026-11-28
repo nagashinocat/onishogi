@@ -19,7 +19,7 @@
 .ht-title { margin: 14px 0 6px; font-size: 26px; font-weight: 900; color: #3a3550; }
 .ht-line { word-break: auto-phrase; margin: 2px 0; font-size: 15px; line-height: 1.65; font-weight: 700; text-align: center; color: #4a4460; }
 .ht-dots { display: flex; justify-content: center; gap: 0; flex: none; }
-.ht-dot { min-width: 44px; min-height: 44px; padding: 0; background: none; border: 0; display: flex; align-items: center; justify-content: center; }
+.ht-dot { width: 24px; height: 30px; display: flex; align-items: center; justify-content: center; }
 .ht-dot::after { content: ''; width: 9px; height: 9px; border-radius: 50%; background: #c9bfe3; }
 .ht-dot.on::after { background: #ff6b6b; width: 22px; border-radius: 5px; }
 .ht-nav { display: flex; gap: 10px; flex: none; }

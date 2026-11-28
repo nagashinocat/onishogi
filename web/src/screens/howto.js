@@ -257,12 +257,11 @@ export function mount(root, params = {}) {
   const body = el('div', 'ht-body');
   card.append(tabs, body);
 
+  // ページの点（12ページは押せる大きさで並ばないので、見るだけの印。めくるのはスワイプ・まえへ・つぎへ・作戦/戦闘）
   const dots = el('div', 'ht-dots');
-  const dotEls = HOWTO_PAGES.map((_, i) => {
-    const d = el('button', 'ht-dot');
-    d.type = 'button';
-    d.setAttribute('aria-label', `${i + 1}ページ目`);
-    d.addEventListener('click', () => go(i));
+  dots.setAttribute('aria-hidden', 'true');
+  const dotEls = HOWTO_PAGES.map(() => {
+    const d = el('span', 'ht-dot');
     dots.append(d);
     return d;
   });

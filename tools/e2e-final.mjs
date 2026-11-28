@@ -134,11 +134,13 @@ export async function runFinal({ url, browser, outDir }) {
           await page.waitForFunction(() => {
             const big = [...document.querySelectorAll('.battle-screen div')].find((d) => d.textContent.endsWith('！') && d.getAnimations().length);
             if (!big) return false;
-            for (const an of document.getAnimations()) { an.currentTime = Math.min(500, an.effect?.getTiming().duration ?? 500); an.pause(); }
+            // 止めるのはその文字の動きだけ（ページじゅうの動きを止めて動かしなおすと、終わった戦闘の画面がメモリに残る）
+            window.__shotAnims = big.getAnimations({ subtree: true });
+            for (const an of window.__shotAnims) { an.currentTime = Math.min(500, an.effect?.getTiming().duration ?? 500); an.pause(); }
             return true;
           }, { timeout: 30000, polling: 20 });
           await save(page, `${shotPrefix}-ultimate`);
-          await page.evaluate(() => { for (const a of document.getAnimations()) a.play(); });
+          await page.evaluate(() => { for (const a of window.__shotAnims ?? []) a.play(); window.__shotAnims = null; });
         }
         if (shotPrefix) { await waitTick(page, t0 + 62); await save(page, `${shotPrefix}-scheme`); }
         if (shotPrefix) await page.evaluate(() => { if (window.__battle) window.__battle.timeScale = 1; });
