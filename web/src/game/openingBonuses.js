@@ -71,3 +71,10 @@ export function knownSnapshot(isKnown) {
   const keys = new Set(CARD_CATALOG.filter((c) => isKnown(c.kind, c.id)).map((c) => `${c.kind}:${c.id}`));
   return (kind, id) => keys.has(`${kind}:${id}`);
 }
+
+// 出すカードを max 枚までに絞る。将ボーナスは必ず残し（先頭）、陣形ボーナスだけを削る
+export function limitOpeningCards(items, max) {
+  const general = (items ?? []).filter((i) => i.kind === 'generalBonus');
+  const formation = (items ?? []).filter((i) => i.kind !== 'generalBonus');
+  return [...general, ...formation.slice(0, Math.max(0, max - general.length))];
+}

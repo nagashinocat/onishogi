@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { openingBonuses, bonusLinks, OPENING_COLORS, knownSnapshot } from '../../web/src/game/openingBonuses.js';
+import { openingBonuses, bonusLinks, OPENING_COLORS, knownSnapshot, limitOpeningCards } from '../../web/src/game/openingBonuses.js';
 import { createBattle, stepBattle } from '../../src/sim/battle.js';
 import { presetFormation } from '../../src/sim/formations.js';
 import { CARD_CATALOG } from '../../web/src/game/discovery.js';
@@ -103,4 +103,14 @@ test('knownSnapshot：作った時点の記録を覚える（あとで見つけ�
   found = new Set(['formationBonus:tatemusou', 'formationBonus:yumishu']);
   assert.equal(snap('formationBonus', 'tatemusou'), true);
   assert.equal(snap('formationBonus', 'yumishu'), false);
+});
+
+test('7枚以上でも将ボーナスは落とさない（先頭に残し、陣形ボーナスだけ削る）', () => {
+  const fb = (id) => ({ kind: 'formationBonus', id });
+  const items = [fb('a'), fb('b'), fb('c'), fb('d'), fb('e'), fb('f'), { kind: 'generalBonus', id: 'hitonowa' }, { kind: 'generalBonus', id: 'jintou' }];
+  const out = limitOpeningCards(items, 6);
+  assert.equal(out.length, 6);
+  assert.deepEqual(out.map((i) => i.id), ['hitonowa', 'jintou', 'a', 'b', 'c', 'd']);
+  assert.deepEqual(limitOpeningCards([fb('a')], 6).map((i) => i.id), ['a']);
+  assert.deepEqual(limitOpeningCards([], 6), []);
 });

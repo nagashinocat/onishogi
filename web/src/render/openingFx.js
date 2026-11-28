@@ -1,6 +1,6 @@
 // 開戦エフェクト：自軍で成立している陣形ボーナス・将ボーナス（見つけてあるものだけ）を、最初の2秒ほどで見せる。
 // createOpeningFx(sc, container, viewTeam) -> { start(battle, items, posOf), update(dt), dispose() }
-//   start  … 最初の刻みのあとに1回。items は game/openingBonuses.js の openingBonuses の結果
+//   start  … 最初の刻みのあとに1回。items は game/openingBonuses.js の openingBonuses の結果。実際に出したもの（将ボーナスが先頭）を返す
 //            posOf(id) -> { x, y, scale } その鬼のいまの位置（シミュレーションの座標、補間ずみ）
 //   update … 毎フレーム、経った秒数（一時停止中は 0 を渡す → カードも輪も止まる）
 // カード（画面の下から1枚ずつ）、鬼の足元の輪（ボーナスの色）、鬼どうしをつなぐ光の線、カードごとに短い音。
@@ -10,7 +10,7 @@ import '../ui/openingFx.css';
 import { el } from '../ui/dom.js';
 import { cardEl } from '../ui/cards.js';
 import { cardOf } from '../game/discovery.js';
-import { bonusLinks } from '../game/openingBonuses.js';
+import { bonusLinks, limitOpeningCards } from '../game/openingBonuses.js';
 import { fromSim } from '../game/coords.js';
 import { terrainAt } from '../../../src/sim/maps.js';
 import { displayToWorld } from './sceneMath.js';
@@ -65,12 +65,13 @@ export function createOpeningFx(sc, container, viewTeam = 'red') {
   let posOf = () => null;
   let map = null;
   const tmp = new THREE.Vector3();
+  const gA = new THREE.Vector3(), gB = new THREE.Vector3();
 
-  function ground(p) {
+  function ground(p, out = gA) {
     const d = fromSim(viewTeam, p.x, p.y);
     const w = displayToWorld(d.x, d.y);
     const h = map && terrainAt(map, p.x, p.y).high ? HIGH_HEIGHT : 0;
-    return new THREE.Vector3(w.x, h + LIFT, w.z);
+    return out.set(w.x, h + LIFT, w.z);
   }
 
   function clear() {
@@ -86,8 +87,8 @@ export function createOpeningFx(sc, container, viewTeam = 'red') {
 
   function start(battle, items, getPos) {
     clear();
-    const list = (items ?? []).slice(0, OPENING.maxCards);
-    if (!list.length) return;
+    const list = limitOpeningCards(items, OPENING.maxCards);
+    if (!list.length) return list;
     map = battle.map;
     posOf = getPos;
     time = 0;
@@ -142,6 +143,7 @@ export function createOpeningFx(sc, container, viewTeam = 'red') {
       entries.push({ at, node, groups, label, generalId: item.groups[0]?.unitIds[0], labelRow: list.slice(0, i).filter((x) => x.kind === 'generalBonus').length, sounded: false, index: i });
     });
     update(0);
+    return list;
   }
 
   // 将の頭の上（画面の座標）に名前を置く
@@ -192,7 +194,7 @@ export function createOpeningFx(sc, container, viewTeam = 'red') {
           const pa = posOf(l.a), pb = posOf(l.b);
           if (!pa || !pb || lineK <= 0) { l.mesh.visible = l.core.visible = false; continue; }
           l.mesh.visible = l.core.visible = true;
-          const a = ground(pa), b = ground(pb);
+          const a = ground(pa, gA), b = ground(pb, gB);
           const dx = b.x - a.x, dz = b.z - a.z;
           const len = Math.sqrt(dx * dx + dz * dz) * lineK;
           const ang = Math.atan2(dz, dx);

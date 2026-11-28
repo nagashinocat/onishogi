@@ -421,9 +421,8 @@ export function mount(root, params = {}) {
     openingDone = true;
     if (silent) return;
     try {
-      const items = openingBonuses({ battle, myTeam, known: knownAtStart });
-      fx.quietBonuses(items.filter((i) => i.kind === 'generalBonus').map((i) => i.id));
-      opening.start(battle, items, lerpPos);
+      const shown = opening.start(battle, openingBonuses({ battle, myTeam, known: knownAtStart }), lerpPos) ?? [];
+      fx.quietBonuses(shown.filter((i) => i.kind === 'generalBonus').map((i) => i.id));
     } catch (e) {
       console.error(e); // 演出がこわれても、戦いは続ける
     }
