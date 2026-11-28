@@ -324,12 +324,12 @@ test('runBattle は必殺技の指示も通す', () => {
   assert.notDeepEqual(withUlt, without);
 });
 
-// ---- 砦攻め：狙う相手がいない戦う鬼は、陣形のずれに関係なく砦を攻める ----
+// ---- 敵兵優先の砦攻め：狙う相手がいない戦う鬼は、陣形のずれに関係なく砦を攻める ----
 
 test('砦の前に陣形で並んだ近接・バランス・遠距離が、全員いずれ砦を攻撃する', () => {
   // 横にも後ろにも広い陣形（ずれが砦の射程より大きい）
   const offsets = [-7, -5.5, -4, -2.5, 2.5, 4, 5.5, 7, -1, 1].map((dx, i) => ({ dx, dy: i % 2 === 0 ? -4 : -2.5 }));
-  const wide = mixed({ formation: { name: 'wide', offsets } });
+  const wide = mixed({ formation: { name: 'wide', offsets }, stances: Array(10).fill('attack') });
   const b = createBattle(mk({ seed: 3, red: wide }));
   b.forts.blue.hp = 1e9;
   for (const u of b.units) {
@@ -347,8 +347,8 @@ test('砦の前に陣形で並んだ近接・バランス・遠距離が、全�
   assert.deepEqual(missing, [], `砦を攻撃しなかった鬼: ${missing}`);
 });
 
-test('敵の鬼がいるときは、砦より先にそちらを狙う', () => {
-  const b = createBattle(mk({ seed: 3 }));
+test('敵兵優先：敵の鬼がいるときは、砦より先にそちらを狙う', () => {
+  const b = createBattle(mk({ seed: 3, red: mixed({ stances: Array(10).fill('attack') }) }));
   b.forts.blue.hp = 1e9;
   for (const u of b.units) {
     if (u.team === 'blue') { u.holdUntil = Infinity; u.atk = 0; u.hp = 1e9; u.x = 10 + (u.slot - 5) * 0.1; u.y = 36; }
@@ -363,47 +363,18 @@ test('敵の鬼がいるときは、砦より先にそちらを狙う', () => {
   assert.ok(m);
 });
 
-// ---- 砦を指した移動指示（砦攻め）：敵の砦の近くでは、守りの鬼がいても砦を攻める ----
-// 再現（Task 1, plan 5）：ステージ1で敵の砦を何度タップしても、砦の前（8〜10m）に立つ敵（将）とだけ戦い、砦は1度も攻撃されなかった
+// ---- 砦優先（計画5の暫定ルール「敵の砦を指した移動指示＝砦攻め」を置きかえたもの） ----
+// 砦の前に守りの敵がいても砦を叩くことは test/stances.test.js で確かめる
 
-test('敵の砦を指した移動指示：砦の前に守りの鬼がいても、近くまで来た戦う鬼は砦を攻撃する', () => {
-  const b = createBattle(mk({ seed: 3 }));
-  b.forts.blue.hp = 1e9;
-  for (const u of b.units) {
-    // 青：砦の前に横一列で立ち、動かず・攻撃しない・倒れない
-    if (u.team === 'blue') { u.x = 5 + u.slot; u.y = 33; u.holdUntil = Infinity; u.atk = 0; u.hp = 1e9; }
-    else u.y = 30;
-  }
-  const hit = new Set();
-  for (let t = 0; t < 600; t++) {
-    b.events = [];
-    stepBattle(b, t === 0 ? { red: [{ kind: 'move', x: FORTS.blue.x, y: FORTS.blue.y }] } : {});
-    for (const e of b.events) if (e.type === 'attack' && e.to === 'fort:blue') hit.add(e.from);
-  }
-  const fighters = b.units.filter((u) => u.team === 'red' && u.atk > 0).map((u) => u.id);
-  assert.ok(hit.size >= fighters.length - 2, `砦を攻撃した鬼: ${[...hit]} / ${fighters}`);
-});
-
-test('砦を指していない移動指示では、これまでどおり敵の鬼を先に狙う', () => {
-  const b = createBattle(mk({ seed: 3 }));
-  b.forts.blue.hp = 1e9;
-  for (const u of b.units) {
-    if (u.team === 'blue') { u.holdUntil = Infinity; u.atk = 0; u.hp = 1e9; u.x = 10 + (u.slot - 5) * 0.1; u.y = 36; }
-    else { u.x = 10; u.y = 34; }
-  }
-  b.events = [];
-  stepBattle(b, { red: [{ kind: 'move', x: 10, y: 30 }] });
-  const mine = b.events.filter((e) => e.type === 'attack' && e.from === 0);
-  assert.ok(mine.length > 0);
-  assert.ok(mine.every((e) => !String(e.to).startsWith('fort:')), JSON.stringify(mine));
-});
-
-test('砦攻めの指示を両軍が鏡写しに出しても、毎刻み点対称で引き分け', () => {
+test('全員砦優先＋砦への号令を両軍が鏡写しに出しても、毎刻み点対称で引き分け', () => {
   for (const mapId of Object.keys(MAPS)) {
     for (let s = 0; s < 4; s++) {
       const rng = createRng(4200 + s * 17 + mapId.charCodeAt(0));
-      const army = fuzzArmy(rng, { prefer: mapId === 'kawa' ? ['mizuzeme'] : [] });
-      const redOrders = [0, 400, 800, 1200, 1600].map((tick) => ({ tick, kind: 'move', x: FORTS.blue.x, y: FORTS.blue.y }));
+      const army = { ...fuzzArmy(rng, { prefer: mapId === 'kawa' ? ['mizuzeme'] : [] }), stances: Array(10).fill(s % 2 === 0 ? 'siege' : 'guardFort') };
+      const redOrders = [0, 400, 800, 1200, 1600].flatMap((tick) => [
+        { tick, kind: 'move', x: FORTS.blue.x, y: FORTS.blue.y },
+        { tick: tick + 100, kind: 'rally', stance: 'siege' },
+      ]);
       const blueOrders = mirrorAll(redOrders);
       const b = createBattle({ seed: s, mapId, red: army, blue: army });
       while (!b.result) {

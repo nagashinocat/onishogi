@@ -1,5 +1,5 @@
 // テスト用の補助：軍に薬を足す（ヒーラー（軍師を除く）の slot は 'heal'、それ以外は null）
-import { ROLES } from '../src/sim/constants.js';
+import { RALLY_STANCES, ROLES, STANCES } from '../src/sim/constants.js';
 import { FORMATION_AREA, FORMATION_PRESETS, presetFormation } from '../src/sim/formations.js';
 import { SCHEMES } from '../src/sim/schemes.js';
 import { ultimateRole } from '../src/sim/ultimates.js';
@@ -130,6 +130,10 @@ export function fuzzArmy(rng, opts = {}) {
     const formation = rng.int(3) === 0 ? customFormation(rng, slots, general) : presetFormation(pick(rng, Object.keys(FORMATION_PRESETS)));
     const schemes = strategist === null ? [] : randomSchemes(rng, slots, potions, strategist, prefer);
     const army = { slots, formation, general, strategist, potions, schemes };
+    // 動きの優先：ときどき省略（すべて auto）、ときどき全員同じ、ほかはばらばら
+    const st = rng.int(4);
+    if (st === 1) army.stances = Array(10).fill(pick(rng, STANCES));
+    else if (st > 1) army.stances = Array.from({ length: 10 }, () => pick(rng, STANCES));
     if (validateArmy(army).ok) return army;
   }
 }
@@ -158,8 +162,14 @@ export function fuzzOrders(rng, army, maxTick) {
       orders.push({ tick: rng.int(Math.min(maxTick, 1000)), kind: 'ultimate', role: r });
     }
   }
+  // 号令（待ち時間中の 'cooldown'、知らない優先の 'bad-order' も混ぜる）
+  for (let k = rng.int(5); k > 0; k--) {
+    const stance = rng.int(8) === 0 ? 'auto' : pick(rng, RALLY_STANCES);
+    orders.push({ tick: rng.int(maxTick), kind: 'rally', stance });
+  }
   return orders.sort((a, b) => a.tick - b.tick);
 }
 
-export const mirrorOrders = (os) => os.map((o) => (o.kind === 'ultimate' ? { ...o } : { ...o, x: 20 - o.x, y: 40 - o.y }));
+// 座標のない指示（必殺技・号令）はそのまま
+export const mirrorOrders = (os) => os.map((o) => (o.kind === 'ultimate' || o.kind === 'rally' ? { ...o } : { ...o, x: 20 - o.x, y: 40 - o.y }));
 

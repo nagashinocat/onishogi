@@ -197,7 +197,8 @@ test('柵の攻撃：相手が射程の外で、まっすぐな道を柵がふ�
 
 test('影武者：旗に釣られるのは戦う鬼だけ（ヒーラー・軍師は通常の目標のまま）', () => {
   const run = (role, extra) => {
-    const b = createBattle({ seed: 1, mapId: 'heigen', red: army(), blue: army() });
+    // 旗に釣られるのは敵兵優先の鬼
+    const b = createBattle({ seed: 1, mapId: 'heigen', red: army(), blue: army({ stances: Array(10).fill('attack') }) });
     b.teams.blue.waypoint = { x: 10, y: 40 };
     placeObject(b, { kind: 'decoy', team: 'red', x: 10, y: 24, radius: 10, untilTick: 999 });
     const u = b.units.find((q) => q.team === 'blue' && q.slot === 6);
@@ -237,7 +238,8 @@ test('影武者：旗を300刻み置く。旗から10m以内で相手のいな�
 
 test('影武者の旗に向かう（戦闘全体）：旗なしだと離れていく鬼が、旗のある試合では旗へ近づく', () => {
   const run = (withDecoy) => {
-    const b = createBattle({ seed: 1, mapId: 'heigen', red: army(), blue: army() });
+    // 旗に釣られるのは敵兵優先の鬼
+    const b = createBattle({ seed: 1, mapId: 'heigen', red: army(), blue: army({ stances: Array(10).fill('attack') }) });
     b.teams.blue.waypoint = { x: 10, y: 40 };
     if (withDecoy) placeObject(b, { kind: 'decoy', team: 'red', x: 10, y: 24, radius: 10, untilTick: 999 });
     const u = b.units.find((q) => q.team === 'blue' && q.slot === 6);
