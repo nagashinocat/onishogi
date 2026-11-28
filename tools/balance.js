@@ -1,6 +1,8 @@
 import { pathToFileURL } from 'node:url';
 import { runBattle } from '../src/sim/battle.js';
 import { presetFormation } from '../src/sim/formations.js';
+import { autoStance } from '../src/sim/stances.js';
+import { MAPS } from '../src/sim/maps.js';
 
 const ROLE_ORDER = ['melee', 'balance', 'ranged', 'healer'];
 
@@ -77,10 +79,83 @@ export function roundRobin(comps, mapId, seeds, variants = DEFAULT_VARIANTS) {
   });
 }
 
+// ---- 動きの優先の総当たり（計画6・7） ----
+// 優先の組み合わせ。front / back は 'auto' と同じ分け方（陣形の dy の大きい半分が前）
+export const STANCE_SETS = [
+  { id: 'auto', name: '全員自動', front: 'auto', back: 'auto' },
+  { id: 'frontBack', name: '前攻め後ろ守り', front: 'attack', back: 'guardFort' },
+  { id: 'siege', name: '全員砦優先', front: 'siege', back: 'siege' },
+  { id: 'guard', name: '全員守り', front: 'guardFort', back: 'guardFort' },
+  { id: 'half', name: '半々（前は砦優先・後ろは砦守り）', front: 'siege', back: 'guardFort' },
+];
+export const STANCE_COMPS = [
+  { melee: 3, balance: 3, ranged: 2, healer: 2 },
+  { melee: 6, balance: 2, ranged: 2, healer: 0 },
+  { melee: 2, balance: 2, ranged: 4, healer: 2 },
+  { melee: 2, balance: 5, ranged: 1, healer: 2 },
+];
+// 陣形と将：魚鱗は将を最後の非ヒーラー（後ろ）、鶴翼は最初の非ヒーラー（後ろの中央）
+export const STANCE_VARIANTS = [
+  { id: 'gyorin', general: 'last', formation: 'gyorin' },
+  { id: 'kakuyoku', general: 'first', formation: 'kakuyoku' },
+];
+
+export function withStances(army, set) {
+  const stances = army.slots.map((_, i) => (autoStance(army.formation, i) === 'attack' ? set.front : set.back));
+  return { ...army, stances };
+}
+
+// 優先の組み合わせ × 編成 × 陣形 の全員で総当たり（赤青の入れ替えをふくむ）。
+// 返す値：bySet[setId] = { w, l, d }、matrix[a][b] = a が b と戦ったときの { w, l, d }、bySetMap[map][setId]
+export function stanceRoundRobin(mapIds, seeds = [1], sets = STANCE_SETS, comps = STANCE_COMPS, variants = STANCE_VARIANTS) {
+  const players = [];
+  for (const set of sets) for (const comp of comps) for (const v of variants) players.push({ set: set.id, army: withStances(armyFor(comp, v), set) });
+  const empty = () => ({ w: 0, l: 0, d: 0 });
+  const bySet = Object.fromEntries(sets.map((s) => [s.id, empty()]));
+  const matrix = Object.fromEntries(sets.map((a) => [a.id, Object.fromEntries(sets.map((b) => [b.id, empty()]))]));
+  const bySetMap = {};
+  const add = (t, res, me) => { if (res.winner === 'draw') t.d++; else if (res.winner === me) t.w++; else t.l++; };
+  for (const mapId of mapIds) {
+    bySetMap[mapId] = Object.fromEntries(sets.map((s) => [s.id, empty()]));
+    for (const p of players) {
+      for (const q of players) {
+        for (const seed of seeds) {
+          const res = runBattle({ seed, mapId, red: p.army, blue: q.army, redOrders: [], blueOrders: [] });
+          add(bySet[p.set], res, 'red'); add(bySet[q.set], res, 'blue');
+          add(bySetMap[mapId][p.set], res, 'red'); add(bySetMap[mapId][q.set], res, 'blue');
+          add(matrix[p.set][q.set], res, 'red'); add(matrix[q.set][p.set], res, 'blue');
+        }
+      }
+    }
+  }
+  return { bySet, matrix, bySetMap };
+}
+export const rateOf = (t) => (t.w + 0.5 * t.d) / Math.max(1, t.w + t.l + t.d);
+
+function mainStances(mapIds) {
+  const t0 = Date.now();
+  const { bySet, matrix, bySetMap } = stanceRoundRobin(mapIds);
+  const ids = STANCE_SETS.map((s) => s.id);
+  console.log(`stances maps=${mapIds.join(',')} (${((Date.now() - t0) / 1000).toFixed(0)}s)`);
+  console.log(`| 優先 | 全体 | ${mapIds.join(' | ')} |`);
+  for (const s of STANCE_SETS) {
+    console.log(`| ${s.name} | ${pct(rateOf(bySet[s.id]))} | ${mapIds.map((m) => pct(rateOf(bySetMap[m][s.id]))).join(' | ')} |`);
+  }
+  console.log('対戦表（行が列に勝つ割合、引き分けは半分）');
+  console.log(`| 行＼列 | ${ids.join(' | ')} |`);
+  for (const a of ids) console.log(`| ${a} | ${ids.map((b) => `${pct(rateOf(matrix[a][b]))} (D${matrix[a][b].d})`).join(' | ')} |`);
+  console.log('JSON ' + JSON.stringify({ bySet, matrix, bySetMap }));
+}
+
 const label = (c) => `近${c.melee} バ${c.balance} 遠${c.ranged} 癒${c.healer}`;
 const pct = (x) => `${(x * 100).toFixed(1)}%`;
 
 function main() {
+  if (process.argv[2] === 'stances') {
+    const ms = process.argv.slice(3);
+    mainStances(ms.length ? ms : Object.keys(MAPS));
+    return;
+  }
   const mapId = process.argv[2] ?? 'heigen';
   const step = Number(process.argv[3] ?? 2);
   const t0 = Date.now();

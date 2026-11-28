@@ -1,7 +1,10 @@
 // ステージの手ごたえ：ふつうの軍 × 動き × 乱数の種 で、プレイヤー（赤）の勝ち負けを数える。
-// 使い方：node tools/stages.mjs [seeds=3] [--orders] [--brief]（--orders は CPU の指示の受け付け結果も出す）
+// 使い方：node tools/stages.mjs [seeds=3] [--orders] [--brief] [--gate]（--orders は CPU の指示の受け付け結果も出す）
+// --gate：門のあるステージで、青の門が破れた刻みを測る（守りあり＝ステージの敵そのまま、守りなし＝青の将のほかを開戦時に取りのぞく）
 import { STAGES } from '../web/src/game/stages.js';
 import { PLAYER_TRIALS, runStageTrial } from '../web/src/game/stageTrials.js';
+import { createBattle, stepBattle } from '../src/sim/battle.js';
+import { createCpu } from '../web/src/game/cpu.js';
 
 const seeds = Number(process.argv[2]) || 3;
 const showOrders = process.argv.includes('--orders');
@@ -15,6 +18,35 @@ function run(stage, trial, seed) {
     },
   });
   return { ...result, statuses };
+}
+
+function gateTrial(stage, trial, seed, undefended) {
+  const battle = createBattle({ seed, mapId: stage.mapId, red: trial.army, blue: stage.enemy });
+  if (undefended) for (const u of battle.units) if (u.team === 'blue' && !u.isGeneral) { u.alive = false; u.hp = 0; }
+  const mine = createCpu(trial.orders);
+  const cpu = createCpu(undefended ? [] : stage.script);
+  const gate = battle.objects.find((o) => o.kind === 'gate' && o.team === 'blue');
+  let broke = null;
+  while (!battle.result && broke === null) {
+    const tick = battle.tick;
+    stepBattle(battle, { red: mine.ordersAt(tick), blue: cpu.ordersAt(tick) });
+    if (gate.hp <= 0) broke = tick;
+  }
+  return broke;
+}
+
+if (process.argv.includes('--gate')) {
+  for (const stage of STAGES.filter((s) => (s.mapId === 'shiro'))) {
+    for (const undefended of [false, true]) {
+      const ts = [];
+      for (const trial of PLAYER_TRIALS) for (let s = 1; s <= seeds; s++) ts.push(gateTrial(stage, trial, s, undefended));
+      const broken = ts.filter((t) => t !== null).sort((a, b) => a - b);
+      const sec = (t) => (t / 20).toFixed(1);
+      console.log(`${stage.id} gate ${undefended ? '守りなし' : '守りあり'}: 破れた ${broken.length}/${ts.length}` +
+        (broken.length ? `, 最短 ${sec(broken[0])}s 中央値 ${sec(broken[Math.floor(broken.length / 2)])}s 最長 ${sec(broken[broken.length - 1])}s` : ''));
+    }
+  }
+  process.exit(0);
 }
 
 for (const stage of STAGES.filter((s) => !process.env.ONLY || process.env.ONLY.split(",").includes(s.id))) {
