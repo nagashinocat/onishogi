@@ -215,6 +215,37 @@ test('連携攻撃：組んだ2体の次の一撃が ×2（当てたら消える
   assert.equal(fx(shield, 'skill:twoman').length, 0);
 });
 
+test('連携攻撃のあとのシールドバッシュは、盾の ×2 を使わない（次のふつうの一撃が ×2）', () => {
+  const b = mk(T);
+  parkBlue(b);
+  stepBattle(b, { red: [skill('twoman')] });
+  const shield = u(b, 'red', 0);
+  assert.equal(fx(shield, 'skill:twoman').length, 1);
+  const e = u(b, 'blue', 9);
+  e.hp = 1e6;
+  put(e, shield.x - 0.5, shield.y + 2);
+  const r = stepBattle(b, { red: [{ tick: 1, kind: 'formationSkill', skill: 'tatemusou' }] });
+  assert.equal(r.accepted[0].status, 'ok');
+  const bash = b.events.find((x) => x.type === 'attack' && x.from === shield.id && x.to === e.id);
+  assert.ok(bash, 'この盾が押し出した');
+  assert.equal(bash.amount, FS.tatemusou.damage * e.takenMul);
+  assert.equal(fx(shield, 'skill:twoman').length, 1);
+  assert.equal(shield.firstHitMul, FS.twoman.firstHitMul);
+  // 次のふつうの一撃
+  e.effects = [];
+  put(e, shield.x, shield.y + 1);
+  shield.attackReadyAt = 0;
+  b.events = [];
+  for (let t = 0; t < 30 && !b.events.some((x) => x.type === 'attack' && x.from === shield.id); t++) {
+    const expect = damage({ ...shield, firstHitMul: FS.twoman.firstHitMul }, e);
+    stepBattle(b, {});
+    const hit = b.events.find((x) => x.type === 'attack' && x.from === shield.id);
+    if (hit) assert.equal(hit.amount, expect);
+  }
+  assert.ok(b.events.some((x) => x.type === 'attack' && x.from === shield.id));
+  assert.equal(fx(shield, 'skill:twoman').length, 0);
+});
+
 test('突撃：槍衾の近接が前へ4m駆け、最初の一撃 ×2', () => {
   const b = mk(T);
   parkBlue(b);
@@ -315,6 +346,22 @@ test('くさび突撃・円陣・斜め撃ち・蛇行・連環：全員（ま�
   }
 });
 
+test('回りこみの行き先は、その軍から見えている敵だけで決める（森の中の見えない敵は使わない）。見えなければ敵の砦の側', () => {
+  const b = mk(T, T, 'mori');
+  const hidden = u(b, 'blue', 9);
+  put(hidden, 19.5, 20); // 森の中、赤のだれからも 4m より遠い
+  const seen = b.units.filter((x) => x.team === 'blue' && x !== hidden);
+  stepBattle(b, { red: [skill('yuugeki')] });
+  const r = u(b, 'red', 7);
+  assert.equal(r.dash.x, Math.max(...seen.map((x) => x.prevX)) + FS.yuugeki.flankGap);
+  // だれも見えない
+  const c = mk(T, T, 'mori');
+  c.units.filter((x) => x.team === 'blue').forEach((x, i) => { freeze(x); put(x, 1 + i * 2, 20); });
+  stepBattle(c, { red: [skill('yuugeki')] });
+  const d = u(c, 'red', 7).dash;
+  assert.deepEqual([d.x, d.y], [20 - FS.yuugeki.flankGap, FORTS.blue.y - 6]);
+});
+
 test('包みこみ：鶴翼の両端の鬼が敵の側面へ寄る', () => {
   const b = mk(preset('kakuyoku'));
   const blues = b.units.filter((x) => x.team === 'blue');
@@ -326,18 +373,30 @@ test('包みこみ：鶴翼の両端の鬼が敵の側面へ寄る', () => {
   assert.ok(b.units.filter((x) => x.team === 'red' && x.slot < 8).every((x) => !x.dash));
 });
 
-test('大将の一喝：偃月の将のまわりの敵を1秒足止め', () => {
-  const b = mk(preset('engetsu'));
+test('大将の一喝：偃月の陣形の中心（持ち場にいない生きた鬼の平均）のまわりの敵を1秒足止め。将の状態には左右されない', () => {
+  const b = mk(preset('engetsu', { general: 7 })); // 将は左の後ろの端（dx -5.5, dy -1.5）
   parkBlue(b);
-  const g = u(b, 'red', 0);
+  const reds = b.units.filter((x) => x.team === 'red');
+  const g = u(b, 'red', 7);
+  // 将を中心から離す（陣形の広がりの中で）。中心は将以外にも決まる
+  const cx = reds.reduce((a, x) => a + (x.x - 10), 0) / reds.length + 10;
+  const cy = reds.reduce((a, x) => a + (x.y - 20), 0) / reds.length + 20;
+  assert.ok(Math.hypot(g.x - cx, g.y - cy) > 2);
   const near = u(b, 'blue', 1);
-  const far = u(b, 'blue', 2);
-  put(near, g.x + 2, g.y + 2);
-  put(far, g.x, g.y + FS['preset:engetsu'].radius + 1);
+  const byGeneral = u(b, 'blue', 2);
+  put(near, cx + 1, cy - 1);
+  // 将のすぐ前だが、中心からは半径より遠い
+  put(byGeneral, g.x, g.y + 1);
+  assert.ok(Math.hypot(byGeneral.x - cx, byGeneral.y - cy) > FS['preset:engetsu'].radius);
   stepBattle(b, { red: [skill('preset:engetsu')] });
   assert.ok(near.rooted);
-  assert.equal(far.rooted, false);
+  assert.equal(byGeneral.rooted, false);
   assert.equal(fx(near, 'skill:preset:engetsu')[0].untilTick, FS['preset:engetsu'].rootTicks);
+  // 将が倒れていても使える（陣形が成り立っていれば）
+  const c = mk(preset('engetsu', { general: 7 }));
+  u(c, 'red', 7).alive = false;
+  u(c, 'red', 7).hp = 0;
+  assert.equal(applyFormationSkill(c, 'red', skill('preset:engetsu')), 'ok');
 });
 
 test('一番乗り：鋒矢の先頭の鬼が敵の砦へ駆ける', () => {
@@ -361,8 +420,10 @@ const checkMirror = (b, label) => {
   for (let s = 0; s < 10; s++) {
     const r = u(b, 'red', s);
     const bl = u(b, 'blue', s);
-    const got = [bl.x, bl.y, bl.hp, bl.alive, bl.effects.length, bl.dash ? [bl.dash.x, bl.dash.y] : null];
-    const want = [20 - r.x, 40 - r.y, r.hp, r.alive, r.effects.length, r.dash ? [20 - r.dash.x, 40 - r.dash.y] : null];
+    const eff = (x) => x.effects.map((e) => [e.kind, e.value, e.untilTick, e.source]);
+    const muls = (x) => [x.atkMul, x.takenMul, x.speedMul, x.rangeMul, x.healMul, x.rangedTakenMul, x.firstHitMul, x.rooted];
+    const got = [bl.x, bl.y, bl.hp, bl.alive, eff(bl), muls(bl), bl.dash ? [bl.dash.x, bl.dash.y, bl.dash.untilTick] : null];
+    const want = [20 - r.x, 40 - r.y, r.hp, r.alive, eff(r), muls(r), r.dash ? [20 - r.dash.x, 40 - r.dash.y, r.dash.untilTick] : null];
     assert.deepEqual(got, want, `${label} slot ${s}`);
   }
 };

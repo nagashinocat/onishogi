@@ -171,7 +171,7 @@ export function resolveAttacks(battle, choose = defaultChoice) {
   applyUnitHits(battle, hits);
 }
 
-// 鬼への攻撃をまとめて当てる（hits = [{ from, to, amount? }]）。先に全員分のダメージを出してから同時に当て、
+// 鬼への攻撃をまとめて当てる（hits = [{ from, to, amount?, keepFirstHit? }]）。先に全員分のダメージを出してから同時に当て、
 // 撃破は与えた一撃がいちばん大きい鬼（同じなら id が小さいほう）の手柄。firstHit の消費・最後に当てた刻み・一番槍もここで扱う。
 // 攻撃の間隔（attackReadyAt）は触らない（通常攻撃は呼び出し側が進める）。
 export function applyUnitHits(battle, hits) {
@@ -197,8 +197,9 @@ export function applyUnitHits(battle, hits) {
       battle.firstStrike = { team: first.from.team, unitId: first.from.id, tick };
     }
   }
-  // 最初の一撃を当てたら firstHit は消える
+  // 最初の一撃を当てたら firstHit は消える（keepFirstHit の当たり＝陣形技のシールドバッシュの押し出しは、一撃に数えない）
   for (const h of hits) {
+    if (h.keepFirstHit) continue;
     if (h.from.effects) h.from.effects = h.from.effects.filter((e) => e.kind !== 'firstHit');
     h.from.firstHitMul = 1;
   }

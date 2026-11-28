@@ -11,6 +11,7 @@ import { isActive } from './formationBonuses.js';
 import { applyUnitHits, chooseTarget, damage, effectiveRange } from './combat.js';
 import { addEffect } from './modifiers.js';
 import { knockback, nearestPassableX, snapOffset, snapPoint } from './movement.js';
+import { visibleEnemyIds } from './visibility.js';
 
 export const FORMATION_SKILL_NAMES = deepFreeze({
   tatemusou: 'シールドバッシュ', phalanx: '亀甲の構え', twoman: '連携攻撃', yarabusuma: '突撃',
@@ -48,14 +49,25 @@ const forwardPoint = (battle, u, d) => {
   return snapPoint(map, u.x, clamp(u.y + forward(u.team) * d, 0, map.length));
 };
 
+// 鬼たちの中心：戦場の中心からのずれの平均を格子へ丸めた点（青は赤のちょうど点対称）
+export function centerOf(map, units) {
+  const cx = map.width / 2;
+  const cy = map.length / 2;
+  let sx = 0;
+  let sy = 0;
+  for (const u of units) { sx += u.x - cx; sy += u.y - cy; }
+  return { x: cx + snapOffset(sx / units.length), y: cy + snapOffset(sy / units.length) };
+}
+
 // 敵の陣の横：自軍から見た向き s（-1 左、+1 右）の側の端から gap m 外、y は見えている敵の平均。
-// 見えている敵がいなければ、敵の砦の前（陣の中心）の側の端寄り
+// 見えている敵＝その軍から見える敵（visibleEnemyIds：森・煙・隠れを考える）。見えていなければ、敵の砦の前（陣の中心）の側の端寄り
 function flankPoint(battle, team, s, gap) {
   const map = battle.map;
   const cx = map.width / 2;
   const cy = map.length / 2;
   const w = team === 'red' ? s : -s;
-  const seen = enemiesOf(battle, team).filter((e) => e.hiddenRadius == null);
+  const visible = visibleEnemyIds(battle, team);
+  const seen = enemiesOf(battle, team).filter((e) => visible.has(e.id));
   let rx;
   let ry;
   if (seen.length === 0) {
@@ -87,7 +99,8 @@ const fighters = (units) => units.filter((u) => !u.isStrategist);
 // who(battle, team, fbs) → 加わる鬼（id 昇順）。plan(battle, team, units, out) → out に効果を積む（まだ当てない）
 const SKILLS = {
   tatemusou: {
-    who: (battle, team, fbs) => slotUnits(battle, team, fbs),
+    // 前列のバランス。軍師は戦わないので加えない
+    who: (battle, team, fbs) => fighters(slotUnits(battle, team, fbs)),
     plan(battle, team, units, out) {
       const c = C.tatemusou;
       const d = forward(team);
@@ -103,7 +116,8 @@ const SKILLS = {
           if (dd < bestD || (dd === bestD && s.id < best.id)) { best = s; bestD = dd; }
         }
         if (!best) continue;
-        out.hits.push({ from: best, to: e, amount: c.damage * e.takenMul });
+        // 押し出しなので、盾の firstHit（連携攻撃など）は使わない・消さない
+        out.hits.push({ from: best, to: e, amount: c.damage * e.takenMul, keepFirstHit: true });
         out.debuffs.push([e, 'root', 1, battle.tick + c.rootTicks]);
         out.knocks.push({ unit: e, dir: d, dist: c.knockbackDist });
       }
@@ -194,11 +208,13 @@ const SKILLS = {
     },
   },
   'preset:engetsu': {
-    who: allUnits((u) => u.isGeneral),
+    // 中心は陣形の中心（加わる鬼＝生きていて持ち場にいない鬼の平均）。将を中心にすると、足止めの輪で将が分かってしまう
+    who: allUnits(),
     plan(battle, team, units, out) {
       const c = C['preset:engetsu'];
+      const center = centerOf(battle.map, units);
       for (const e of enemiesOf(battle, team)) {
-        if (units.some((g) => dist(g, e) <= c.radius)) out.debuffs.push([e, 'root', 1, battle.tick + c.rootTicks]);
+        if (dist(center, e) <= c.radius) out.debuffs.push([e, 'root', 1, battle.tick + c.rootTicks]);
       }
     },
   },
