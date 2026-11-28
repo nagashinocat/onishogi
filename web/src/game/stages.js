@@ -83,15 +83,15 @@ export const STAGES = deepFreeze([
     mapId: 'takadai',
     story: '戦場の両側に高台がある。敵は弓の鬼を集め、自分の側の高台に陣どった。高いところからの矢は遠くまで届く。',
     enemyTeam: 'blue',
-    // 弓（遠距離）が4体。後ろの列に並べ、高台の上から撃つ。弓は将のそばを離れない（味方守り）。
+    // 弓（遠距離）が4体。後ろの列に並べ、高台の上から撃つ。弓は将のそばを離れず（味方守り）、1体は砦の守り。
     // 落石の近接2体は高台のふもとで待ちかまえ、寄ってきた相手に岩を落とす
     enemy: army({
       slots: [M, M, B, B, B, R, R, R, R, H],
       formation: 'gyorin',
       general: 3,
       strategist: 9,
-      schemes: [{ id: 'rakuseki', slots: [0, 1], at: at(15, 22) }],
-      stances: { 5: 'guardAlly', 6: 'guardAlly', 7: 'guardAlly', 8: 'guardAlly' },
+      schemes: [{ id: 'rakuseki', slots: [0, 1], at: at(15, 20) }],
+      stances: { 5: 'guardAlly', 6: 'guardAlly', 7: 'guardAlly', 8: 'guardFort' },
     }),
     script: [
       // 陣の中心を青の側の高台（x 12〜18、y 23〜27）の上へ。後ろの列の弓は高台の奥の縁に並ぶ

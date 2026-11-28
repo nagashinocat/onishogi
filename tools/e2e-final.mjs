@@ -146,7 +146,8 @@ export async function runFinal({ url, browser, outDir }) {
         // 号令：全軍、砦へ！（受け付けられると号令中のボタンが光る）
         usedRally = true;
         if (await click(page, '.bt-rally-btn[data-stance="siege"]', null, 3000).catch(() => false)) {
-          const on = await page.waitForSelector('.bt-rally-btn.active', { timeout: 10000 }).then(() => true, () => false);
+          // 待つのに使った要素の手がかり（handle）は捨てる（残すと、戦闘の画面ごとメモリに残ってしまう）
+          const on = await page.waitForSelector('.bt-rally-btn.active', { timeout: 10000 }).then((h) => { h?.dispose(); return true; }, () => false);
           if (!on && !(await page.evaluate(() => !!window.__battle?.battle.result))) errors.push('battle: rally was not accepted');
           if (shotPrefix) await save(page, `${shotPrefix}-rally`);
         }
@@ -250,8 +251,9 @@ export async function runFinal({ url, browser, outDir }) {
   await click(page, '.st-scheme[data-scheme="rakuseki"]');
   await click(page, '.st-piece[data-slot="1"]');
   await click(page, '.st-piece[data-slot="2"]');
-  await page.waitForSelector('.st-place.open .st-place-map', { timeout: 5000 }).catch(() => errors.push('strategy: placement map did not open'));
-  const mm = await (await page.$('.st-place-map'))?.boundingBox();
+  const mapHandle = await page.waitForSelector('.st-place.open .st-place-map', { timeout: 5000 }).catch(() => { errors.push('strategy: placement map did not open'); return null; });
+  const mm = await mapHandle?.boundingBox();
+  await mapHandle?.dispose();
   if (mm) await tapAt(page, mm.x + mm.width / 2, mm.y + mm.height * 0.4);
   await save(page, 'strategy-place');
   await click(page, '.st-place-done');
