@@ -122,7 +122,8 @@ export function resolveAutoSkills(battle) {
     p.unit.autoSkillReadyAt = tick + C[p.skill].cooldownTicks;
     battle.events.push({
       tick, type: 'autoSkill', skill: p.skill, team: p.unit.team, unit: p.unit.id,
-      hits: p.hits.map((h) => ({ to: h.to.id, amount: h.amount })),
+      // seen：当てる前に、技を出した軍からその敵が見えていたか（画面がその刻みに倒れた敵への当たりを描くため。visibleHits）
+      hits: p.hits.map((h) => ({ to: h.to.id, amount: h.amount, seen: seen[p.unit.team].has(h.to.id) })),
     });
   }
   // 2. ダメージ（同時）

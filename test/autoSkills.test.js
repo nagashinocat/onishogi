@@ -337,6 +337,34 @@ test('visibleHits：自軍の技の当たりから、見えない敵への当た
   assert.equal(visibleHits(ev, 'blue', b).length, 3);
 });
 
+test('visibleHits：その刻みに倒した敵への当たりは、当たったときに見えていれば残す（見えていなければ除く）', () => {
+  const b = mk();
+  live(u(b, 'red', 0), 10, 20);
+  const dies = target(u(b, 'blue', 3), 10, 21);
+  target(u(b, 'blue', 4), 11, 20);
+  const hiddenDies = target(u(b, 'blue', 5), 9, 20);
+  hiddenDies.hiddenRadius = 0.5; // 当たる前から見えない
+  dies.hp = 0.01;
+  hiddenDies.hp = 0.01;
+  resolveAutoSkills(b);
+  assert.equal(dies.alive, false);
+  assert.equal(hiddenDies.alive, false);
+  const ev = evs(b, 'spin')[0];
+  assert.deepEqual(ev.hits.map((h) => [h.to, h.seen]).sort((p, q) => p[0] - q[0]),
+    [[dies.id, true], [u(b, 'blue', 4).id, true], [hiddenDies.id, false]].sort((p, q) => p[0] - q[0]));
+  assert.deepEqual(visibleHits(ev, 'red', b).map((h) => h.to).sort(), [dies.id, u(b, 'blue', 4).id].sort());
+  // 生きている敵は「いま」見えるかで決める（当たったあとに隠れたら除く：いまの場所が分かってしまう）
+  u(b, 'blue', 4).hiddenRadius = 0.5;
+  assert.deepEqual(visibleHits(ev, 'red', b).map((h) => h.to), [dies.id]);
+});
+
+test('visibleHits：出来事がない・hits がないときは空の配列（投げない）', () => {
+  const b = mk();
+  assert.deepEqual(visibleHits(null, 'red', b), []);
+  assert.deepEqual(visibleHits(undefined, 'red', b), []);
+  assert.deepEqual(visibleHits({ type: 'autoSkill', team: 'red' }, 'red', b), []);
+});
+
 test('よろけ：残っているよろけより短い技が当たっても、短くならない', () => {
   const b = mk();
   live(u(b, 'red', 0), 10, 20);

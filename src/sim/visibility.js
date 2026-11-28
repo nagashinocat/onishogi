@@ -83,10 +83,14 @@ export function eventVisibleTo(event, team, battle) {
 }
 
 // 吹っ飛ばし技の出来事（autoSkill）の当たりのうち、team に描いてよいもの。
-// 自軍の技は、team から見えない敵への当たりを除く（回転斬り・盾押しは範囲の敵全員に当たるので）。敵の技の当たりは自分の鬼なので全部
+// 自軍の技は、team から見えない敵への当たりを除く（回転斬り・盾押しは範囲の敵全員に当たるので）。敵の技の当たりは自分の鬼なので全部。
+// 生きている敵は「いま」見えるかで決める（吹っ飛んで茂みに入った敵の、いまの場所は見せない）。
+// その刻みに倒れた敵は、当たる前に見えていたか（hit.seen）で決める（倒れた鬼は動かないので、倒れた場所は当たった場所）。
+// event が出来事でなければ空の配列
 export function visibleHits(event, team, battle) {
-  const hits = Array.isArray(event?.hits) ? event.hits : [];
+  if (!event || typeof event !== 'object') return [];
+  const hits = Array.isArray(event.hits) ? event.hits : [];
   if (event.team !== team) return hits.slice();
   const seen = visibleEnemyIds(battle, team);
-  return hits.filter((h) => seen.has(h.to));
+  return hits.filter((h) => seen.has(h.to) || (h.seen === true && battle.units.some((u) => u.id === h.to && !u.alive)));
 }
