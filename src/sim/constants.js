@@ -37,9 +37,24 @@ export const AGGRO_RADIUS = 8;
 export const FORT_HP = 600;
 // 狙う相手のいない戦う鬼が、敵の砦を攻めに行く距離（m）
 export const SIEGE_RADIUS = 10;
-// 移動指示の行き先が敵の砦の中心からこの距離（m）以内なら「砦を攻めよ」の指示とみなす。
-// そのあいだ SIEGE_RADIUS 以内の戦う鬼は、近くに敵の鬼がいても砦へ向かって攻める（届く敵の鬼は、砦に届かないあいだだけ叩く）
-export const FORT_ASSAULT_RADIUS = 3;
+
+// 動きの優先（1体ずつ）。auto は陣形の前半分が attack、後ろ半分が guardAlly
+export const STANCES = deepFreeze(['auto', 'attack', 'siege', 'guardFort', 'guardAlly']);
+// 号令でかけられる優先（auto は除く）
+export const RALLY_STANCES = deepFreeze(['attack', 'siege', 'guardFort', 'guardAlly']);
+// 砦優先：敵の鬼は、この距離（m）以内に来たときだけ相手にする
+export const SIEGE_ENGAGE_RADIUS = 3;
+// 砦守り優先：自軍の砦からこの距離（m）以内の敵だけを狙う。いなければ砦の前（自軍側へこの距離 m）に戻る
+export const GUARD_FORT_RADIUS = 8;
+export const GUARD_FORT_FRONT = 4;
+// 味方守り優先：将か、直近 GUARD_ALLY_RECENT_TICKS 刻みにダメージを受けた味方から、この距離（m）以内の敵を優先する
+export const GUARD_ALLY_RADIUS = 6;
+export const GUARD_ALLY_RECENT_TICKS = 60;
+// 味方守り優先のヒーラーが、傷ついた味方のそばで止まる距離（m）
+export const HEALER_FOLLOW_DIST = 2;
+// 号令：続く刻み数と、次の号令までの待ち時間（号令をかけた刻みから）
+export const RALLY_DURATION = 200;
+export const RALLY_COOLDOWN = 600;
 export const UNIT_RADIUS = 0.4;
 
 export const GROWTH = deepFreeze({ perKill: 0.1, scalePerKill: 0.08, maxKills: 5 });

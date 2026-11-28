@@ -66,22 +66,25 @@ test('号令：期限・待ち時間・bad-order', () => {
   const r = (stance) => stepBattle(b, { red: [{ kind: 'rally', stance }] }).accepted[0].status;
   assert.equal(r('dance'), 'bad-order');
   assert.equal(r('auto'), 'bad-order');
+  const t0 = b.tick;
   assert.equal(r('siege'), 'ok');
-  assert.deepEqual(b.teams.red.rally, { stance: 'siege', until: 0 + RALLY_DURATION });
+  assert.deepEqual(b.teams.red.rally, { stance: 'siege', until: t0 + RALLY_DURATION });
   assert.equal(r('attack'), 'cooldown');
-  while (b.tick < RALLY_COOLDOWN - 1) stepBattle(b, {});
+  while (b.tick < t0 + RALLY_COOLDOWN - 1) stepBattle(b, {});
   assert.equal(r('attack'), 'cooldown');
   assert.equal(r('attack'), 'ok');
-  assert.deepEqual(b.teams.red.rally, { stance: 'attack', until: RALLY_COOLDOWN + RALLY_DURATION });
+  assert.deepEqual(b.teams.red.rally, { stance: 'attack', until: t0 + RALLY_COOLDOWN + RALLY_DURATION });
   // 号令は青には効かない
   assert.equal(b.teams.blue.rally, null);
 });
 
-test('砦優先：砦の前に守りの敵がいても、近くまで来た戦う鬼は砦を叩く', () => {
-  const b = mk(base({ stances: all('siege') }));
+// 計画5の暫定ルール（砦を指した移動指示＝砦攻め）を置きかえたもの
+const fortWithGuards = (stance) => {
+  const b = mk(base({ stances: all(stance) }));
   b.forts.blue.hp = 1e9;
-  freezeBlue(b, (u) => { u.x = 5 + u.slot; u.y = 33; });
-  for (const u of b.units) if (u.team === 'red') u.y = 30;
+  // 青：砦の前の左右に立つ守り（動かず・攻撃しない・倒れない）。敵兵優先なら狙う距離、砦への道からは 3m より遠い
+  freezeBlue(b, (u) => { u.x = u.slot < 5 ? 3.5 : 16.5; u.y = 31 + (u.slot % 5); });
+  for (const u of b.units) if (u.team === 'red') { u.x = 9.1 + u.slot * 0.2; u.y = 29; }
   const hit = new Set();
   for (let t = 0; t < 600; t++) {
     b.events = [];
@@ -89,7 +92,14 @@ test('砦優先：砦の前に守りの敵がいても、近くまで来た戦�
     for (const e of b.events) if (e.type === 'attack' && e.to === 'fort:blue') hit.add(e.from);
   }
   const fighters = b.units.filter((u) => u.team === 'red' && u.atk > 0).map((u) => u.id);
-  assert.ok(hit.size >= fighters.length - 2, `砦を攻撃した鬼: ${[...hit]} / ${fighters}`);
+  return { hit, fighters };
+};
+
+test('砦優先の鬼は、守りの敵がいても砦を叩く（敵兵優先なら守りの敵へ向かう）', () => {
+  const siege = fortWithGuards('siege');
+  assert.deepEqual(siege.fighters.filter((id) => !siege.hit.has(id)), [], `砦を攻撃した鬼: ${[...siege.hit]}`);
+  const attack = fortWithGuards('attack');
+  assert.ok(attack.hit.size < siege.hit.size, `敵兵優先で砦を叩いた鬼: ${[...attack.hit]}`);
 });
 
 test('砦優先：砦に届くなら、届く敵の鬼がいても砦を叩く', () => {

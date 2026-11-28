@@ -1,18 +1,19 @@
 // 戦闘の組み立て・1刻みの進行・勝敗・決定性。
 
-import { FORT_HP, OBJECT_RULES, SIEGE_RADIUS, ROLES, TICKS_PER_SEC, TIME_LIMIT_TICKS } from './constants.js';
+import { FORT_HP, ROLES, TICKS_PER_SEC, TIME_LIMIT_TICKS } from './constants.js';
 import { createRng } from './rng.js';
 import { validateArmy } from './army.js';
-import { FORTS, FORT_RADIUS, MAPS } from './maps.js';
+import { FORTS, MAPS } from './maps.js';
 import { spawnArmy } from './formations.js';
-import { applyMoveOrder, currentRouteTarget, desiredPoint, moveToward, separate, trackRouteProgress, quantizePositions, snapPoint } from './movement.js';
-import { assaultingFort, chooseTargetFollowing, effectiveRange, resolveAttacks } from './combat.js';
+import { applyMoveOrder, currentRouteTarget, moveToward, separate, trackRouteProgress, quantizePositions, snapPoint } from './movement.js';
+import { effectiveRange, resolveAttacks } from './combat.js';
 import { resolveApothecaries } from './healing.js';
 import { initFormationBonuses } from './formationBonuses.js';
 import { recomputeModifiers } from './modifiers.js';
 import { applySchemeOrder, tickSchemes } from './schemes.js';
 import { applyUltimateOrder, guardPoint, resolveVolleys } from './ultimates.js';
-import { blockingEnemyFence, nearestEnemyDecoy } from './objects.js';
+import { blockingEnemyFence } from './objects.js';
+import { applyRallyOrder, attackChoice, stanceMove } from './stances.js';
 
 const TEAMS = ['red', 'blue'];
 const other = (team) => (team === 'red' ? 'blue' : 'red');
@@ -25,6 +26,7 @@ const copyArmy = (a) => ({
   strategist: a.strategist,
   potions: [...a.potions],
   schemes: a.schemes.map((s) => ({ id: s.id, slots: [...s.slots] })),
+  stances: Array.isArray(a.stances) ? [...a.stances] : Array(10).fill('auto'),
 });
 
 const list = (v) => (Array.isArray(v) ? v : []);
@@ -48,8 +50,8 @@ export function createBattle(input) {
     },
     forts: { red: { hp: FORT_HP }, blue: { hp: FORT_HP } },
     teams: {
-      red: { waypoint: { ...FORTS.blue }, lastMoveOrderTick: -Infinity },
-      blue: { waypoint: { ...FORTS.red }, lastMoveOrderTick: -Infinity },
+      red: { waypoint: { ...FORTS.blue }, lastMoveOrderTick: -Infinity, rally: null, lastRallyTick: -Infinity },
+      blue: { waypoint: { ...FORTS.red }, lastMoveOrderTick: -Infinity, rally: null, lastRallyTick: -Infinity },
     },
     armies,
     schemeUsed: {
@@ -76,6 +78,7 @@ function applyOrder(battle, team, order) {
   if (order && order.kind === 'ultimate') {
     return ROLES.includes(order.role) ? applyUltimateOrder(battle, team, order) : 'bad-order';
   }
+  if (order && order.kind === 'rally') return applyRallyOrder(battle, team, order);
   const ok = order && (order.kind === 'move' || order.kind === 'scheme')
     && Number.isFinite(order.x) && Number.isFinite(order.y);
   if (!ok) return 'bad-order';
@@ -141,11 +144,6 @@ export function stepBattle(battle, orders) {
     const mover = { ...me };
     const detour = currentRouteTarget(units[i]);
     const guard = detour ? null : guardPoint(battle, units[i]);
-    // 砦攻めの指示：移動前の位置（snap）で決める
-    const assault = !detour && !guard && assaultingFort(battle, me);
-    const target = !detour && !assault && me.atk > 0
-      ? chooseTargetFollowing(me, snap, map, battle.zones)
-      : null;
     const objects = battle.objects;
     if (detour) {
       moveToward(mover, detour, map, dt, tick, 0, objects);
@@ -154,35 +152,24 @@ export function stepBattle(battle, orders) {
     } else if (guard) {
       // 近衛兵：将のまわりの持ち場へ（攻撃は届く相手にする）
       moveToward(mover, guard, map, dt, tick, 0, objects);
-    } else if (assault) {
-      // 砦攻め：敵の砦の射程まで寄る（間に敵の柵があれば、柵の中心へ向かって壊す）
-      const fort = FORTS[me.team === 'red' ? 'blue' : 'red'];
-      const fence = blockingEnemyFence(objects, me, fort);
-      if (fence) moveToward(mover, fence, map, dt, tick, 0, objects);
-      else moveToward(mover, fort, map, dt, tick, Math.max(0, me.range * (me.rangeMul ?? 1) + FORT_RADIUS - 0.2), objects);
-    } else if (target) {
-      // 相手との間に敵の柵があるなら、柵の中心へ向かって（着いたら攻撃して）壊す
-      const range = effectiveRange(me, target, map);
-      const fence = blockingEnemyFence(objects, me, target);
-      const dx = target.x - me.x;
-      const dy = target.y - me.y;
-      if (fence && Math.sqrt(dx * dx + dy * dy) > range) moveToward(mover, fence, map, dt, tick, 0, objects);
-      else moveToward(mover, target, map, dt, tick, range * 0.9, objects);
     } else {
-      // 影武者の旗が近くにあれば、そちらへ。向かう先との間に敵の柵があれば、柵の中心へ（固まらないため）
-      const decoy = me.atk > 0 ? nearestEnemyDecoy(objects, me) : null; // 旗に釣られるのは戦う鬼だけ
-      // 狙う相手がいない戦う鬼は、敵の砦が近ければ陣形のずれに関係なく砦の射程まで寄って攻める
-      const enemy = me.team === 'red' ? 'blue' : 'red';
-      const fx = FORTS[enemy].x - me.x;
-      const fy = FORTS[enemy].y - me.y;
-      const besiege = !decoy && me.atk > 0 && battle.forts[enemy].hp > 0
-        && Math.sqrt(fx * fx + fy * fy) <= SIEGE_RADIUS;
-      const goal = decoy ?? (besiege ? FORTS[enemy] : desiredPoint(me, battle.teams[me.team], battle.armies[me.team].formation, map));
-      const stop = decoy ? OBJECT_RULES.decoyStopDist
-        : besiege ? Math.max(0, me.range * (me.rangeMul ?? 1) + FORT_RADIUS - 0.2) : 0;
-      const fence = blockingEnemyFence(objects, me, goal);
-      if (fence) moveToward(mover, fence, map, dt, tick, 0, objects);
-      else moveToward(mover, goal, map, dt, tick, stop, objects);
+      // 動きの優先（stances.js）で、追いかける相手か向かう先を決める。移動前の位置（snap）で決める
+      const plan = stanceMove(battle, me, snap);
+      if (plan.target) {
+        // 相手との間に敵の柵があるなら、柵の中心へ向かって（着いたら攻撃して）壊す
+        const target = plan.target;
+        const range = effectiveRange(me, target, map);
+        const fence = blockingEnemyFence(objects, me, target);
+        const dx = target.x - me.x;
+        const dy = target.y - me.y;
+        if (fence && Math.sqrt(dx * dx + dy * dy) > range) moveToward(mover, fence, map, dt, tick, 0, objects);
+        else moveToward(mover, target, map, dt, tick, range * 0.9, objects);
+      } else {
+        // 向かう先との間に敵の柵があれば、柵の中心へ（固まらないため）
+        const fence = blockingEnemyFence(objects, me, plan.point);
+        if (fence) moveToward(mover, fence, map, dt, tick, 0, objects);
+        else moveToward(mover, plan.point, map, dt, tick, plan.stop, objects);
+      }
     }
     return mover;
   });
@@ -195,7 +182,7 @@ export function stepBattle(battle, orders) {
   for (const u of units) if (u.alive) trackRouteProgress(u, tick);
 
   // 4〜7. 攻撃・薬師・計略とゾーン（回復エリア・火）
-  resolveAttacks(battle);
+  resolveAttacks(battle, attackChoice);
   resolveApothecaries(battle);
   tickSchemes(battle);
 

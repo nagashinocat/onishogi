@@ -1,5 +1,5 @@
 // 軍の形のルール確認。
-import { ROLES, POTIONS } from './constants.js';
+import { ROLES, POTIONS, STANCES } from './constants.js';
 import { FORMATION_AREA } from './formations.js';
 import { SCHEMES } from './schemes.js';
 
@@ -120,6 +120,12 @@ function check(army) {
     }
     if (poison > 1) add('too-many-poison');
     if (bomb > 1) add('too-many-bomb');
+  }
+
+  // 動きの優先：省略（すべて auto）か、10個の既知の値
+  if (army.stances !== undefined) {
+    const st = army.stances;
+    if (!Array.isArray(st) || st.length !== 10 || !st.every((x) => STANCES.includes(x))) add('bad-stances');
   }
 
   return { ok: errors.length === 0, errors };

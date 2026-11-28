@@ -1,6 +1,6 @@
 // 狙う相手の選び方・攻撃・相性・成長。
 
-import { AGGRO_RADIUS, COUNTER, COUNTER_MUL, COUNTERED_MUL, FORT_ASSAULT_RADIUS, GROWTH, OBJECT_RULES, SIEGE_RADIUS, TERRAIN_RULES } from './constants.js';
+import { AGGRO_RADIUS, COUNTER, COUNTER_MUL, COUNTERED_MUL, GROWTH, OBJECT_RULES, TERRAIN_RULES } from './constants.js';
 import { FORTS, FORT_RADIUS, terrainAt } from './maps.js';
 import { blockingEnemyFence, distanceToFence, fenceInReach } from './objects.js';
 
@@ -36,6 +36,7 @@ const inSmoke = (zones, p) => zones.some((z) => {
 
 // zones を渡すと煙を考える：攻撃する側か相手が煙の中にいると、遠距離は相手を狙えない
 // opts = { rangeMul, ignoreSmoke, ignoreForest }：必殺技（百発万中）用。ふだんは渡さない
+// opts.aggro：追いかける距離（既定 AGGRO_RADIUS）。動きの優先で、狙える敵をあらかじめ絞ったときに使う
 export function chooseTarget(unit, enemies, map, zones = [], opts = {}) {
   const shooterSmoked = !opts.ignoreSmoke && unit.role === 'ranged' && inSmoke(zones, unit);
   let best = null;
@@ -43,7 +44,7 @@ export function chooseTarget(unit, enemies, map, zones = [], opts = {}) {
   for (const e of enemies) {
     if (!e.alive) continue;
     const d = dist(unit, e);
-    if (d > Math.max(AGGRO_RADIUS, effectiveRange(unit, e, map, opts))) continue;
+    if (d > Math.max(opts.aggro ?? AGGRO_RADIUS, effectiveRange(unit, e, map, opts))) continue;
     if (!canSee(unit, e, map, opts.ignoreForest)) continue;
     if (unit.role === 'ranged' && !opts.ignoreSmoke && (shooterSmoked || inSmoke(zones, e))) continue;
     if (d < bestD || (d === bestD && e.id < best.id)) {
@@ -68,18 +69,6 @@ export function chooseTargetFollowing(unit, allUnits, map, zones = []) {
   return theirs;
 }
 
-// 砦攻め：自軍の移動指示が敵の砦を指していて（FORT_ASSAULT_RADIUS 以内）、この鬼が戦う鬼で敵の砦から SIEGE_RADIUS 以内なら、
-// 敵の鬼より砦を先に攻める。指示を出していない（最初の行き先のまま）ときは当てはまらない
-export function assaultingFort(battle, u) {
-  if (!u.alive || !(u.atk > 0)) return false;
-  const team = battle.teams?.[u.team]; // 試しの battle（テスト）には teams・forts がないことがある
-  if (!team || !(team.lastMoveOrderTick > -Infinity)) return false;
-  const enemy = u.team === 'red' ? 'blue' : 'red';
-  if (!(battle.forts?.[enemy]?.hp > 0)) return false;
-  const f = FORTS[enemy];
-  return dist(team.waypoint, f) <= FORT_ASSAULT_RADIUS && dist(u, f) <= SIEGE_RADIUS;
-}
-
 // 敵の砦に攻撃が届くか（砦の中心までの距離が 射程＋砦の半径 以内）
 export function fortInReach(u, team) {
   return dist(u, FORTS[team]) <= u.range * (u.rangeMul ?? 1) + FORT_RADIUS;
@@ -97,6 +86,7 @@ export function damage(attacker, target) {
 // 計略・ゾーンなど、攻撃以外のダメージ。倒れたら kill（from は null）
 export function hurtUnit(battle, u, amount) {
   u.hp -= amount;
+  if (amount > 0) u.lastDamagedAt = battle.tick;
   if (u.hp <= 0) {
     u.hp = 0;
     u.alive = false;
@@ -115,7 +105,11 @@ export function applyKill(killer) {
   killer.scale = 1 + GROWTH.scalePerKill * killer.kills;
 }
 
-export function resolveAttacks(battle) {
+// 既定の狙い（敵兵優先）。battle.js は動きの優先（stances.js の attackChoice）を渡す
+const defaultChoice = (battle, u, units) => ({ fortFirst: false, target: chooseTargetFollowing(u, units, battle.map, battle.zones) });
+
+// choose(battle, u, units) -> { fortFirst, target }：fortFirst なら砦に届くとき砦を先に叩く
+export function resolveAttacks(battle, choose = defaultChoice) {
   const { tick, map, events } = battle;
   const units = battle.units.slice().sort((a, b) => a.id - b.id);
   const hits = []; // { from, to: Unit }
@@ -127,12 +121,12 @@ export function resolveAttacks(battle) {
   for (const u of units) {
     if (!u.alive || !(u.atk > 0) || u.busyUntil > tick || u.attackReadyAt > tick) continue;
     const enemyTeam = u.team === 'red' ? 'blue' : 'red';
-    // 砦攻めの指示：砦に届くなら、近くに敵の鬼がいても砦を叩く
-    if (assaultingFort(battle, u) && fortInReach(u, enemyTeam)) {
+    const { fortFirst, target } = choose(battle, u, units);
+    // 砦優先：砦に届くなら、近くに敵の鬼がいても砦を叩く
+    if (fortFirst && battle.forts[enemyTeam].hp > 0 && fortInReach(u, enemyTeam)) {
       fortHits.push({ from: u, team: enemyTeam, amount: u.atk * u.atkMul });
       continue;
     }
-    const target = chooseTargetFollowing(u, units, map, battle.zones);
     if (target) {
       if (dist(u, target) <= effectiveRange(u, target, map)) hits.push({ from: u, to: target });
       else {
@@ -220,6 +214,7 @@ export function applyUnitHits(battle, hits) {
       }
     }
     t.hp -= total;
+    if (total > 0) t.lastDamagedAt = tick;
     if (t.hp <= 0) {
       t.hp = 0;
       t.alive = false;
