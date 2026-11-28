@@ -56,13 +56,13 @@ export const STAGES = deepFreeze([
     mapId: 'tanimichi',
     story: '岩壁にはさまれた一本道。盾の鬼たちが谷の出口に逆茂木を立て、通さぬ構えだ。',
     enemyTeam: 'blue',
-    // 盾（バランス）が5体。将は後ろのバランス。逆茂木の3体は谷の出口（青の側）で待ち、すぐに柵を立てる。
+    // 盾（バランス）が5体。逆茂木の3体は谷の出口（青の側）で待ち、すぐに柵を立てる。将はその3体のうちの1体で、柵の後ろに陣どる
+    // （計画6・7の調整：将が後ろにいるとステージ1と同じくらいやさしかった）。
     // 先頭の盾と近接は将のそば（味方守り）、ほかは自動
     enemy: army({
       slots: [B, B, R, R, B, B, M, B, H, H],
-      // 雁行（計画6・7の調整：鶴翼だとステージ1と同じくらいやさしかった）
-      formation: 'gankou',
-      general: 1,
+      formation: 'kakuyoku',
+      general: 7,
       strategist: 9,
       schemes: [{ id: 'sakamogi', slots: [4, 5, 7], at: at(10, 25.5) }],
       stances: { 0: 'guardAlly', 6: 'guardAlly' },
