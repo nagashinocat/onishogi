@@ -12,6 +12,8 @@
 //   - battle.pendingSchemes の敵の項目（x, y）、battle.maneuvers の敵の項目、battle.objects の敵の罠（kind 'trap'）
 //   - battle.pendingFormationSkills の敵の項目（unitIds：大将の一喝・亀甲の構えは将を含むことがある）。
 //     陣形技の出来事（formation-skill）は技の名前だけで、鬼の id は載せない。自軍の陣形技の一覧は formationSkillStatus(battle, 自軍)
+// 戦場の物の橋（kind 'bridge'）と門（kind 'gate'）は地形なので、両軍とも体力（hp / maxHp）まで見せてよい。
+// 茂み（terrainAt(...).bush）の中の敵は、canSee のとおり TERRAIN_RULES.bushSightRange 以内の味方からだけ見える。
 // 敵のユニットは visibleEnemyIds に入っているものだけを描く。出来事（battle.events）は eventVisibleTo で選ぶ。
 // どちらも「いまの」状態で判定するので、その刻みの出来事はその刻みのうちに通すこと。
 

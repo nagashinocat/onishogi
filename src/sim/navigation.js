@@ -141,7 +141,7 @@ function heapPush(h, c, n) {
   h.push([c, n]);
   let k = h.length - 1;
   while (k > 0) {
-    const p = (k - 1) >> 1;
+    const p = Math.floor((k - 1) / 2);
     if (h[p][0] < h[k][0] || (h[p][0] === h[k][0] && h[p][1] < h[k][1])) break;
     const w = h[p]; h[p] = h[k]; h[k] = w;
     k = p;
