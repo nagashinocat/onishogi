@@ -1,5 +1,6 @@
 // カードと「見つける楽しみ」（設計書14章）。画面なし。
 //   CARD_CATALOG … 全カード { kind, id, name, text（効果）, condition（条件）, hint（裏向きのときのヒント）, basic }
+//                 陣形ボーナスのカードは skill: { name, text }（その陣形ボーナスで使える陣形技）も持つ
 //   基本のカードは最初から見える。ほかは見つけるまで裏向き：
 //     将ボーナス・陣形ボーナス … 隠れていても効果は出る。自軍で初めて発動した瞬間に見つかる
 //     計略 … 隠れているのは薬の組み合わせの5つ（爆弾投擲・毒煙・麻痺毒散布・毒落とし穴・爆ぜる柵）。見つけるまで作戦画面で選べない。作戦画面で必要な鬼（軍師を除く）がそろう／敵が使うのを見る／ステージをクリアする（その敵の計略）と見つかる
@@ -8,6 +9,7 @@
 import { SCHEMES } from '../../../src/sim/schemes.js';
 import { BONUSES } from '../../../src/sim/bonuses.js';
 import { FORMATION_BONUS_NAMES } from '../../../src/sim/formationBonuses.js';
+import { FORMATION_SKILL_NAMES } from '../../../src/sim/formationSkills.js';
 import { FORMATION_PRESETS } from '../../../src/sim/formations.js';
 import { ULTIMATES } from '../../../src/sim/ultimates.js';
 import { availableSchemes, removeScheme } from './strategyModel.js';
@@ -78,6 +80,28 @@ const PRESET_SHAPE = {
   chouda: '前後に長く、ゆるく蛇行する一列',
   kouyaku: '横一線を互い違いにずらした、くびきの形',
 };
+// 陣形ボーナスのカードの裏（くわしく見たとき）に出す陣形技。id は陣形ボーナスと同じ
+const SKILL_TEXT = {
+  tatemusou: '前の列のバランスの鬼が前へ押し出し、目の前の敵を吹き飛ばす（少しのダメージと足止め）',
+  phalanx: '守られた鬼と、囲むバランスの鬼が4秒間、遠くからの攻撃を受けない。そのあいだは動けない',
+  twoman: '組んだ2体の、次の一撃が2倍',
+  yarabusuma: 'その列の近接の鬼が前へ駆け出し、最初の一撃が2倍',
+  yumishu: 'その弓の鬼が、届く敵にすぐ1発ずつ撃つ（1.5倍）',
+  teppeki: 'その薬師のまわりの味方を、大きく回復する',
+  ittoppa: 'その近接の鬼が3秒間、足が2倍になり、受けるダメージが減る',
+  yuugeki: 'その近接の鬼が、敵の陣の横へすばやく回りこむ',
+  'preset:gyorin': '全員が3秒間、足と攻撃が上がる',
+  'preset:kakuyoku': '両端の鬼が、敵の横へ寄って包みこむ',
+  'preset:engetsu': '陣のまわりの敵を、1秒足止めする',
+  'preset:hoshi': '先頭の鬼が、敵の砦へまっすぐ駆ける',
+  'preset:houen': '全員が4秒間、受けるダメージが減る',
+  'preset:gankou': '弓の鬼の射程が、4秒間伸びる',
+  'preset:chouda': '全員が3秒間、足が速くなる',
+  'preset:kouyaku': '5秒間、隣どうしの回復が増える',
+};
+const skillOf = (id) => (Object.hasOwn(FORMATION_SKILL_NAMES, id)
+  ? Object.freeze({ name: FORMATION_SKILL_NAMES[id], text: SKILL_TEXT[id] ?? '' }) : null);
+
 const ULT_ROWS = {
   berserker: ['近接の鬼が将・軍師のほかに5体以上（5体以上生きているとき）', 'しばらく全員の攻撃と足が大きく上がる。そのかわり守りが下がる'],
   konoe: ['バランスの鬼が将・軍師のほかに5体以上（5体以上生きているとき）', 'バランスの鬼が将のまわりに集まり、受けるダメージが半分になる'],
@@ -88,7 +112,9 @@ const ULT_NOTE = '。1試合に1回、ボタンで使う';
 
 function buildCatalog() {
   const out = [];
-  const push = (kind, id, name, condition, text, hint) => out.push(Object.freeze({ kind, id, name, text, condition, hint: hint ?? '', basic: !hint }));
+  const push = (kind, id, name, condition, text, hint) => out.push(Object.freeze({
+    kind, id, name, text, condition, hint: hint ?? '', basic: !hint, ...(kind === 'formationBonus' ? { skill: skillOf(id) } : {}),
+  }));
   for (const [id, c, t, h] of SCHEME_ROWS) push('scheme', id, SCHEMES[id].name, c, t, h);
   for (const [id, c, t, h] of GENERAL_ROWS) push('generalBonus', id, BONUSES[id].name, c, t, h);
   for (const [id, c, t, h] of FBONUS_ROWS) push('formationBonus', id, FORMATION_BONUS_NAMES[id], c, t, h);

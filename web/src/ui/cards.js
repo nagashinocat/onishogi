@@ -49,6 +49,12 @@ export function openCardDetail(container, card, known) {
     if (known) {
       body.append(el('div', 'kd-label', '効果'), el('div', 'kd-text', card.text));
       body.append(el('div', 'kd-label', '条件'), el('div', 'kd-text', card.condition));
+      if (card.skill) {
+        // 陣形ボーナスのカードの裏：この陣形ボーナスで使える陣形技（戦闘中の「陣形技」ボタン）
+        const sk = el('div', 'kd-skill');
+        sk.append(el('div', 'kd-label', '陣形技'), popChars(el('div', 'kd-skill-name'), card.skill.name, 0.04), el('div', 'kd-text', card.skill.text));
+        body.append(sk);
+      }
     } else {
       body.append(el('div', 'kd-label', 'ヒント'), el('div', 'kd-text kd-hint-text', card.hint));
       body.append(el('div', 'kd-note', card.kind === 'scheme'

@@ -83,3 +83,10 @@
 .kd-flip { position: relative; }
 .kd-pop-more { position: absolute; right: -14px; top: -6px; z-index: 2; font-size: 16px; font-weight: 900; color: #fff; background: #e8455a; border: 2px solid #fff; border-radius: 14px; padding: 1px 8px; box-shadow: 0 2px 0 #a82a3a; animation: kd-more 0.4s 1.1s both; }
 @keyframes kd-more { from { transform: scale(0); } to { transform: scale(1); } }
+
+/* 陣形ボーナスのカードの陣形技（くわしく見たとき） */
+.kd-skill { margin-top: 6px; padding: 6px 8px 8px; border-radius: 12px; background: #e6f3ff; border: 1.5px dashed #3a9cff; }
+.kd-skill-name {
+  font-family: var(--pop-font); font-weight: 400; font-size: 19px; line-height: 1.2; margin: 2px 0 3px;
+  color: #fff35a; -webkit-text-stroke: 4px #1f62b0; paint-order: stroke fill; text-shadow: 0 2px 0 #0f3a80;
+}

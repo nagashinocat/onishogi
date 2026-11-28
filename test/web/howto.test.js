@@ -16,6 +16,19 @@ test('遊び方：作戦と戦闘の両方の章があり、決められた話�
   for (const w of ['タップ', '計略', '必殺技', '勝ち']) assert.ok(sentou.includes(w), `戦闘の章に「${w}」がない`);
 });
 
+test('遊び方：計画6のしくみ（動きの優先・計略の場所・号令・陣形技）のページがある', async () => {
+  const { RALLY_DURATION, RALLY_COOLDOWN } = await import('../../src/sim/constants.js');
+  const stance = pageText('動きの優先');
+  for (const w of ['剣', '旗', '盾', 'ハート', '自動']) assert.ok(stance.includes(w), `動きの優先に「${w}」がない`);
+  assert.ok(pageText('計略の場所').includes('地図をタップ'));
+  const rally = pageText('号令');
+  assert.ok(rally.includes(`${RALLY_DURATION / TICKS_PER_SEC}秒`) && rally.includes(`${RALLY_COOLDOWN / TICKS_PER_SEC}秒`));
+  assert.ok(pageText('陣形技').includes('1回ずつ'));
+  // 計略は場所をタップしない（仕掛けた場所で発動）
+  assert.ok(!pageText('計略と必殺技').includes('場所をタップ'));
+  assert.ok(HOWTO_PAGES.find((p) => p.title === '号令').part === '戦闘' && HOWTO_PAGES.find((p) => p.title === '計略の場所').part === '作戦');
+});
+
 test('遊び方：数字はシミュレーションの決まりと同じ', () => {
   const all = HOWTO_PAGES.map((p) => p.lines.join(' ')).join(' ');
   assert.ok(all.includes(`${MOVE_ORDER_COOLDOWN / TICKS_PER_SEC}秒`));
@@ -24,7 +37,7 @@ test('遊び方：数字はシミュレーションの決まりと同じ', () =>
 });
 
 test('遊び方：各ページは短く（4行まで・1行21字まで＝390pxの画面で1行に収まる）、図の種類がある', () => {
-  assert.ok(HOWTO_PAGES.length >= 6 && HOWTO_PAGES.length <= 10);
+  assert.ok(HOWTO_PAGES.length >= 6 && HOWTO_PAGES.length <= 12);
   for (const p of HOWTO_PAGES) {
     assert.ok(p.title && p.title.length <= 12, p.title);
     assert.ok(p.lines.length >= 1 && p.lines.length <= 4, p.title);

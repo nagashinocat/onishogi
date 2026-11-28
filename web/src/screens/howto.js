@@ -1,4 +1,4 @@
-// 遊び方：作戦（編成・陣形・将と軍師・計略と薬・必殺技）→ 戦闘（タップで移動・計略と必殺技・勝ち方）を、
+// 遊び方：作戦（編成・陣形・将と軍師・計略と薬・動きの優先・計略の場所・必殺技）→ 戦闘（タップで移動・号令・計略と必殺技・陣形技・勝ち方）を、
 // 図つきの短いページで見せる。左右のスワイプか「まえへ」「つぎへ」でめくる。
 // params: { page?（はじめのページ。開発・撮影用）, onReady? }
 import '../ui/menu.css';
@@ -7,6 +7,8 @@ import { showScreen } from '../router.js';
 import { el } from '../ui/dom.js';
 import { HOWTO_PAGES } from '../game/howtoPages.js';
 import { ULTIMATE_RULES } from '../../../src/sim/constants.js';
+import { STANCE_ICONS, STANCE_COLORS } from '../ui/stanceIcons.js';
+import { cardIconSvg } from '../ui/cardArt.js';
 
 const SWIPE_PX = 40;
 const RED = '#ff6b6b', BLUE = '#5a9bff', INK = '#3a3550', GOLD = '#ffd23f';
@@ -53,6 +55,9 @@ const fort = (x, y, color) =>
 const button = (x, y, w, h, label, { fill = '#5a4a2a', stroke = GOLD, color = '#fff4c8', glow = false } = {}) =>
   (glow ? `<rect x="${x - 5}" y="${y - 5}" width="${w + 10}" height="${h + 10}" rx="14" fill="${GOLD}" opacity="0.45"/>` : '') +
   `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${fill}" stroke="${stroke}" stroke-width="2.5"/>${txt(x + w / 2, y + h / 2 + 5, label, 14, color)}`;
+
+// 自前の SVG 文字列（マークやカードの印）を、図の中の (x, y) に大きさ size で置く
+const icon = (svgText, x, y, size) => svgText.replace('<svg ', `<svg x="${x}" y="${y}" width="${size}" height="${size}" `);
 
 const ART = {
   roles() {
@@ -127,13 +132,79 @@ const ART = {
   },
   buttons() {
     let s = field(10, 6, 300, 120);
+    // 仕掛けておいた場所に、岩が落ちる
     s += `<circle cx="200" cy="64" r="32" fill="${GOLD}" opacity="0.35" stroke="${GOLD}" stroke-width="3" stroke-dasharray="6 4"/>`;
-    s += finger(206, 66);
-    s += txt(96, 56, '② 場所をタップ', 13);
+    s += icon(cardIconSvg('scheme', 'rakuseki'), 178, 42, 44);
+    s += txt(96, 56, '仕掛けた場所で', 13) + txt(96, 76, 'ドーン！', 15, '#e07020');
     s += `<rect x="10" y="134" width="300" height="70" rx="12" fill="#1b1a24"/>`;
-    s += button(22, 148, 96, 42, '① 落石', { fill: GOLD, stroke: '#fff', color: '#2a2010' });
+    s += button(22, 148, 96, 42, '落石', { fill: GOLD, stroke: '#fff', color: '#2a2010' });
+    s += finger(80, 166);
     s += button(126, 148, 70, 42, '火計');
     s += button(204, 148, 96, 42, '必殺技', { fill: '#e0484a', stroke: '#ffe08a', color: '#fff', glow: true });
+    return s;
+  },
+  stance() {
+    // 駒と4つのマーク、自動の境目
+    let s = `<rect x="14" y="14" width="150" height="180" rx="12" fill="#a9e690" stroke="#6fb85e" stroke-width="2"/>`;
+    s += txt(89, 30, '▲ 敵陣', 11, '#3a5a40');
+    const ps = [[89, 58, 'melee', 'attack'], [55, 92, 'melee', 'attack'], [123, 92, 'balance', 'siege'], [55, 150, 'ranged', 'guardFort'], [123, 150, 'healer', 'guardAlly']];
+    for (const [x, y, r, st] of ps) s += token(x, y, r, { r: 15 }) + icon(STANCE_ICONS[st], x - 22, y + 2, 18);
+    s += `<line x1="20" y1="121" x2="158" y2="121" stroke="#fff" stroke-width="2" stroke-dasharray="5 4"/>`;
+    s += txt(140, 116, '攻め', 10, '#3a5a40') + txt(140, 136, '守り', 10, '#3a5a40');
+    const rows = [['attack', '敵兵優先'], ['siege', '砦優先'], ['guardFort', '砦守り優先'], ['guardAlly', '味方守り優先']];
+    rows.forEach(([st, label], i) => {
+      const y = 36 + i * 44;
+      s += `<rect x="178" y="${y - 18}" width="132" height="36" rx="10" fill="#fff" stroke="${STANCE_COLORS[st]}" stroke-width="2.5"/>`;
+      s += icon(STANCE_ICONS[st], 184, y - 12, 24) + txt(258, y + 5, label, 13);
+    });
+    return s;
+  },
+  place() {
+    // 小さな地図をタップして、計略のアイコンを置く
+    let s = `<rect x="40" y="8" width="100" height="200" rx="10" fill="#a8f08a" stroke="#6fb85e" stroke-width="2"/>`;
+    s += `<rect x="40" y="96" width="100" height="40" fill="#4fb86a"/>`;
+    s += `<circle cx="90" cy="22" r="8" fill="${BLUE}" stroke="#fff" stroke-width="2"/><circle cx="90" cy="194" r="8" fill="${RED}" stroke="#fff" stroke-width="2"/>`;
+    s += `<rect x="56" y="150" width="68" height="34" fill="#fff6" stroke="${RED}" stroke-width="2" stroke-dasharray="5 3"/>`;
+    s += `<circle cx="104" cy="104" r="22" fill="${GOLD}" opacity="0.35" stroke="#ff7a45" stroke-width="2" stroke-dasharray="4 3"/>`;
+    s += `<circle cx="104" cy="104" r="12" fill="${GOLD}" stroke="#ff7a45" stroke-width="2"/>` + icon(cardIconSvg('scheme', 'kakei'), 94, 94, 20);
+    s += finger(112, 108);
+    s += arrow(88, 160, 100, 122, '#c04848', 2);
+    s += txt(236, 60, '鬼がそろったら', 13) + txt(236, 80, '地図をタップ', 15, '#e07020');
+    s += txt(236, 128, '開戦すると、担当が', 12) + txt(236, 146, 'そこへ行って待つ', 12);
+    s += txt(236, 186, '相手には見えない', 12, '#6d6488');
+    return s;
+  },
+  rally() {
+    let s = field(10, 6, 300, 112) + fort(160, 26, BLUE);
+    for (const [x, y] of [[110, 98], [140, 92], [170, 96], [200, 90], [228, 100]]) {
+      s += arrow(x, y, x + (160 - x) * 0.45, y - 40, '#c04848', 2) + `<circle cx="${x}" cy="${y}" r="7" fill="${RED}" stroke="#fff" stroke-width="2"/>`;
+    }
+    s += `<rect x="10" y="128" width="300" height="80" rx="12" fill="#1b1a24"/>`;
+    const st = ['attack', 'siege', 'guardFort', 'guardAlly'];
+    const label = { attack: 'かかれ', siege: '砦へ', guardFort: '砦守れ', guardAlly: '味方守れ' };
+    st.forEach((k, i) => {
+      const x = 18 + i * 73;
+      const on = k === 'siege';
+      s += `<rect x="${x}" y="140" width="66" height="40" rx="9" fill="${on ? STANCE_COLORS[k] : '#3a3448'}" stroke="${on ? '#fff' : STANCE_COLORS[k]}" stroke-width="2.5"/>`;
+      s += icon(STANCE_ICONS[k], x + 4, 150, 18) + txt(x + 42, 165, label[k], 10.5, '#fff');
+    });
+    s += `<rect x="18" y="188" width="284" height="8" rx="4" fill="#0008"/><rect x="18" y="188" width="90" height="8" rx="4" fill="#8a86a6"/>`;
+    s += finger(96, 162);
+    return s;
+  },
+  skill() {
+    let s = `<rect x="10" y="10" width="300" height="118" rx="14" fill="#1b1a24"/>`;
+    s += txt(52, 34, '陣形技', 14, '#bfe4ff');
+    const cards = [['連携攻撃', 'ツーマンセル', true], ['くさび突撃', '型どおりの魚鱗', true], ['突撃', '槍衾', false]];
+    cards.forEach(([name, from, ok], i) => {
+      const x = 20 + i * 98;
+      s += `<rect x="${x}" y="46" width="90" height="72" rx="10" fill="${ok ? '#cfe7ff' : '#2c2a36'}" stroke="${ok ? '#3a9cff' : '#4a4658'}" stroke-width="2.5"/>`;
+      s += txt(x + 45, 74, name, 13, ok ? '#fff35a' : '#8a86a0', ok ? 'stroke="#1f62b0" stroke-width="3" paint-order="stroke"' : '');
+      s += txt(x + 45, 92, from, 9, ok ? '#1f3a70' : '#8a86a0') + txt(x + 45, 110, ok ? 'つかえる！' : 'つかった', 10, ok ? '#d6304a' : '#8a86a0');
+    });
+    s += finger(70, 96);
+    s += `<rect x="10" y="140" width="300" height="66" rx="12" fill="#1b1a24"/>`;
+    s += button(110, 152, 100, 42, '陣形技', { fill: '#2f62d0', stroke: '#bfe4ff', color: '#fff', glow: true });
     return s;
   },
   win() {

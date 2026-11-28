@@ -66,9 +66,9 @@ function createMarkers(sc, myTeam, map) {
   group.add(way);
   const ripples = [];
   // 自軍の持ち場で待つ鬼の足元の「準備中」の印（金色の小さな点線の輪）
-  const postGeo = new THREE.RingGeometry(0.5, 0.62, 24, 1, 0, Math.PI * 2).rotateX(-Math.PI / 2);
-  const postMat = mk(0xffd23f, 0.9);
-  const dotGeo = new THREE.CircleGeometry(0.11, 10).rotateX(-Math.PI / 2);
+  const postGeo = new THREE.RingGeometry(0.62, 0.8, 28).rotateX(-Math.PI / 2);
+  const postMat = mk(0xffd23f, 1);
+  const dotGeo = new THREE.CircleGeometry(0.15, 10).rotateX(-Math.PI / 2);
   const posts = new Map(); // unit id → group
   const disposables = [ringGeo, discGeo, pinGeo, ringMat, discMat, pinMat, postGeo, postMat, dotGeo];
   function postMark() {
@@ -97,7 +97,7 @@ function createMarkers(sc, myTeam, map) {
       // 3つの点が輪の上を回る（「…」の待っている感じ）
       g.children.slice(1).forEach((d, k) => {
         const a = (k * 2 * Math.PI) / 3;
-        d.position.set(Math.cos(a) * 0.82, 0, Math.sin(a) * 0.82);
+        d.position.set(Math.cos(a) * 1.02, 0, Math.sin(a) * 1.02);
         d.scale.setScalar(0.8 + 0.3 * Math.sin(now * 5 + k));
       });
     }

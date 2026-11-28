@@ -150,7 +150,7 @@ test('相手の陣形ボーナスでは見つからない', () => {
 
 test('見つけていない計略は作戦の軍から外す（前の記録の軍）', () => {
   let army = bombArmy();
-  army = { ...army, schemes: [{ id: 'bakudan', slots: [6, 7, 8] }, { id: 'otoshiana', slots: [3, 4] }] };
+  army = { ...army, schemes: [{ id: 'bakudan', slots: [6, 7, 8], at: { dx: 0, dy: 18 } }, { id: 'otoshiana', slots: [3, 4], at: { dx: -2, dy: 15 } }] };
   const r = withoutLockedSchemes(army);
   assert.deepEqual(r.army.schemes.map((s) => s.id), ['otoshiana']);
   assert.deepEqual(r.removed, ['爆弾投擲']);
@@ -162,11 +162,11 @@ test('見つけていない計略は作戦の軍から外す（前の記録の�
 
 test('挑戦状を作るとき、見つけていない計略と、その指示は入らない', () => {
   let army = bombArmy();
-  army = { ...army, schemes: [{ id: 'bakudan', slots: [6, 7, 8] }, { id: 'otoshiana', slots: [3, 4] }] };
+  army = { ...army, schemes: [{ id: 'bakudan', slots: [6, 7, 8], at: { dx: 0, dy: 18 } }, { id: 'otoshiana', slots: [3, 4], at: { dx: -2, dy: 15 } }] };
   const orders = [
     { tick: 0, kind: 'move', x: 10, y: 18 },
-    { tick: 10, kind: 'scheme', scheme: 0, x: 10, y: 20 },
-    { tick: 20, kind: 'scheme', scheme: 1, x: 10, y: 22 },
+    { tick: 10, kind: 'scheme', scheme: 0 },
+    { tick: 20, kind: 'scheme', scheme: 1 },
   ];
   const sent = challengeArmyForSending(army, orders);
   assert.deepEqual(sent.army.schemes.map((s) => s.id), ['otoshiana']);
@@ -349,4 +349,17 @@ test('組み合わせで見つかる計略は、図鑑の数に反映される',
   discoveriesFromArmy(setPotion(newArmy(), 8, 'bomb'));
   assert.ok(unlockedSchemes().includes('bakudan'));
   assert.ok(knownCount('scheme').known > before);
+});
+
+test('図鑑：陣形ボーナスのカードは、その陣形技（名前と効果）を持つ', async () => {
+  const { CARD_CATALOG } = await import('../../web/src/game/discovery.js');
+  const { FORMATION_SKILL_NAMES } = await import('../../src/sim/formationSkills.js');
+  const fb = CARD_CATALOG.filter((c) => c.kind === 'formationBonus');
+  assert.deepEqual(fb.map((c) => c.id).sort(), Object.keys(FORMATION_SKILL_NAMES).sort());
+  for (const c of fb) {
+    assert.equal(c.skill.name, FORMATION_SKILL_NAMES[c.id]);
+    assert.ok(c.skill.text.length > 0, c.id);
+  }
+  // ほかの種類のカードには陣形技はない
+  assert.ok(CARD_CATALOG.filter((c) => c.kind !== 'formationBonus').every((c) => !('skill' in c)));
 });

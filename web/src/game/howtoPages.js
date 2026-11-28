@@ -1,7 +1,11 @@
 // 遊び方のページ（文と図の種類）。数字はシミュレーションの決まりから作る。図は screens/howto.js が描く。
-import { MOVE_ORDER_COOLDOWN, TICKS_PER_SEC, TIME_LIMIT_TICKS, ULTIMATE_RULES } from '../../../src/sim/constants.js';
+import {
+  MOVE_ORDER_COOLDOWN, TICKS_PER_SEC, TIME_LIMIT_TICKS, ULTIMATE_RULES, RALLY_DURATION, RALLY_COOLDOWN,
+} from '../../../src/sim/constants.js';
 
 const MOVE_SEC = MOVE_ORDER_COOLDOWN / TICKS_PER_SEC;
+const RALLY_SEC = RALLY_DURATION / TICKS_PER_SEC;
+const RALLY_WAIT_SEC = RALLY_COOLDOWN / TICKS_PER_SEC;
 const LIMIT_MIN = TIME_LIMIT_TICKS / TICKS_PER_SEC / 60;
 
 export const HOWTO_PAGES = Object.freeze([
@@ -39,6 +43,24 @@ export const HOWTO_PAGES = Object.freeze([
     ],
   },
   {
+    part: '作戦', title: '動きの優先', art: 'stance',
+    lines: [
+      '鬼をタップして、動きの優先を選べます。',
+      '剣＝敵兵、旗＝砦攻め、盾＝砦守り、',
+      'ハート＝味方守り。',
+      '自動なら、前は攻め・後ろは守り。',
+    ],
+  },
+  {
+    part: '作戦', title: '計略の場所', art: 'place',
+    lines: [
+      '計略の鬼がそろったら、地図をタップ。',
+      'そこが計略を仕掛ける場所です。',
+      '担当の鬼は、開戦するとそこで待ちます。',
+      '相手には場所は見えません。',
+    ],
+  },
+  {
     part: '作戦', title: '必殺技', art: 'ultimate',
     lines: [
       `将・軍師をのぞいて同じ役職が${ULTIMATE_RULES.minCount}体いると、`,
@@ -54,10 +76,26 @@ export const HOWTO_PAGES = Object.freeze([
     ],
   },
   {
+    part: '戦闘', title: '号令', art: 'rally',
+    lines: [
+      '号令のボタンで、全軍の優先を',
+      `${RALLY_SEC}秒だけ切り替えます。`,
+      `次の号令まで${RALLY_WAIT_SEC}秒待ちます。`,
+    ],
+  },
+  {
     part: '戦闘', title: '計略と必殺技', art: 'buttons',
     lines: [
-      '計略のボタンを押して、場所をタップ。',
+      '計略のボタンで、仕掛けた場所に発動！',
       '必殺技は、ボタンが光ったら押せます。',
+    ],
+  },
+  {
+    part: '戦闘', title: '陣形技', art: 'skill',
+    lines: [
+      '「陣形技」を押すと、技のカードが並ぶ。',
+      '陣形ボーナスごとに1回ずつ使えます。',
+      '陣形がくずれると使えません。',
     ],
   },
   {
