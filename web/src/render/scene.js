@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { MAPS, FORTS, FORT_RADIUS } from '../../../src/sim/maps.js';
 import { displayToWorld, zoneToDisplay, fitCamera, rayToDisplay, makeHeightAt, FIELD_CORNERS, FIELD } from './sceneMath.js';
+import { MAP_LOOKS, createAtmosphere, addSway } from './atmosphere.js';
 
 const FOREST_LEAF_OPACITY = 0.55;
 
@@ -60,12 +61,12 @@ function shadowTexture() {
   return tex;
 }
 
-function groundTexture() {
+function groundTexture(colA, colB) {
   const c = document.createElement('canvas');
   c.width = 64; c.height = 128;
   const g = c.getContext('2d');
-  const hexA = '#' + COLORS.ground.toString(16).padStart(6, '0');
-  const hexB = '#' + COLORS.groundAlt.toString(16).padStart(6, '0');
+  const hexA = '#' + colA.toString(16).padStart(6, '0');
+  const hexB = '#' + colB.toString(16).padStart(6, '0');
   for (let i = 0; i < 8; i++) {
     g.fillStyle = i % 2 ? hexA : hexB;
     g.fillRect(0, i * 16, 64, 16);
@@ -80,6 +81,10 @@ function groundTexture() {
 export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined }) {
   const map = MAPS[mapId];
   if (!map) throw new Error(`unknown map: ${mapId}`);
+  // 戦場ごとの見た目（空・光・地面の色）。地形のしくみは変えない
+  const look = MAP_LOOKS[mapId] || MAP_LOOKS.heigen;
+  const C = { ...COLORS, ground: look.ground.a, groundAlt: look.ground.b, outer: look.ground.outer, dirt: look.ground.dirt };
+  for (const k of ['rock', 'rockTop', 'high', 'highTop', 'river']) if (look[k] != null) C[k] = look[k];
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(COLORS.sky);
   
@@ -91,9 +96,9 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
   renderer.shadowMap.type = THREE.PCFShadowMap;
   const camera = new THREE.PerspectiveCamera(38, 390 / 844, 0.5, 220);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xe6f4d4, 1.1));
-  const sun = new THREE.DirectionalLight(0xfff1dc, 2.1);
-  sun.position.set(-12, 24, 10);
+  scene.add(new THREE.HemisphereLight(look.hemi.sky, look.hemi.ground, look.hemi.intensity));
+  const sun = new THREE.DirectionalLight(look.sun.color, look.sun.intensity);
+  sun.position.set(...look.sun.pos);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 80 });
@@ -124,32 +129,37 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
   const root = new THREE.Group();
   scene.add(root);
 
-  // 地面
-  const outer = new THREE.Mesh(geo(new THREE.PlaneGeometry(300, 300).rotateX(-Math.PI / 2)), toon(COLORS.outer));
-  outer.position.y = -0.02;
+  // 地面（まわりの地面は奥で切れて、その先は遠景と空）
+  const OUTER_FAR = -23.5, OUTER_NEAR = 70;
+  const outer = new THREE.Mesh(geo(new THREE.PlaneGeometry(160, OUTER_NEAR - OUTER_FAR).rotateX(-Math.PI / 2)), toon(C.outer));
+  outer.position.set(0, -0.02, (OUTER_NEAR + OUTER_FAR) / 2);
+  outer.receiveShadow = true;
   root.add(outer);
-  const gTex = groundTexture();
+  const gTex = groundTexture(C.ground, C.groundAlt);
   disposables.push(gTex);
   const ground = new THREE.Mesh(
     geo(new RoundedBoxGeometry(FIELD.width, 0.4, FIELD.length, 3, 0.15)),
-    [toon(COLORS.dirt), toon(COLORS.dirt), toon(0xffffff, { map: gTex }), toon(COLORS.dirt), toon(COLORS.dirt), toon(COLORS.dirt)],
+    [toon(C.dirt), toon(C.dirt), toon(0xffffff, { map: gTex }), toon(C.dirt), toon(C.dirt), toon(C.dirt)],
   );
   ground.position.y = -0.2;
   ground.receiveShadow = true;
   root.add(ground);
 
-  const rockMat = toon(COLORS.rock);
-  const rockTopMat = toon(COLORS.rockTop);
+  const rockMat = toon(C.rock);
+  const rockTopMat = toon(C.rockTop);
   const rnd = lcg(0x0a1c3 + mapId.length);
 
   // 地形
   const forestRects = [];
+  const riverRects = [];
+  const blocked = []; // 草や花を置かない場所（壁・高台・川）
   for (const zone of map.zones) {
     const z = zoneToDisplay(viewTeam, zone);
     const a = displayToWorld(z.x0, z.y1); // 左奥
     const b = displayToWorld(z.x1, z.y0); // 右手前
     const cx = (a.x + b.x) / 2, cz = (a.z + b.z) / 2;
     const w = b.x - a.x, d = b.z - a.z;
+    if (z.type !== 'forest') blocked.push({ x0: a.x - 0.4, x1: b.x + 0.4, z0: a.z - 0.4, z1: b.z + 0.4 });
     if (z.type === 'wall') {
       const base = new THREE.Mesh(geo(new RoundedBoxGeometry(w - 0.2, WALL_HEIGHT, d - 0.2, 4, 0.7)), rockMat);
       base.position.set(cx, WALL_HEIGHT / 2 - 0.05, cz);
@@ -168,7 +178,7 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
       blob(root, cx, cz, w + 1.6, d + 1.6);
     } else if (z.type === 'high') {
       const base = new THREE.Mesh(geo(new RoundedBoxGeometry(w, HIGH_HEIGHT, d, 4, 0.3)), [
-        toon(COLORS.high), toon(COLORS.high), toon(COLORS.highTop), toon(COLORS.high), toon(COLORS.high), toon(COLORS.high),
+        toon(C.high), toon(C.high), toon(C.highTop), toon(C.high), toon(C.high), toon(C.high),
       ]);
       base.position.set(cx, HIGH_HEIGHT / 2 - 0.05, cz);
       base.castShadow = base.receiveShadow = true;
@@ -186,11 +196,12 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
     } else if (z.type === 'river') {
       const water = new THREE.Mesh(
         geo(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2)),
-        toon(COLORS.river, { transparent: true, opacity: 0.62, depthWrite: false }),
+        toon(C.river, { transparent: true, opacity: 0.62, depthWrite: false }),
       );
       water.position.set(cx, 0.05, cz);
       water.renderOrder = 2;
       root.add(water);
+      riverRects.push({ cx, cz, w, d });
       // 岸のふち（やわらかい水色のライン）
       const edgeMat = toon(0xd6f3ff, { transparent: true, opacity: 0.8, depthWrite: false });
       for (const s of [-1, 1]) {
@@ -204,7 +215,8 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
     }
   }
 
-  // 森：円柱＋円錐のインスタンス描画
+  // 森：円柱＋円錐のインスタンス描画（葉は風で揺れる）
+  const swayUniforms = { uTime: { value: 0 } };
   for (const f of forestRects) {
     const spacing = 2.3;
     const cols = Math.max(1, Math.floor(f.w / spacing));
@@ -212,11 +224,11 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
     const count = cols * rows;
     const trunkGeo = geo(new THREE.CylinderGeometry(0.2, 0.28, 1, 7).translate(0, 0.5, 0));
     const coneGeo = geo(new THREE.ConeGeometry(1, 1, 8).translate(0, 0.5, 0));
-    const trunks = new THREE.InstancedMesh(trunkGeo, toon(COLORS.trunk), count);
+    const trunks = new THREE.InstancedMesh(trunkGeo, toon(C.trunk), count);
     // 葉は少し透かす（森の中の自軍の鬼が見えるように。敵が隠れるかどうかはシミュレーションが決める）
-    const leafMat = () => { const m = toon(0xffffff); m.transparent = true; m.opacity = FOREST_LEAF_OPACITY; m.depthWrite = false; return m; };
-    const lower = new THREE.InstancedMesh(coneGeo, leafMat(), count);
-    const upper = new THREE.InstancedMesh(coneGeo, leafMat(), count);
+    const leafMat = (amp) => { const m = toon(0xffffff); m.transparent = true; m.opacity = FOREST_LEAF_OPACITY; m.depthWrite = false; return addSway(m, swayUniforms, amp); };
+    const lower = new THREE.InstancedMesh(coneGeo, leafMat(look.sway * 0.25), count);
+    const upper = new THREE.InstancedMesh(coneGeo, leafMat(look.sway * 0.35), count);
     lower.renderOrder = upper.renderOrder = 4;
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), col = new THREE.Color();
     let i = 0;
@@ -229,7 +241,7 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
         m4.compose(p.set(x, 0, z), q, s.set(1, 1.1 * k, 1)); trunks.setMatrixAt(i, m4);
         m4.compose(p.set(x, 0.7 * k, z), q, s.set(1.35 * k, 1.5 * k, 1.35 * k)); lower.setMatrixAt(i, m4);
         m4.compose(p.set(x, 1.7 * k, z), q, s.set(1.0 * k, 1.3 * k, 1.0 * k)); upper.setMatrixAt(i, m4);
-        const hue = 0.30 + rnd() * 0.05;
+        const hue = look.leafHue[0] + rnd() * look.leafHue[1];
         lower.setColorAt(i, col.setHSL(hue, 0.7, 0.45));
         upper.setColorAt(i, col.setHSL(hue + 0.01, 0.7, 0.55));
         blob(root, x, z, 2.4 * k, 2.4 * k);
@@ -254,7 +266,7 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
     const g = new THREE.Group();
     g.position.set(c.x, 0, c.z);
     root.add(g);
-    const disc = new THREE.Mesh(geo(new THREE.CylinderGeometry(FORT_RADIUS + 0.7, FORT_RADIUS + 0.8, 0.12, 24)), toon(COLORS.dirt));
+    const disc = new THREE.Mesh(geo(new THREE.CylinderGeometry(FORT_RADIUS + 0.7, FORT_RADIUS + 0.8, 0.12, 24)), toon(C.dirt));
     disc.position.y = 0.04;
     g.add(disc);
     const ring = new THREE.Mesh(geo(new THREE.TorusGeometry(FORT_RADIUS + 0.5, 0.07, 6, 28).rotateX(Math.PI / 2)), toon(color));
@@ -320,6 +332,12 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
     root.add(bm);
   }
 
+  // 空・遠景・草花・水の流れ・舞う粒
+  const fortsW = [displayToWorld(FORTS.red.x, FORTS.red.y), displayToWorld(FORTS.red.x, FORTS.blue.y)];
+  const isFree = (x, z) => !blocked.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1)
+    && fortsW.every((f) => (x - f.x) ** 2 + (z - f.z) ** 2 > (FORT_RADIUS + 1.3) ** 2);
+  const atmosphere = createAtmosphere({ scene, root, renderer, camera, look, isFree, forestRects, riverRects });
+
   const wide = [...FIELD_CORNERS,
     { x: -10, y: 3.3, z: 20 }, { x: 10, y: 3.3, z: 20 }, { x: -10, y: 3.3, z: -20 }, { x: 10, y: 3.3, z: -20 }];
 
@@ -334,6 +352,8 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
   }
 
   function render(t = 0) {
+    swayUniforms.uTime.value = t;
+    atmosphere.update(t);
     for (const f of flags) {
       const pos = f.cloth.geometry.attributes.position;
       for (let i = 0; i < pos.count; i++) {
@@ -360,6 +380,7 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
   }
 
   function dispose() {
+    atmosphere.dispose();
     for (const d of disposables) d.dispose();
     for (const f of flags) f.cloth.geometry.dispose();
     for (const m of instanced) m.dispose();
