@@ -90,3 +90,7 @@ test('遊び方：号令の図の文字は、戦闘画面の号令ボタンと�
   for (const old of ["'砦守れ'", "'味方守れ'", "'かかれ'"]) assert.ok(!art.includes(old), `号令の図に古い文字 ${old} が残っている`);
   assert.deepEqual(['attack', 'siege', 'guardFort', 'guardAlly'].map(rallyLabel), ['かかれ！', '砦へ！', '砦を守れ', '味方を守れ']);
 });
+
+test('遊び方：動きの優先のページは、軍を分けると弱いことを1行で伝える', () => {
+  assert.ok(pageText('動きの優先').includes('軍を分けると、まとまった敵に弱い'));
+});

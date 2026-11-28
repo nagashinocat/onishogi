@@ -86,7 +86,8 @@
 
 /* ---- 通知・読みこみ・一時停止 ---- */
 .bt-toast {
-  position: absolute; left: 50%; bottom: calc(var(--band-bottom) + 10px); transform: translate(-50%, 8px);
+  /* 上の帯のすぐ下（下に出すと、小さい画面で自軍の砦にかぶる） */
+  position: absolute; left: 50%; top: calc(var(--band-top) + 6px); transform: translate(-50%, -8px);
   padding: 8px 14px; border-radius: 10px; background: #1b1a24e8; border: 1px solid #fff3;
   font-size: 14px; font-weight: 700; white-space: nowrap; opacity: 0; transition: opacity 0.2s, transform 0.2s; pointer-events: none;
 }

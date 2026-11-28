@@ -29,7 +29,7 @@ import { discoveriesFromTick, isKnown } from '../game/discovery.js';
 import { openingBonuses, knownSnapshot } from '../game/openingBonuses.js';
 import { createOpeningFx } from '../render/openingFx.js';
 import { createDiscoveryPop } from '../ui/cards.js';
-import { cardIconSvg } from '../ui/cardArt.js';
+import { cardIconSvg, KIND_COLORS } from '../ui/cardArt.js';
 import { ownSchemeMarks } from '../game/schemeMarks.js';
 import { sfx, eventSounds } from '../audio/sfx.js';
 import { music } from '../audio/music.js';
@@ -145,9 +145,13 @@ function createMarkers(sc, myTeam, map) {
 
   // 自軍の計略の置き場所：作戦画面と同じアイコンを、丸い札にして地面に置く（使った計略はうすく）。
   // list は ownSchemeMarks(battle, myTeam) の結果だけを渡すこと（相手の置き場所は出さない）
-  const schemeGeo = new THREE.CircleGeometry(1.25, 40).rotateX(-Math.PI / 2);
-  const schemeMarks = new Map(); // 計略の番号 → { mesh, mat, tex }
-  disposables.push(schemeGeo);
+  // 地面の色とまぎれないように、計略の色（カードの枠と同じ橙）の輪で囲む
+  const schemeGeo = new THREE.CircleGeometry(1.05, 40).rotateX(-Math.PI / 2);
+  const schemeRingGeo = new THREE.RingGeometry(1.15, 1.45, 48).rotateX(-Math.PI / 2);
+  const schemeRingMat = mk(KIND_COLORS.scheme.frame, 0.95);
+  const schemeMarks = new Map(); // 計略の番号 → { mesh, mat, tex, ring }
+  let marksDisposed = false;
+  disposables.push(schemeGeo, schemeRingGeo, schemeRingMat);
   function schemeTexture(id) {
     const size = 128;
     const cv = document.createElement('canvas');
@@ -156,14 +160,14 @@ function createMarkers(sc, myTeam, map) {
     const tex = new THREE.CanvasTexture(cv);
     tex.colorSpace = THREE.SRGBColorSpace;
     const paint = (img) => {
+      if (marksDisposed) return; // 読みこみ前に戦闘が終わったら描かない
       ctx.clearRect(0, 0, size, size);
       ctx.beginPath();
-      ctx.arc(size / 2, size / 2, size / 2 - 6, 0, Math.PI * 2);
-      ctx.fillStyle = '#ffe08a';
+      ctx.arc(size / 2, size / 2, size / 2 - 5, 0, Math.PI * 2);
+      ctx.fillStyle = KIND_COLORS.scheme.bg;
       ctx.fill();
-      ctx.lineWidth = 10;
-      ctx.strokeStyle = '#ff7a45';
-      ctx.setLineDash([14, 8]);
+      ctx.lineWidth = 9;
+      ctx.strokeStyle = KIND_COLORS.scheme.frame;
       ctx.stroke();
       if (img) ctx.drawImage(img, size * 0.14, size * 0.14, size * 0.72, size * 0.72);
       tex.needsUpdate = true;
@@ -182,20 +186,26 @@ function createMarkers(sc, myTeam, map) {
         const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false });
         const mesh = new THREE.Mesh(schemeGeo, mat);
         mesh.renderOrder = 1;
+        const ring = new THREE.Mesh(schemeRingGeo, schemeRingMat.clone());
+        ring.renderOrder = 1;
         const p = groundAt(m.x, m.y);
         mesh.position.set(p.x, p.y + 0.02, p.z);
-        group.add(mesh);
-        s = { mesh, mat, tex };
+        ring.position.set(p.x, p.y + 0.025, p.z);
+        group.add(mesh, ring);
+        s = { mesh, mat, tex, ring };
         schemeMarks.set(m.index, s);
       }
-      s.mat.opacity = m.used ? 0.35 : 0.85 + 0.15 * Math.sin(now * 3 + m.index);
+      s.mat.opacity = m.used ? 0.35 : 1;
+      s.ring.material.opacity = m.used ? 0.25 : 0.75 + 0.25 * Math.sin(now * 3 + m.index);
+      s.ring.scale.setScalar(m.used ? 1 : 1 + 0.06 * Math.sin(now * 3 + m.index));
     }
   }
 
   function dispose() {
     for (const r of ripples) r.mat.dispose();
     for (const d of disposables) d.dispose();
-    for (const s of schemeMarks.values()) { s.mat.dispose(); s.tex.dispose(); }
+    marksDisposed = true;
+    for (const s of schemeMarks.values()) { s.mat.dispose(); s.tex.dispose(); s.ring.material.dispose(); }
     sc.scene.remove(group);
   }
 

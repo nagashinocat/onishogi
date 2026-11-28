@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createBattle, stepBattle } from '../../src/sim/battle.js';
+import { createBattle } from '../../src/sim/battle.js';
 import { ownSchemeMarks } from '../../web/src/game/schemeMarks.js';
 import { STAGES } from '../../web/src/game/stages.js';
 
@@ -26,5 +26,4 @@ test('使った計略は used、この戦場で使えない計略は出さない
   assert.equal(ownSchemeMarks(b, 'red')[0].used, true);
   // 壊れた・試しの battle でも落ちない
   assert.deepEqual(ownSchemeMarks({}, 'red'), []);
-  stepBattle(b, { red: [], blue: [] });
 });
