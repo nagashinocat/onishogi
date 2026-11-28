@@ -9,7 +9,7 @@ import { FORMATION_BONUS_NAMES } from '../../../src/sim/formationBonuses.js';
 import { FORMATION_PRESETS } from '../../../src/sim/formations.js';
 import { SCHEMES } from '../../../src/sim/schemes.js';
 import { ULTIMATES, ultimateRole } from '../../../src/sim/ultimates.js';
-import { visibleEnemyIds, eventVisibleTo } from '../../../src/sim/visibility.js';
+import { visibleEnemyIds, eventVisibleTo, visibleHits } from '../../../src/sim/visibility.js';
 import { snapOrder, toSim } from './coords.js';
 
 const other = (team) => (team === 'red' ? 'blue' : 'red');
@@ -57,13 +57,15 @@ export function createBattleLoop({ setup, myTeam = 'red', cpu = null }) {
   return { step, battle, recordedOrders, pushOrder };
 }
 
-// team に見せてよい出来事だけ。場所を見せないものは hideCoords: true をつけた写しにする
+// team に見せてよい出来事だけ。場所を見せないものは hideCoords: true をつけた写しにする。
+// 吹っ飛ばし技（autoSkill）は、hits を見せてよい当たりだけにした写しにする（visibleHits。描く・鳴らす側はこの hits だけを使う）
 export function visibleEvents(events, team, battle) {
   const out = [];
   for (const e of events) {
     const v = eventVisibleTo(e, team, battle);
     if (!v.show) continue;
-    out.push(v.coords ? e : { ...e, hideCoords: true });
+    if (e.type === 'autoSkill') out.push({ ...e, hits: visibleHits(e, team, battle), ...(v.coords ? {} : { hideCoords: true }) });
+    else out.push(v.coords ? e : { ...e, hideCoords: true });
   }
   return out;
 }

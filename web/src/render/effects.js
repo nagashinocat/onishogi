@@ -1,4 +1,4 @@
-// 戦闘のエフェクト：弓の光の筋・斬撃・薬・ゾーン・地面の物・計略・必殺技・将のボーナス名。
+// 戦闘のエフェクト：弓の光の筋・斬撃・薬・ゾーン・地面の物・計略・必殺技・吹っ飛ばし技・将のボーナス名。
 // createEffects(scene, viewTeam) -> { onEvents(events, battle), update(dt), dispose(), quietBonuses(ids) }
 //   onEvents … 刻みごとに、その刻みのイベントと battle を渡す（イベントが空でも毎刻み呼ぶ：ゾーン・地面の物・将のボーナスを合わせるため）
 //   update   … 毎フレーム、経った秒数（実時間）を渡す
@@ -19,7 +19,7 @@ import { displayToWorld } from './sceneMath.js';
 import { TEAM_COLORS } from './scene.js';
 import { MODEL_SCALE } from './units.js';
 import { schemeName, bonusName } from '../game/text.js';
-import { LOB } from '../audio/sfx.js';
+import { LOB, POWER_WINDUP, POWER_IMPACT } from '../audio/sfx.js';
 import { createPopLimiter, eventPops, POP_LIFE, POP_MAX } from './pops.js';
 
 // 撮影用（開発のみ）：window.__cleanShot が true なら、ポップの文字とボーナス名を出さない（tools/screenshot.mjs --looks）
@@ -122,7 +122,20 @@ function makeTextures() {
     g.fillStyle = '#7a5a36'; g.fillRect(s * 0.38, s * 0.06, s * 0.24, s * 0.1);
     g.fillStyle = 'rgba(255,255,255,0.6)'; g.beginPath(); g.ellipse(s * 0.4, s * 0.62, s * 0.05, s * 0.1, 0.3, 0, Math.PI * 2); g.fill();
   });
-  return { glow, ring, arc, star, bomb, flask };
+  // つむじ風：まん中から外へ巻く、3本のしっぽ（回転斬りの地面の風の輪）
+  const swirl = canvasTex(128, (g, s) => {
+    g.fillStyle = '#fff';
+    for (let k = 0; k < 3; k++) {
+      const a0 = (k * Math.PI * 2) / 3;
+      for (let j = 0; j <= 24; j++) {
+        const q = j / 24, a = a0 + q * 2.1, r = s * (0.22 + 0.24 * q);
+        g.globalAlpha = 0.35 + 0.65 * q;
+        g.beginPath(); g.arc(s / 2 + Math.cos(a) * r, s / 2 + Math.sin(a) * r, 1.5 + 5.5 * Math.sin(q * Math.PI), 0, Math.PI * 2); g.fill();
+      }
+    }
+    g.globalAlpha = 1;
+  });
+  return { glow, ring, arc, star, bomb, flask, swirl };
 }
 
 // ---- 粒（Points 1つで描く。大きさ・色・濃さは粒ごと） ----
@@ -222,7 +235,7 @@ export function createEffects(target, viewTeam = 'red') {
   };
   const addP = makeParticles(group, PARTICLE_CAP, false, getScale);
   const normP = makeParticles(group, PARTICLE_CAP, false, getScale);
-  const disposables = [tex.glow, tex.ring, tex.arc, tex.star, tex.bomb, tex.flask];
+  const disposables = [tex.glow, tex.ring, tex.arc, tex.star, tex.bomb, tex.flask, tex.swirl];
 
   // スプライト（光・輪・斬撃・星）
   const sprites = makePool(SPRITE_CAP, () => {
@@ -303,7 +316,7 @@ export function createEffects(target, viewTeam = 'red') {
   }
 
   // 擬音の文字（ポカッ・ズバッ…）：小さくぽんと出て 0.5 秒で消える。数字は出さない
-  const POP_COLOR = { 'ポカッ': '#ff8a3c', 'ズバッ': '#4ab8ff', 'カン！': '#ffc400', 'ペチッ': '#ff6fa5', 'ドン': '#d4743a', 'ボフン': '#9a8cff', 'キラリン': '#35c98a', 'ポコポコ': '#9b59d6', 'ぷしゅ〜': '#6fa3ff', 'ドボーン！': '#2f86d8', 'バキーン！': '#c0612b' };
+  const POP_COLOR = { 'ブンッ！': '#3ab8d8', 'ドンッ！': '#e0902a', 'ドーン！': '#f0a800', 'ポカッ': '#ff8a3c', 'ズバッ': '#4ab8ff', 'カン！': '#ffc400', 'ペチッ': '#ff6fa5', 'ドン': '#d4743a', 'ボフン': '#9a8cff', 'キラリン': '#35c98a', 'ポコポコ': '#9b59d6', 'ぷしゅ〜': '#6fa3ff', 'ドボーン！': '#2f86d8', 'バキーン！': '#c0612b' };
   const popTex = new Map();
   const popSprites = makePool(POP_MAX, () => {
     const mat = new THREE.SpriteMaterial({ transparent: true, depthWrite: false, depthTest: false, toneMapped: false });
@@ -406,12 +419,14 @@ export function createEffects(target, viewTeam = 'red') {
       },
     });
   }
-  function addGround({ map = tex.ring, color = 0xffffff, x, y, z, r0 = 0.3, r1 = 2, life = 0.5, op = 0.9, add = false }) {
+  // rotY / rotV：地面の上での向き（ラジアン）と回る速さ。vx / vz：地面の上を進む速さ（ワールド m/秒）
+  function addGround({ map = tex.ring, color = 0xffffff, x, y, z, r0 = 0.3, r1 = 2, life = 0.5, op = 0.9, add = false, rotY = 0, rotV = 0, vx = 0, vz = 0 }) {
     const it = grounds.get();
     if (!it) return;
     it.mat.map = map; it.mat.color.setHex(color); it.mat.blending = add ? THREE.AdditiveBlending : THREE.NormalBlending;
     it.mat.opacity = op; it.mat.needsUpdate = true;
     it.obj.position.set(x, y + 0.06, z);
+    it.obj.rotation.y = rotY;
     it.obj.scale.set(r0 * 2, 1, r0 * 2);
     let age = 0;
     actors.push({
@@ -421,6 +436,8 @@ export function createEffects(target, viewTeam = 'red') {
         if (p >= 1) { grounds.put(it); return false; }
         const r = (r0 + (r1 - r0) * (1 - (1 - p) * (1 - p))) * 2;
         it.obj.scale.set(r, 1, r);
+        it.obj.rotation.y = rotY + rotV * age;
+        it.obj.position.x += vx * dt; it.obj.position.z += vz * dt;
         it.mat.opacity = op * (1 - p);
         return true;
       },
@@ -575,6 +592,154 @@ export function createEffects(target, viewTeam = 'red') {
   }
   function dustPuff(p, radius = 1.2, color = 0xcdb48a, n = 12) {
     burst(normP, p.x, p.y, p.z, n, { speed: 1.6, up: 0.5, life: 0.9, size0: 0.5, size1: 1.2, color: [color, 0xe6d6b0], a: 0.6, spread: radius * 0.5, drag: 1.8, lift: 0.1 });
+  }
+
+  // ---- 吹っ飛ばし技（17章）：回転斬りのつむじ風・盾押しの衝撃波・強射の光る太い矢 ----
+  // 前の刻みの位置（吹っ飛ぶ前の場所）。鬼ごとに1つの入れ物を使い回す
+  const lastPos = new Map();
+  function rememberPositions(battle) {
+    for (const u of battle.units) {
+      let q = lastPos.get(u.id);
+      if (!q) { q = { x: u.x, y: u.y }; lastPos.set(u.id, q); }
+      q.x = u.x; q.y = u.y;
+    }
+  }
+  const before = (u) => lastPos.get(u.id) ?? u;
+  // 当たった瞬間の、ぽんとはじける星
+  function knockSpark(p, color = 0xfff6c8) {
+    addSprite({ map: tex.star, color: 0xffffff, x: p.x, y: p.y, z: p.z, s0: 0.9, s1: 0.3, life: 0.25, op: 1, add: true, rotV: 6 });
+    for (let i = 0; i < 4; i++) {
+      const a = rand() * Math.PI * 2, sp = 1.4 + rand() * 1.2;
+      addSprite({ map: tex.star, color, x: p.x, y: p.y, z: p.z, s0: 0.32, s1: 0.1, life: 0.36, op: 1, vx: Math.cos(a) * sp, vy: 0.8 + rand(), vz: Math.sin(a) * sp, rotV: 4 });
+    }
+  }
+  // 回転斬り：足もとに回るつむじ風の輪、胸の高さで回る白い弧、まわりを回る風の粒
+  function spinFx(battle, from, hits, byId) {
+    const p = wpos(battle, from.x, from.y);
+    const c = chestLift(from);
+    addGround({ map: tex.swirl, color: 0xe6fbff, x: p.x, y: p.y, z: p.z, r0: 0.7, r1: 2.6, life: 0.5, op: 1, rotY: rand() * 6, rotV: -11 });
+    addGround({ map: tex.ring, color: 0xffffff, x: p.x, y: p.y, z: p.z, r0: 0.5, r1: 2.4, life: 0.34, op: 0.85 });
+    for (let k = 0; k < 3; k++) addSprite({ map: tex.arc, color: 0xd8f6ff, x: p.x, y: p.y + c, z: p.z, s0: 1.7, s1: 2.7, life: 0.34, op: 1, add: true, rot: (k * Math.PI * 2) / 3, rotV: -16 });
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2, r = 0.8 + rand() * 0.2, sp = 3.6 + rand();
+      const cx = Math.cos(a), cz = Math.sin(a);
+      addP.emit({ x: p.x + cx * r, y: p.y + 0.25 + rand() * c, z: p.z + cz * r, vx: cz * sp + cx * 1.1, vy: 0.3, vz: -cx * sp + cz * 1.1, life: 0.4, size0: 0.34, size1: 0.06, color: i % 2 ? 0xffffff : 0xbfefff, a: 0.9, drag: 2.5 });
+    }
+    for (const h of hits) {
+      const t = byId.get(h.to);
+      if (!t) continue;
+      const q = before(t);
+      knockSpark(wpos(battle, q.x, q.y, chestLift(t)));
+    }
+  }
+  // 盾押し：盾のところが光り、前へ走る衝撃波の弧。押された鬼は土煙を上げて滑る
+  function shoveFx(battle, from, hits, byId) {
+    const d = from.team === 'red' ? 1 : -1;
+    const q0 = before(from);
+    const a = wpos(battle, q0.x, q0.y);
+    const f = wpos(battle, q0.x, q0.y + d * 1.4);
+    const dx = f.x - a.x, dz = f.z - a.z, len = Math.hypot(dx, dz) || 1;
+    const ux = dx / len, uz = dz / len;
+    const rotY = Math.atan2(-ux, -uz); // 弧のふくらみ（板の -Z）を前へ
+    addGround({ map: tex.arc, color: 0xfff1b8, x: f.x, y: f.y, z: f.z, r0: 0.9, r1: 2.1, life: 0.36, op: 1, add: true, rotY, vx: ux * 4, vz: uz * 4 });
+    later(0.07, () => addGround({ map: tex.arc, color: 0xffffff, x: f.x, y: f.y, z: f.z, r0: 0.7, r1: 1.7, life: 0.3, op: 0.7, add: true, rotY, vx: ux * 5, vz: uz * 5 }));
+    addSprite({ map: tex.glow, color: 0xffe08a, x: a.x + ux * 0.9, y: a.y + chestLift(from), z: a.z + uz * 0.9, s0: 1.6, s1: 0.4, life: 0.22, op: 1, add: true });
+    addSprite({ map: tex.ring, color: 0xffffff, x: a.x + ux * 0.9, y: a.y + chestLift(from), z: a.z + uz * 0.9, s0: 0.4, s1: 1.8, life: 0.3, op: 0.9 });
+    dustPuff(a, 0.6, 0xcdb48a, 6);
+    for (const h of hits) {
+      const t = byId.get(h.to);
+      if (!t) continue;
+      const q = before(t);
+      const s0 = wpos(battle, q.x, q.y), s1 = wpos(battle, t.x, t.y);
+      knockSpark({ x: s0.x, y: s0.y + chestLift(t), z: s0.z }, 0xffe7a0);
+      for (let i = 0; i < 4; i++) later(i * 0.08, () => {
+        const k = 1 - (1 - (i + 1) / 4) * (1 - (i + 1) / 4);
+        dustPuff({ x: s0.x + (s1.x - s0.x) * k, y: s0.y + (s1.y - s0.y) * k, z: s0.z + (s1.z - s0.z) * k }, 0.4, 0xcdb48a, 4);
+      });
+    }
+  }
+  // 強射の着弾：光の輪・まぶしい光・星
+  function powerImpact(b) {
+    addSprite({ map: tex.glow, color: 0xffffff, x: b.x, y: b.y, z: b.z, s0: 2.2, s1: 0.6, life: 0.24, op: 1, add: true });
+    addSprite({ map: tex.ring, color: 0xffd23f, x: b.x, y: b.y, z: b.z, s0: 0.5, s1: 3, life: 0.42, op: 1 });
+    addSprite({ map: tex.ring, color: 0xffffff, x: b.x, y: b.y, z: b.z, s0: 0.3, s1: 1.8, life: 0.3, op: 0.9 });
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + rand() * 0.4, sp = 2.4 + rand() * 1.4;
+      addSprite({ map: tex.star, color: i % 2 ? 0xffe27a : 0xffffff, x: b.x, y: b.y, z: b.z, s0: 0.45, s1: 0.12, life: 0.45, op: 1, vx: Math.cos(a) * sp, vy: 1 + rand(), vz: Math.sin(a) * sp, rotV: 5 });
+    }
+    burst(addP, b.x, b.y, b.z, 14, { speed: 4, up: 0.7, life: 0.45, size0: 0.32, size1: 0.05, color: [0xffd23f, 0xfff1b0, 0xffffff], drag: 3 });
+  }
+  // 太くて光る矢：先が相手まで伸び（flight 秒）、通ったあとに光の粒を残す
+  function thickArrow(a, b, flight) {
+    const it = beams.get();
+    if (!it) { powerImpact(b); return; }
+    it.outerMat.color.setHex(0xffc83a);
+    const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    const len = Math.sqrt(dx * dx + dy * dy + dz * dz) || 0.01;
+    it.obj.position.set(a.x, a.y, a.z);
+    it.obj.lookAt(b.x, b.y, b.z);
+    let age = 0, hitDone = false;
+    const fade = 0.22;
+    actors.push({
+      update(dt) {
+        age += dt;
+        const head = Math.min(1, age / flight);
+        const tail = Math.max(0, (age - flight) / fade);
+        if (tail >= 1) { beams.put(it); return false; }
+        if (head >= 1 && !hitDone) { hitDone = true; powerImpact(b); }
+        const l = len * head * (1 - tail);
+        it.obj.position.set(a.x + dx * head * tail, a.y + dy * head * tail, a.z + dz * head * tail);
+        it.outer.scale.set(0.62 * (1 - tail * 0.5), 0.62 * (1 - tail * 0.5), Math.max(0.001, l));
+        it.core.scale.set(0.24, 0.24, Math.max(0.001, l));
+        it.outerMat.opacity = 0.95 * (1 - tail);
+        it.coreMat.opacity = 1 - tail * 0.7;
+        if (head < 1) {
+          const hx = a.x + dx * head, hy = a.y + dy * head, hz = a.z + dz * head;
+          for (let k = 0; k < 2; k++) addP.emit({ x: hx, y: hy, z: hz, vx: (rand() - 0.5) * 0.6, vy: 0.4 + rand() * 0.4, vz: (rand() - 0.5) * 0.6, life: 0.4, size0: 0.42, size1: 0.05, color: k ? 0xffe27a : 0xffffff, a: 1, drag: 2 });
+        }
+        return true;
+      },
+    });
+  }
+  // 強射：弓が光をためて（POWER_WINDUP 秒、まわりから光の粒が集まる）、太い矢を放つ。見えない弓からなら、当たったところだけ
+  function powerShotFx(battle, from, hits, byId, shown) {
+    const t = hits.length ? byId.get(hits[0].to) : null;
+    const q = t ? before(t) : null;
+    const b = t ? wpos(battle, q.x, q.y, chestLift(t)) : null;
+    if (!shown) { if (b) powerImpact(b); return; }
+    const a = wpos(battle, from.x, from.y, chestLift(from) * 1.05);
+    addSprite({ map: tex.glow, color: 0xffe27a, x: a.x, y: a.y, z: a.z, s0: 0.4, s1: 1.9, life: POWER_WINDUP, op: 0.95, add: true, ease: 0 });
+    addGround({ map: tex.ring, color: 0xffd23f, x: a.x, y: groundH(battle, from.x, from.y), z: a.z, r0: 1.5, r1: 0.4, life: POWER_WINDUP, op: 0.9 });
+    for (let i = 0; i < 12; i++) {
+      const ang = (i / 12) * Math.PI * 2, r = 1.2 + rand() * 0.3, h = (rand() - 0.3) * 1.2;
+      const ox = Math.cos(ang) * r, oz = Math.sin(ang) * r;
+      const life = POWER_WINDUP * (0.8 + rand() * 0.2);
+      addP.emit({ x: a.x + ox, y: a.y + h, z: a.z + oz, vx: -ox / life, vy: -h / life, vz: -oz / life, life, size0: 0.2, size1: 0.4, color: i % 2 ? 0xffffff : 0xffd23f, a: 1 });
+    }
+    later(POWER_WINDUP, () => {
+      addSprite({ map: tex.glow, color: 0xffffff, x: a.x, y: a.y, z: a.z, s0: 1.8, s1: 0.3, life: 0.2, op: 1, add: true }); // 放つ光
+      if (b) thickArrow(a, b, POWER_IMPACT - POWER_WINDUP);
+    });
+  }
+  // e.hits は battleLoop の visibleEvents で選んだもの（見せてよい当たりだけ）。技を出した鬼は自軍か見えている敵のときだけ描く
+  function autoSkillFx(battle, e, byId) {
+    const from = byId.get(e.unit);
+    if (!from) return;
+    const hits = Array.isArray(e.hits) ? e.hits : [];
+    const shown = from.team === own || (!e.hideCoords && seen(from));
+    if (e.skill === 'powerShot') { powerShotFx(battle, from, hits, byId, shown); return; }
+    if (shown) {
+      if (e.skill === 'spin') spinFx(battle, from, hits, byId);
+      else if (e.skill === 'shove') shoveFx(battle, from, hits, byId);
+      return;
+    }
+    // 見えない敵の技：当たった自分の鬼のところだけ
+    for (const h of hits) {
+      const t = byId.get(h.to);
+      if (!t || t.team !== own) continue;
+      const q = before(t);
+      knockSpark(wpos(battle, q.x, q.y, chestLift(t)));
+    }
   }
 
   // ---- 光の柱（鬨の声・必殺技の、みんなの上の光） ----
@@ -1111,6 +1276,7 @@ export function createEffects(target, viewTeam = 'red') {
           break;
         }
         case 'scheme': if (!e.hideCoords) schemeFire(battle, e); break;
+        case 'autoSkill': autoSkillFx(battle, e, byId); break;
         // 陣形技：技の名前の帯だけ（出来事に鬼の id はない）
         case 'formation-skill': banner(`${FORMATION_SKILL_NAMES[e.skill] ?? '陣形技'}！`, e.team); break;
         case 'ultimate': {
@@ -1152,6 +1318,7 @@ export function createEffects(target, viewTeam = 'red') {
     syncObjects(battle);
     mapObjs?.sync(battle);
     checkBonuses(battle);
+    rememberPositions(battle);
   }
 
   function update(dt) {
@@ -1177,6 +1344,7 @@ export function createEffects(target, viewTeam = 'red') {
     overlay?.remove();
     overlay = null;
     actors.length = 0;
+    lastPos.clear();
     for (const v of zoneViews.values()) group.remove(v.group);
     for (const v of objViews.values()) group.remove(v.group);
     zoneViews.clear(); objViews.clear();

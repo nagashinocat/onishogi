@@ -207,6 +207,12 @@ export function bottleMask(positions, cfg) {
 
 // 攻撃の動きの長さ（秒）
 export const ACTION_SECONDS = Object.freeze({ melee: 0.6, balance: 0.55, ranged: 0.7, healer: 0.8 });
+// 吹っ飛ばし技の動きの長さ（秒）。強射は引きしぼって光る POWER_WINDUP（0.3秒）のあとに放つ
+export const SKILL_SECONDS = Object.freeze({ spin: 0.6, shove: 0.6, powerShot: 0.75 });
+// 吹っ飛ばされて飛んでいく長さ（秒）：回転斬りはころんと宙返り、盾押しは滑る、強射は大きく宙返り
+export const KNOCK_SECONDS = Object.freeze({ spin: 0.45, shove: 0.4, powerShot: 0.5, lunge: 0.2 });
+// その動きの長さ。kind が吹っ飛ばし技ならその長さ、ほかは役職の長さ
+export const actionSeconds = (role, kind = null) => (kind && Object.hasOwn(SKILL_SECONDS, kind) ? SKILL_SECONDS[kind] : ACTION_SECONDS[role]);
 export const HIT_SECONDS = 0.35;
 export const DEATH_SECONDS = 1.4;
 export const SPECIAL_SECONDS = 1.3;
@@ -219,6 +225,47 @@ const seg = (p, a, b) => clamp01((p - a) / (b - a));
 const bump = (p, a, b, c, d) => easeOut(seg(p, a, b)) * (1 - easeIn(seg(p, c, d)));
 
 function actionPose(o, role, p, kind = null) {
+  if (kind === 'spin') {
+    // 回転斬り：腕を広げて、くるっと1回転（少し跳ねる）
+    const turn = seg(p, 0.05, 0.75);
+    o.spin += turn * turn * (3 - 2 * turn) * Math.PI * 2;
+    const open = bump(p, 0, 0.12, 0.75, 0.95);
+    o.armR.z += 1.25 * open;
+    o.armL.z += 1.1 * open;
+    o.armR.x += 0.35 * open;
+    o.rootY += 0.22 * Math.sin(turn * Math.PI);
+    o.squash.y -= 0.08 * bump(p, 0.75, 0.8, 0.82, 0.95); // 着地でぷにっ
+    return;
+  }
+  if (kind === 'shove') {
+    // 盾押し：盾を前に構えて（ぎゅっとかがむ）→ 前へぐっと踏みこむ
+    const brace = bump(p, 0, 0.15, 0.75, 1);
+    const lunge = bump(p, 0.18, 0.32, 0.55, 0.9);
+    o.armL.x += 1.15 * brace;
+    o.armL.pz += 0.12 * brace + 0.22 * lunge;
+    o.armR.x -= 0.4 * brace;
+    o.squash.y -= 0.1 * bump(p, 0, 0.15, 0.18, 0.3);
+    o.squash.x += 0.08 * lunge;
+    o.lean += 0.32 * lunge;
+    o.spine.x += 0.18 * lunge;
+    return;
+  }
+  if (kind === 'powerShot') {
+    // 強射：大きく引きしぼって、ぷるぷる力をためる（約0.3秒）→ 放つ（大きな反動）
+    const aim = bump(p, 0, 0.12, 0.85, 1);
+    const draw = easeOut(seg(p, 0.02, 0.3)) * (1 - seg(p, 0.4, 0.44));
+    const shake = Math.sin(p * 90) * 0.04 * seg(p, 0.2, 0.3) * (1 - seg(p, 0.4, 0.42));
+    const recoil = bump(p, 0.4, 0.46, 0.5, 0.85);
+    o.armR.x += 0.4 * aim - 0.45 * recoil;
+    o.armR.pz += 0.16 * aim;
+    o.armL.pz += -0.42 * draw + 0.1 * recoil;
+    o.armL.px += 0.08 * draw;
+    o.armL.x += 0.28 * aim + shake;
+    o.spine.x += -0.22 * draw + 0.2 * recoil;
+    o.head.x += -0.08 * draw + 0.08 * recoil;
+    o.rootY += 0.08 * recoil;
+    return;
+  }
   if (role === 'melee') {
     // 振りかぶって（後ろへ）→ 一気に振り下ろす → 戻す
     const back = easeOut(seg(p, 0, 0.4));
@@ -277,8 +324,9 @@ function actionPose(o, role, p, kind = null) {
 }
 
 // 状態から各骨の動きを作る。
-// state: { t 秒, phase 個体ごとのずれ, move 0..1, action {role,p}|null, hit 1→0, death 0..1|null, special 0..1|null }
-export function computePose({ t, phase = 0, move = 0, action = null, hit = 0, death = null, special = null }) {
+// state: { t 秒, phase 個体ごとのずれ, move 0..1, action {role,p,kind?}|null, hit 1→0, death 0..1|null, special 0..1|null,
+//          knock {kind,p}|null（吹っ飛ばされている途中：kind は当てた技。lunge は盾押しで踏みこむ自分） }
+export function computePose({ t, phase = 0, move = 0, action = null, hit = 0, death = null, special = null, knock = null }) {
   const o = {
     rootY: 0, lean: 0, spin: 0, roll: 0, opacity: 1,
     squash: { x: 1, y: 1 },
@@ -320,6 +368,26 @@ export function computePose({ t, phase = 0, move = 0, action = null, hit = 0, de
     o.squash.y -= 0.27 * k; // 当たった一瞬、ぎゅっとつぶれる（ヒットストップ風）
     o.squash.x += 0.19 * k;
     o.head.x -= 0.12 * hit;
+  }
+  // 吹っ飛ばされる：回転斬り・強射はころんと後ろへ宙返り（手足をばたばた）、盾押しはのけぞって滑る
+  if (knock && death === null) {
+    const k = clamp01(knock.p);
+    if (knock.kind === 'spin' || knock.kind === 'powerShot') {
+      const f = seg(k, 0, 0.85);
+      o.lean -= f * f * (3 - 2 * f) * Math.PI * 2;
+      const flail = bump(k, 0, 0.15, 0.7, 1);
+      o.armR.z += 1.0 * flail + 0.25 * Math.sin(k * 30) * flail;
+      o.armL.z += 1.0 * flail - 0.25 * Math.sin(k * 30) * flail;
+      o.squash.y -= 0.12 * bump(k, 0.82, 0.88, 0.9, 1);
+    } else if (knock.kind === 'shove') {
+      const back = bump(k, 0, 0.15, 0.6, 1);
+      o.lean -= 0.5 * back;
+      o.armR.x -= 0.7 * back;
+      o.armL.x -= 0.7 * back;
+      o.armR.z += 0.4 * back;
+      o.armL.z += 0.4 * back;
+      o.head.x -= 0.15 * back;
+    }
   }
   // 必殺技・計略：その場で回って跳ねる
   if (special !== null) {

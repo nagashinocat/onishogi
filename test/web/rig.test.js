@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeWeights, bottleMask, computePose, seamTriangles, splitSeams, ACTION_SECONDS } from '../../web/src/render/rig.js';
+import { computeWeights, bottleMask, computePose, seamTriangles, splitSeams, ACTION_SECONDS, SKILL_SECONDS, KNOCK_SECONDS, actionSeconds } from '../../web/src/render/rig.js';
 import { RIG_CONFIG, MODEL_KEYS, BONE, fallbackConfig } from '../../web/src/render/rigConfig.js';
 
 const dominant = (w, i) => {
@@ -115,6 +115,35 @@ test('移動は跳ね、被弾は縮み、倒れると転がって薄くなる�
   for (const v of Object.values(computePose({ ...base, move: 0.5, hit: 0.3, special: 0.2, action: { role: 'ranged', p: 0.2 } }))) {
     if (typeof v === 'number') assert.ok(Number.isFinite(v));
   }
+});
+
+test('吹っ飛ばし技の動き：回転斬りはくるっと1回転、盾押しは盾を前に構えて踏みこむ、強射は長く引きしぼって放つ', () => {
+  const idle = computePose(base);
+  const spin = (p) => computePose({ ...base, action: { role: 'melee', p, kind: 'spin' } });
+  assert.ok(Math.abs(spin(1).spin - Math.PI * 2) < 1e-6, 'one full turn at the end');
+  assert.ok(spin(0.4).spin > 1 && spin(0.4).spin < Math.PI * 2, 'turning');
+  assert.ok(spin(0.4).armR.z > idle.armR.z + 0.5 && spin(0.4).armL.z > idle.armL.z + 0.5, 'arms out while turning');
+  const shove = computePose({ ...base, action: { role: 'balance', p: 0.45, kind: 'shove' } });
+  assert.ok(shove.armL.x > idle.armL.x + 0.8, 'shield braced forward');
+  assert.ok(shove.lean > idle.lean + 0.15, 'lunges forward');
+  const hold = computePose({ ...base, action: { role: 'ranged', p: 0.3, kind: 'powerShot' } }); // 光っているあいだ（放つ前）
+  const normal = computePose({ ...base, action: { role: 'ranged', p: 0.45 } });
+  assert.ok(hold.armL.pz < normal.armL.pz - 0.05, 'pulls harder than a normal shot');
+  for (const k of ['spin', 'shove', 'powerShot']) assert.ok(SKILL_SECONDS[k] > 0.4);
+  assert.equal(actionSeconds('melee', 'spin'), SKILL_SECONDS.spin);
+  assert.equal(actionSeconds('melee', null), ACTION_SECONDS.melee);
+  assert.equal(actionSeconds('healer', 'heal'), ACTION_SECONDS.healer);
+});
+
+test('吹っ飛ばされる動き：回転斬り・強射はころんと後ろへ宙返り、盾押しはのけぞって滑る', () => {
+  const idle = computePose(base);
+  const tumble = (p, kind = 'spin') => computePose({ ...base, knock: { kind, p } });
+  assert.ok(tumble(0.5).lean < idle.lean - 1.5, 'flipping backward');
+  assert.ok(Math.abs(tumble(1).lean - idle.lean) < 1e-6 || Math.abs(tumble(1).lean - idle.lean + Math.PI * 2) < 1e-6, 'lands upright');
+  assert.ok(tumble(0.5, 'powerShot').lean < idle.lean - 1.5);
+  const slide = computePose({ ...base, knock: { kind: 'shove', p: 0.3 } });
+  assert.ok(slide.lean < idle.lean - 0.2 && slide.lean > -1.2, 'leans back while sliding');
+  for (const k of ['spin', 'shove', 'powerShot']) assert.ok(KNOCK_SECONDS[k] > 0.2 && KNOCK_SECONDS[k] < 0.8);
 });
 
 test('髪らしい色の頂点は、武器のカプセルの中でも首より上なら頭に残る（色の手がかりは髪の高さだけ）', () => {

@@ -12,8 +12,9 @@ import { groundHeight } from './terrainLayout.js';
 import { RIG_CONFIG, MODEL_KEYS, fallbackConfig, modelKey } from './rigConfig.js';
 import {
   buildRig, rigHandles, applyPose, computePose, makeBottleMaterial, makeFallbackGeometry,
-  ACTION_SECONDS, HIT_SECONDS, DEATH_SECONDS, SPECIAL_SECONDS,
+  HIT_SECONDS, DEATH_SECONDS, SPECIAL_SECONDS, KNOCK_SECONDS, actionSeconds,
 } from './rig.js';
+import { POWER_IMPACT } from '../audio/sfx.js';
 
 // モデルの高さ 1.9 → 戦場で約 2.6 m（低めの視点で顔や武器が見えるよう大きめに描く）
 export const MODEL_SCALE = 1.35;
@@ -281,6 +282,9 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
       face: null, faceUntil: -Infinity, fadeMat: null,
       vis: 1, visTarget: 1, lx: u.x, ly: u.y, // 見え方（敵だけ変わる）と、最後に見えた位置
       wx: w.x, wz: w.z,
+      px: w.x, pz: w.z, // 描いた位置（吹っ飛ばされる途中は、シミュレーションの位置と違う）
+      knockPose: { kind: null, p: 0 },
+      knock: null, // 吹っ飛ばされている途中 { kind, t0, dur, ox, oz }（ox, oz は飛びはじめの描いた位置）
     });
   }
 
@@ -290,6 +294,33 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
 
   function startSpecial(v, now) {
     if (v && !v.gone && v.deathAt === null) v.specialAt = now;
+  }
+
+  // 吹っ飛ばし技（autoSkill）：e.hits は battleLoop の visibleEvents で選んだもの（見せてよい当たりだけ）なので、そのまま使う。
+  // 技を出した鬼は、自軍か見えている敵のときだけ動かす（見えない敵の技は、当たった自分の鬼だけ）。
+  // シミュレーションは当てた刻みに一気に飛ばすので、画面は飛びはじめ（いま描いている位置）からなめらかに飛ばす。
+  // 強射は、弓が光ってから矢が届くまで（POWER_IMPACT 秒）待って飛ぶ
+  function knockOf(v, kind, t0) {
+    v.knock = { kind, t0, dur: KNOCK_SECONDS[kind], ox: v.px, oz: v.pz };
+  }
+  function autoSkillEvent(e, now, unseen) {
+    const v = views.get(e.unit);
+    const shown = !!v && (v.own || (!e.hideCoords && !unseen(e.unit)));
+    const hits = Array.isArray(e.hits) ? e.hits : [];
+    const first = hits.length ? views.get(hits[0].to) : null;
+    if (shown && v.deathAt === null) {
+      v.action = { role: v.role, start: now, kind: e.skill };
+      if (e.skill === 'shove') knockOf(v, 'lunge', now);
+      if (first && e.skill !== 'spin') faceToward(v, first.wx, first.wz, now);
+    }
+    const delay = e.skill === 'powerShot' && shown ? POWER_IMPACT : 0;
+    for (const h of hits) {
+      const t = views.get(h.to);
+      if (!t || t.gone) continue;
+      t.hitAt = now + delay;
+      const alive = battle.units.find((x) => x.id === h.to)?.alive;
+      if (alive && t.deathAt === null) knockOf(t, e.skill, now + delay);
+    }
   }
 
   function faceToward(v, wx, wz, now) {
@@ -324,6 +355,8 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
           const t = views.get(e.to);
           if (t) t.hitAt = now;
         }
+      } else if (e.type === 'autoSkill') {
+        autoSkillEvent(e, now, unseen);
       } else if (e.type === 'potion' || e.type === 'heal-zone') {
         const v = views.get(e.from);
         if (v && v.deathAt === null) {
@@ -399,15 +432,38 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
       const w = worldOf(x, y);
       const dx = w.x - v.wx, dz = w.z - v.wz;
       v.wx = w.x; v.wz = w.z;
-      const moving = !hidden && Math.abs(c.x - p.x) + Math.abs(c.y - p.y) > 1e-4 && c.alive;
+      // 吹っ飛ばされている途中：飛びはじめの位置から、いまの位置へ（強射は矢が届くまで飛びはじめの位置で待つ）
+      let kp = null, drawX = w.x, drawZ = w.z, hop = 0;
+      if (v.knock && (hidden || !c.alive)) v.knock = null;
+      if (v.knock) {
+        const kn = v.knock;
+        const q = (now - kn.t0) / kn.dur;
+        if (q >= 1) v.knock = null;
+        else {
+          const e = q <= 0 ? 0 : 1 - (1 - q) * (1 - q);
+          drawX = kn.ox + (w.x - kn.ox) * e;
+          drawZ = kn.oz + (w.z - kn.oz) * e;
+          if (q > 0) {
+            kp = v.knockPose; // 使い回し（毎フレーム作らない）
+            kp.kind = kn.kind; kp.p = q;
+            const H = kn.kind === 'shove' ? 0.12 : kn.kind === 'lunge' ? 0.08 : kn.kind === 'powerShot' ? 1.1 : 0.85;
+            hop = H * Math.sin(Math.PI * q);
+          }
+        }
+      }
+      v.px = drawX; v.pz = drawZ;
+      const knocked = v.knock !== null;
+      const moving = !hidden && !knocked && Math.abs(c.x - p.x) + Math.abs(c.y - p.y) > 1e-4 && c.alive;
       const k = 1 - Math.exp(-dt * 8);
       v.move = lerp(v.move, moving ? 1 : 0, dt === 0 ? 1 : k);
       const gy = groundHeight(battle.map, x, y, battle.objects); // 坂はなめらかに、浅瀬は少し沈む、橋の上は橋の高さ
       v.groundY = v.groundY === null ? gy : lerp(v.groundY, gy, 1 - Math.exp(-dt * 10));
-      v.holder.position.set(w.x, v.groundY, w.z);
-      // 向き：攻撃した相手 → 移動の方向
+      v.holder.position.set(drawX, v.groundY + hop, drawZ);
+      // 向き：吹っ飛ばされている途中は飛んできたほう（後ろへ宙返り）→ 攻撃した相手 → 移動の方向
       let want = null;
-      if (v.face && now < v.faceUntil) want = Math.atan2(v.face.x - w.x, v.face.z - w.z);
+      const kn = v.knock;
+      if (kn && kn.kind !== 'lunge' && (w.x - kn.ox) ** 2 + (w.z - kn.oz) ** 2 > 1e-4) want = Math.atan2(kn.ox - w.x, kn.oz - w.z);
+      else if (v.face && now < v.faceUntil) want = Math.atan2(v.face.x - w.x, v.face.z - w.z);
       else if (moving && dx * dx + dz * dz > 1e-8) want = Math.atan2(dx, dz);
       if (want !== null) {
         v.baseHeading = want;
@@ -433,7 +489,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
       // 動き
       let action = null;
       if (v.action) {
-        const ap = (now - v.action.start) / ACTION_SECONDS[v.action.role];
+        const ap = (now - v.action.start) / actionSeconds(v.action.role, v.action.kind);
         if (ap >= 1) v.action = null; else action = { role: v.action.role, p: ap, kind: v.action.kind };
       }
       let special = null;
@@ -441,9 +497,9 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
         special = (now - v.specialAt) / SPECIAL_SECONDS;
         if (special >= 1) { v.specialAt = null; special = null; }
       }
-      const hit = Math.max(0, 1 - (now - v.hitAt) / HIT_SECONDS);
+      const hit = now < v.hitAt ? 0 : Math.max(0, 1 - (now - v.hitAt) / HIT_SECONDS); // 強射の当たりは矢が届いてから
       const death = v.deathAt === null ? null : (now - v.deathAt) / DEATH_SECONDS;
-      const pose = computePose({ t: now, phase: v.phase, move: v.move, action, hit, death, special });
+      const pose = computePose({ t: now, phase: v.phase, move: v.move, action, hit, death, special, knock: kp });
       applyPose(v.inst, pose, v.tpl.cfg.side);
       if (death !== null || v.vis < 1) ensureFade(v);
       else dropFade(v);

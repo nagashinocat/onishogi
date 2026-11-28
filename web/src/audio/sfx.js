@@ -29,6 +29,10 @@ const vary = (n, amt = 0.06) => 1 + amt * (((n * 7) % 5) - 2) / 2;
 const YO = [72, 74, 76, 79, 81, 84, 86, 88, 91, 93]; // ヨナ抜き長音階（ハ）
 
 export const LOB = 0.34; // 薬を投げて着地するまでの見た目の秒数（effects.js と同じ）
+// 強射（吹っ飛ばし技）：シミュレーションはすぐ当てるが、画面は弓が引きしぼって光ってから撃つ。
+// 光る長さ POWER_WINDUP 秒、矢が届くまで POWER_IMPACT 秒（effects.js・units.js・pops.js と同じ）
+export const POWER_WINDUP = 0.3;
+export const POWER_IMPACT = 0.42;
 const SOUNDS = {
   // 近接（金棒）ポカッ：やわらかい打撃。高めの音が下がる
   attack: [0.14, (c, o, t, n) => {
@@ -124,6 +128,38 @@ const SOUNDS = {
     const p = vary(n, 0.08);
     tone(c, o, t, { wave: 'triangle', f0: 1150 * p, f1: 260 * p, glide: 0.32, attack: 0.004, decay: 0.3, vel: 0.2, lp: 2600 });
     noise(c, o, t, { type: 'bandpass', freq: 4200, freq1: 1300, sweep: 0.3, q: 1.2, attack: 0.01, decay: 0.28, vel: 0.1 });
+  }],
+  // 回転斬り ブンッ：くるっと回る風切り（上がって下がる2つの風）と、まるい「ぶん」
+  spin: [0.42, (c, o, t, n) => {
+    const p = vary(n, 0.05);
+    noise(c, o, t, { type: 'bandpass', freq: 520 * p, freq1: 3400 * p, sweep: 0.15, q: 1.7, attack: 0.06, decay: 0.16, vel: 0.34 });
+    noise(c, o, t + 0.13, { type: 'bandpass', freq: 3000 * p, freq1: 800, sweep: 0.16, q: 2, attack: 0.02, decay: 0.15, vel: 0.24 });
+    tone(c, o, t + 0.03, { wave: 'triangle', f0: 430 * p, f1: 200 * p, glide: 0.2, attack: 0.012, decay: 0.2, vel: 0.24, lp: 2400 });
+    tone(c, o, t + 0.24, { wave: 'sine', f0: 1500 * p, f1: 2100 * p, glide: 0.05, attack: 0.002, decay: 0.06, vel: 0.08 }); // きらっ
+  }],
+  // 盾押し ドンッ：低い太鼓の一打と、はずむ「ぽん」
+  shove: [0.4, (c, o, t, n) => {
+    const p = vary(n, 0.04);
+    taiko(c, o, t, { vel: 0.5, pitch: 1.25 * p, decay: 0.22 });
+    tone(c, o, t, { wave: 'sine', f0: 210 * p, f1: 72, glide: 0.12, attack: 0.002, decay: 0.2, vel: 0.42 });
+    noise(c, o, t, { type: 'lowpass', freq: 1100, freq1: 300, sweep: 0.05, decay: 0.05, vel: 0.26 });
+    tone(c, o, t + 0.05, { wave: 'sine', f0: 620 * p, f1: 980 * p, glide: 0.05, attack: 0.002, decay: 0.07, vel: 0.12 }); // ぽん
+  }],
+  // 強射のドーン（着弾）：丸くて大きい音に、きらきらの鈴
+  powerShotHit: [0.6, (c, o, t, n) => {
+    const p = vary(n, 0.04);
+    tone(c, o, t, { wave: 'sine', f0: 190 * p, f1: 46, glide: 0.3, attack: 0.003, decay: 0.42, vel: 0.6 });
+    tone(c, o, t, { wave: 'triangle', f0: 380 * p, f1: 120, glide: 0.08, decay: 0.1, vel: 0.16 });
+    noise(c, o, t, { type: 'lowpass', freq: 2200, freq1: 160, sweep: 0.3, q: 0.7, attack: 0.003, decay: 0.32, vel: 0.32 });
+    bell(c, o, t + 0.04, midiHz(91), { vel: 0.07, decay: 0.3 });
+  }],
+  // 強射：引きしぼって光る「きゅいーん」→ ヒュッ（放つ）→ ドーン（届く）
+  powerShot: [POWER_IMPACT + 0.6, (c, o, t, n) => {
+    tone(c, o, t, { wave: 'sine', f0: 620, f1: 1900, glide: POWER_WINDUP, attack: POWER_WINDUP - 0.03, decay: 0.04, vel: 0.09 });
+    tone(c, o, t, { wave: 'triangle', f0: 1240, f1: 3800, glide: POWER_WINDUP, attack: POWER_WINDUP - 0.03, decay: 0.03, vel: 0.03 });
+    [0.06, 0.14, 0.22].forEach((d, i) => bell(c, o, t + d, midiHz(84 + i * 4), { vel: 0.05, decay: 0.12 }));
+    noise(c, o, t + POWER_WINDUP, { type: 'bandpass', freq: 5200, freq1: 1800, sweep: 0.1, q: 2, attack: 0.008, decay: 0.08, vel: 0.16 });
+    SOUNDS.powerShotHit[1](c, o, t + POWER_IMPACT, n);
   }],
   // 砦に当たる ドン：丸い音
   fortHit: [0.3, (c, o, t, n) => {
@@ -233,6 +269,12 @@ export function eventSounds(events, { own, byId, seen = () => true }) {
         out.push([to && to.role === 'balanced' && seen(to) ? 'shield' : from.role === 'balanced' ? 'slash' : 'attack']);
         break;
       }
+      // 吹っ飛ばし技：見せてよい出来事なら鳴らす（敵の技で技を出した鬼が見えないときは、自分の鬼に当たったときだけ届く）。
+      // 見えない弓の強射は、溜めの音を出さずに着弾だけ
+      case 'autoSkill':
+        if (e.skill === 'spin' || e.skill === 'shove') out.push([e.skill]);
+        else if (e.skill === 'powerShot') out.push([e.hideCoords ? 'powerShotHit' : 'powerShot']);
+        break;
       case 'kill': out.push(['ko']); break;
       case 'heal-zone': out.push(['heal']); break;
       case 'potion': out.push([e.potion === 'poison' ? 'poisonLob' : 'bombLob']); break;
