@@ -292,14 +292,30 @@ export function createAtmosphere({ scene, root, renderer, camera, look, isFree, 
   const rnd = lcg(0x5eed + look.name.length * 131);
   const updaters = [];
 
-  // 空：画面いっぱいのグラデーション（遠景の後ろにだけ見える）
-  const sky = track(canvasTexture(2, 512, (g) => {
-    const grad = g.createLinearGradient(0, 0, 0, 512);
-    for (const [at, col] of look.sky) grad.addColorStop(at, col);
-    g.fillStyle = grad;
-    g.fillRect(0, 0, 2, 512);
-  }));
-  scene.background = sky;
+  // 空：遠景の後ろの大きな板にグラデーション（画面いっぱいの背景テクスチャより軽い）。
+  // look.sky の位置は「画面の上からの割合」。戦闘画面のカメラで、奥の板の高さに置きかえる
+  const SKY_BACK_Z = -66;
+  const skyRows = [[20, look.sky[0][1]], ...look.sky.map(([at, c]) => [Math.max(-80, -9.5 - 0.13 * at * 844), c])];
+  const skyGeo = track(new THREE.BufferGeometry());
+  {
+    const pos = [], colr = [], idx = [];
+    const cc = new THREE.Color();
+    skyRows.forEach(([y, c], i) => {
+      cc.set(c);
+      pos.push(-150, y, 0, 150, y, 0);
+      colr.push(cc.r, cc.g, cc.b, cc.r, cc.g, cc.b);
+      if (i) idx.push(2 * i - 2, 2 * i, 2 * i - 1, 2 * i - 1, 2 * i, 2 * i + 1);
+    });
+    skyGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    skyGeo.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3));
+    skyGeo.setIndex(idx);
+  }
+  const skyMesh = new THREE.Mesh(skyGeo, track(new THREE.MeshBasicMaterial({ vertexColors: true, depthWrite: false, toneMapped: false })));
+  skyMesh.position.z = SKY_BACK_Z;
+  skyMesh.renderOrder = -10;
+  root.add(skyMesh);
+  const skyTop = new THREE.Color(look.sky[0][1]);
+  scene.background = skyTop;
 
   const basic = (color, extra = {}) => track(new THREE.MeshBasicMaterial({ color, ...extra }));
   const soft = track(softDiscTexture());
@@ -328,7 +344,7 @@ export function createAtmosphere({ scene, root, renderer, camera, look, isFree, 
     }
     ring.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
     const bow = new THREE.Mesh(ring, track(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: look.rainbow.opacity, depthWrite: false })));
-    bow.position.set(10, -48.5, SKY_Z - 2);
+    bow.position.set(10, -45.5, SKY_Z - 2);
     root.add(bow);
   }
   if (look.clouds) {
@@ -346,7 +362,7 @@ export function createAtmosphere({ scene, root, renderer, camera, look, isFree, 
       const k = 1.1 + rnd() * 0.9;
       g.scale.set(k * 1.3, k * 0.8, 1);
       const x0 = -45 + (i + rnd() * 0.6) * (90 / look.clouds.count);
-      g.position.set(x0, -15.5 - rnd() * 2.5, SKY_Z + 1 + i * 0.1);
+      g.position.set(x0, -17 - rnd() * 2.5, SKY_Z + 1 + i * 0.1);
       root.add(g);
       const speed = 0.25 + rnd() * 0.3;
       updaters.push((t) => { g.position.x = -55 + ((x0 + 55 + t * speed) % 110); });
@@ -583,7 +599,7 @@ export function createAtmosphere({ scene, root, renderer, camera, look, isFree, 
 
   function dispose() {
     for (const d of disposables) d.dispose();
-    if (scene.background === sky) scene.background = null;
+    if (scene.background === skyTop) scene.background = null;
   }
 
   return { update, dispose, uniforms, particleCount: n };
