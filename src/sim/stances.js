@@ -82,7 +82,7 @@ export function stanceTarget(battle, u, units, stance) {
 }
 
 // 攻撃の段で使う狙い：{ fortFirst, target }。
-// 砦優先は砦に届くなら砦を先に叩く。味方守り優先は、守る相手がいなければ届く敵を叩く（追いかけはしない）
+// 砦優先は砦に届くなら砦を先に叩く。味方守り・砦守り優先は、守る相手がいなければ届く敵を叩く（追いかけはしない）
 // 仕掛ける計略の持ち場（unit.post）にいる鬼は号令にも優先にも従わず、攻撃されたときだけ届く敵に反撃する
 export function attackChoice(battle, u, units) {
   if (u.post) {
@@ -93,7 +93,8 @@ export function attackChoice(battle, u, units) {
   }
   const stance = stanceOf(battle, u);
   let target = stanceTarget(battle, u, units, stance);
-  if (!target && stance === 'guardAlly') {
+  // 味方守り・砦守りは、守る相手（範囲の敵）がいなければ、届く敵を叩く（追いかけない。移動は stanceMove のまま）
+  if (!target && (stance === 'guardAlly' || stance === 'guardFort')) {
     const inReach = units.filter((e) => e.alive && e.team !== u.team && dist(u, e) <= effectiveRange(u, e, battle.map));
     target = chooseTarget(u, inReach, battle.map, battle.zones);
   }

@@ -4,7 +4,7 @@ import { createBattle, stepBattle } from '../src/sim/battle.js';
 import { presetFormation } from '../src/sim/formations.js';
 import { FORTS } from '../src/sim/maps.js';
 import { validateArmy } from '../src/sim/army.js';
-import { GUARD_ALLY_RADIUS, GUARD_FORT_RADIUS, RALLY_COOLDOWN, RALLY_DURATION, STANCES } from '../src/sim/constants.js';
+import { GUARD_ALLY_RADIUS, GUARD_FORT_RADIUS, RALLY_COOLDOWN, RALLY_DURATION, ROLE_STATS, STANCES } from '../src/sim/constants.js';
 import { applyRallyOrder, autoStance, resolveStance } from '../src/sim/stances.js';
 import { withPotions } from './helpers.js';
 import { placeObject } from '../src/sim/objects.js';
@@ -152,16 +152,44 @@ test(`砦守り優先：自軍の砦から ${GUARD_FORT_RADIUS}m 以内の敵だ
   freezeBlue(b, (u) => { u.x = 19; u.y = 34; });
   const m = byId(b, 0);
   m.x = 10; m.y = FORTS.red.y + GUARD_FORT_RADIUS + 2;
-  const far = byId(b, 10); far.x = 10; far.y = m.y + 0.8; // 届くが砦から GUARD_FORT_RADIUS + 2.8 m
+  const far = byId(b, 10); far.x = 10; far.y = m.y + 2.5; // 届かず、砦から GUARD_FORT_RADIUS + 4.5 m（届く敵には撃ち返す：次のテスト）
   b.events = [];
   for (let t = 0; t < 200; t++) stepBattle(b, {});
-  assert.ok(!b.events.some((e) => e.type === 'attack' && e.from === 0 && e.to === 10), '砦から遠い敵は叩かない');
+  assert.ok(!b.events.some((e) => e.type === 'attack' && e.from === 0 && e.to === 10), '砦から遠い敵は追って叩かない');
   assert.ok(Math.abs(m.y - (FORTS.red.y + 4)) < 0.5, `砦の前へ戻る y=${m.y}`);
   // 砦の近くに入った敵は追って叩く
   const near = byId(b, 11); near.x = 13; near.y = FORTS.red.y + GUARD_FORT_RADIUS - 1;
   b.events = [];
   for (let t = 0; t < 60; t++) stepBattle(b, {});
   assert.ok(b.events.some((e) => e.type === 'attack' && e.from === 0 && e.to === 11));
+});
+
+test('砦守り優先：守る範囲に敵がいなければ、届く敵には撃ち返す（追いかけない・砦の前から動かない）', () => {
+  for (const team of ['red', 'blue']) {
+    const enemy = team === 'red' ? 'blue' : 'red';
+    const mine = base({ stances: all('guardFort') });
+    const b = team === 'red' ? mk(mine) : mk(base(), mine);
+    // 相手は全員止めて、遠くへ（攻撃しない）
+    for (const u of b.units) if (u.team === enemy) { u.holdUntil = Infinity; u.atk = 0; u.hp = 1e9; u.maxHp = 1e9; u.x = 19; u.y = team === 'red' ? 34 : 6; }
+    for (let t = 0; t < 120; t++) stepBattle(b, {}); // 砦の前に落ちつく
+    const archer = b.units.find((u) => u.team === team && u.slot === 4); // 遠距離
+    const melee = b.units.find((u) => u.team === team && u.slot === 0);
+    const s = team === 'red' ? 1 : -1;
+    const sieger = b.units.find((u) => u.team === enemy && u.slot === 4);
+    sieger.x = archer.x; sieger.y = FORTS[team].y + s * (GUARD_FORT_RADIUS + 0.2); // 砦からは守る範囲の少し外
+    assert.ok(dist(sieger, FORTS[team]) > GUARD_FORT_RADIUS);
+    assert.ok(dist(sieger, archer) < ROLE_STATS.ranged.range, `射程の中 ${dist(sieger, archer)}`);
+    const start = { a: { x: archer.x, y: archer.y }, m: { x: melee.x, y: melee.y } };
+    let hits = 0;
+    for (let t = 0; t < 80; t++) {
+      b.events = [];
+      stepBattle(b, {});
+      hits += b.events.filter((e) => e.type === 'attack' && e.from === archer.id && e.to === sieger.id).length;
+    }
+    assert.ok(hits > 0, `${team}: 遠距離の砦守りが撃ち返さない`);
+    assert.ok(dist(archer, start.a) < 0.3, `${team}: 遠距離が動いた ${dist(archer, start.a)}`);
+    assert.ok(dist(melee, start.m) < 0.3, `${team}: 近接が追いかけた ${dist(melee, start.m)}`);
+  }
 });
 
 test('味方守り優先：将や傷ついた味方の近く（6m）の敵を、近い敵より先に叩く', () => {
