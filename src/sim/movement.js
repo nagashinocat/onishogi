@@ -199,6 +199,26 @@ export function quantizePositions(units, map, objects = null) {
 // 中心 (fromX, fromY) から外向きに dist だけ吹き飛ばす。0.25m 刻みで、通れない場所の手前で止まる。
 // 中心ぴったりなら、赤は -y、青は +y（点対称）。最後に snapPoint でそろえる。
 // 壁だけが相手なので、ほかのユニットの位置には左右されない（全員を同時に飛ばすのと同じ）。
+// (ax, ay) から (bx, by) へのまっすぐな線が、team の鬼にとって通れるか（吹っ飛ばしと同じ判定：KNOCKBACK_STEP ごとの点を
+// 格子に丸めて、崖・城壁・深い川・閉じた敵の門・柵を見る。始まりの点は見ない）。回転斬り・盾押しが壁ごしに当たらないため（autoSkills.js）
+export function lineClear(map, objects, team, ax, ay, bx, by) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const d = Math.sqrt(dx * dx + dy * dy);
+  if (d === 0) return true;
+  let x = ax;
+  let y = ay;
+  for (let moved = 0; moved < d;) {
+    moved = Math.min(moved + KNOCKBACK_STEP, d);
+    const nx = ax + (dx * moved) / d;
+    const ny = ay + (dy * moved) / d;
+    if (!passableSnapped(map, nx, ny, objects, team) || !fenceFree(map, objects, nx, ny, x, y)) return false;
+    x = nx;
+    y = ny;
+  }
+  return true;
+}
+
 export function knockback(unit, fromX, fromY, dist, map, objects = []) {
   const dx = unit.x - fromX;
   const dy = unit.y - fromY;

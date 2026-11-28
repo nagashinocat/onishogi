@@ -18,13 +18,15 @@
 // 攻撃されたことは見えない敵からでも自軍に分かる（attack の出来事は名前だけ見せる）ので、隠れた情報は漏れない。
 // よろけ（root）は動きだけを止める（ふつうの攻撃はできる）。残っているよろけより短くはしない。
 // 持ち場（post）の鬼が吹っ飛ばされたら、隠れたまま仕掛けた場所へ歩いて戻る（schemes.js の returnToPost）。
+// 回転斬り・盾押しは、自分から相手へのまっすぐな線が自軍にとって通れない（柵・城壁・崖・深い川・閉じた敵の門）なら当てず、きっかけにも数えない
+// （movement.js の lineClear。吹っ飛ばしと同じ判定。計画8 Task 3 の直し1）。強射は矢なので、ふつうの遠距離と同じ（壁ごしにも撃つ）。
 // 向き（前）は自軍から見た向き（赤 +y、青 -y）。決定性のため + - * / と Math.sqrt/min/max/abs だけを使う。
 
 import { AUTO_SKILLS as C } from './constants.js';
 import { FORTS } from './maps.js';
 import { applyUnitHits, damage, effectiveRange, fortInReach } from './combat.js';
 import { addEffect } from './modifiers.js';
-import { knockback } from './movement.js';
+import { knockback, lineClear } from './movement.js';
 import { attackChoice } from './stances.js';
 import { returnToPost } from './schemes.js';
 import { visibleEnemyIds } from './visibility.js';
@@ -60,17 +62,22 @@ export function autoSkillOf(battle, u) {
 function plan(battle, u, skill, seen, units) {
   const { map } = battle;
   const enemies = units.filter((e) => e.alive && e.team !== u.team);
+  // 回転斬り・盾押しは、柵・城壁・崖・深い川・閉じた敵の門の向こうの敵には当たらない（きっかけにも数えない）
+  // （近い敵だけを見る：回転斬りの radius、盾押しの正面 hitReach・横 halfWidth より遠い敵はもともと当たらない）
+  const far = skill === 'spin' ? C.spin.radius : Math.sqrt(C.shove.hitReach * C.shove.hitReach + C.shove.halfWidth * C.shove.halfWidth);
+  const reach = skill === 'powerShot' ? [] : enemies.filter((e) => dist(u, e) <= Math.max(far, C.spin.triggerRadius, C.shove.frontReach)
+    && lineClear(map, battle.objects, u.team, u.x, u.y, e.x, e.y));
   if (skill === 'spin') {
     const c = C.spin;
-    const near = enemies.filter((e) => seen.has(e.id) && dist(u, e) <= c.triggerRadius).length;
+    const near = reach.filter((e) => seen.has(e.id) && dist(u, e) <= c.triggerRadius).length;
     if (near < c.triggerCount) return null;
-    const hits = enemies.filter((e) => dist(u, e) <= c.radius).map((e) => ({ to: e, amount: baseHit(u, e, map) * c.damageMul }));
+    const hits = reach.filter((e) => dist(u, e) <= c.radius).map((e) => ({ to: e, amount: baseHit(u, e, map) * c.damageMul }));
     return { skill, unit: u, hits, knocks: hits.map((h) => ({ unit: h.to, fromX: u.x, fromY: u.y, dist: c.knockbackDist })), stagger: c.staggerTicks };
   }
   if (skill === 'shove') {
     const c = C.shove;
     const tick = battle.tick;
-    const front = enemies.some((e) => {
+    const front = reach.some((e) => {
       if (!seen.has(e.id)) return false;
       const { f, l } = frontOf(u, e);
       return f >= 0 && f <= c.frontReach && l <= c.halfWidth;
@@ -78,7 +85,7 @@ function plan(battle, u, skill, seen, units) {
     const allyHit = units.some((a) => a.alive && a.team === u.team && a.id !== u.id && dist(u, a) <= c.allyRadius
       && tick - (a.lastEnemyHitAt ?? -Infinity) <= c.allyRecentTicks);
     if (!front && !allyHit) return null;
-    const box = enemies.filter((e) => {
+    const box = reach.filter((e) => {
       const { f, l } = frontOf(u, e);
       return f >= 0 && f <= c.hitReach && l <= c.halfWidth;
     });

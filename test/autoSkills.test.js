@@ -92,6 +92,94 @@ test('吹っ飛ばしは壁の手前で止まる（谷道の崖）', () => {
   assert.ok(passableFor(b.map, b.objects, e.x, e.y, e.team));
 });
 
+// 回転斬り・盾押しは、柵・城壁・崖・閉じた敵の門の向こうの敵には当たらない（吹っ飛ばしも）。門が壊れれば当たる（計画8 Task 3 の直し1）
+const gateOf = (b, team) => b.objects.find((o) => o.kind === 'gate' && o.team === team);
+test('回転斬り：閉じた敵の門の向こうの敵には当たらず、きっかけにも数えない。門が壊れれば当たる（青も鏡写し）', () => {
+  for (const team of ['red', 'blue']) {
+    const b = mk('shiro');
+    const foe = team === 'red' ? 'blue' : 'red';
+    // 赤から見た座標で置き、青のときは点対称に写す（門は赤 y 13・青 y 27）
+    const P = (x, y) => (team === 'red' ? [x, y] : [20 - x, 40 - y]);
+    const m = live(u(b, team, 0), ...P(10, 26.2)); // 青の門（y 26.5〜27.5）のすぐ外
+    const in1 = target(u(b, foe, 3), ...P(10, 27.9)); // 門の内側 1.7m
+    const in2 = target(u(b, foe, 4), ...P(10.8, 27.9)); // 門の内側 1.9m
+    const out = target(u(b, foe, 5), ...P(10, 24.8)); // 同じ側 1.4m
+    const hp = [in1.hp, in2.hp, out.hp];
+    // 届く敵は1体だけなので出ない
+    assert.equal(resolveAutoSkills(b).size, 0, `${team} closed`);
+    assert.deepEqual([in1.hp, in2.hp, out.hp], hp);
+    // 門が壊れると3体とも届く
+    gateOf(b, foe).hp = 0;
+    assert.deepEqual([...resolveAutoSkills(b)], [m.id], `${team} broken`);
+    for (const e of [in1, in2, out]) assert.ok(e.hp < hp[[in1, in2, out].indexOf(e)], `${team} hit`);
+  }
+});
+
+test('回転斬り：自軍の門は通れるのでふさがない。敵の門は、敵の城の中から見てもふさぐ', () => {
+  const b = mk('shiro');
+  const m = live(u(b, 'blue', 0), 10, 28); // 青の近接が自分の門の内側
+  const across = target(u(b, 'red', 3), 10, 26.2); // 門の外（青は自分の門を通れるので、ふさがない）
+  const inside = target(u(b, 'red', 4), 11, 28.5); // 同じ側
+  resolveAutoSkills(b);
+  assert.equal(evs(b, 'spin').length, 1);
+  assert.deepEqual(evs(b, 'spin')[0].hits.map((h) => h.to).sort(), [across.id, inside.id].sort());
+  // 赤の門（y 12.5〜13.5）の向こう：赤は自分の門を通れるが、青からは閉じた敵の門
+  const b2 = mk('shiro');
+  const m2 = live(u(b2, 'blue', 0), 10, 12); // 赤の城の内側（門 y 12.5〜13.5 の手前）に入りこんだ青
+  const a1 = target(u(b2, 'red', 3), 10, 13.9); // 門の向こう 1.9m
+  const a2 = target(u(b2, 'red', 4), 11, 11.5); // 同じ側
+  const hp = a1.hp;
+  resolveAutoSkills(b2);
+  assert.equal(evs(b2, 'spin').length, 0, '届く敵は1体');
+  assert.equal(a1.hp, hp);
+  assert.ok(m && m2 && a2);
+});
+
+test('回転斬り・盾押し：敵の柵・自軍の柵の向こうの敵には当たらない（柵はだれも通れない）', () => {
+  for (const owner of ['red', 'blue']) {
+    const b = mk();
+    b.objects.push({ id: 900, kind: 'fence', team: owner, x: 10, y: 21, halfW: 3, halfT: 0.3, hp: 150, explode: false });
+    const m = live(u(b, 'red', 0), 10, 20.2);
+    const e1 = target(u(b, 'blue', 3), 10, 21.8); // 柵の向こう
+    const e2 = target(u(b, 'blue', 4), 11, 21.9); // 柵の向こう
+    const hp = [e1.hp, e2.hp];
+    assert.equal(resolveAutoSkills(b).size, 0, `spin ${owner}`);
+    // 盾押し：正面 1.2m だが柵の向こう
+    const sh = live(u(b, 'red', 3), 12, 20.2);
+    const e3 = target(u(b, 'blue', 5), 12, 21.4);
+    assert.equal(resolveAutoSkills(b).size, 0, `shove ${owner}`);
+    assert.deepEqual([e1.hp, e2.hp], hp);
+    assert.ok(m && sh && e3);
+    // 柵が壊れれば出る
+    b.objects.find((o) => o.id === 900).hp = 0;
+    b.objects.splice(b.objects.findIndex((o) => o.id === 900), 1);
+    assert.equal(resolveAutoSkills(b).size, 2, `broken ${owner}`);
+  }
+});
+
+test('盾押し：閉じた敵の門の向こうの正面の敵には出ない（踏みこまない・待ち時間も使わない）。門が壊れれば出る', () => {
+  const b = mk('shiro');
+  const sh = live(u(b, 'red', 3), 10, 25.6);
+  const e = target(u(b, 'blue', 0), 10, 26.9); // 青の門の中（前 1.3m）
+  assert.equal(resolveAutoSkills(b).size, 0);
+  assert.deepEqual([sh.x, sh.y], [10, 25.6]);
+  assert.ok(!(sh.autoSkillReadyAt > b.tick));
+  gateOf(b, 'blue').hp = 0;
+  assert.deepEqual([...resolveAutoSkills(b)], [sh.id]);
+  assert.ok(e.y > 26.9);
+});
+
+test('強射は矢なので、門・柵の向こうの敵にもふつうの遠距離と同じに撃つ', () => {
+  const b = mk('shiro');
+  const r = live(u(b, 'red', 6), 10, 22);
+  const e = target(u(b, 'blue', 3), 10, 29);
+  const hp = e.hp;
+  resolveAutoSkills(b);
+  assert.equal(evs(b, 'powerShot').length, 1);
+  assert.ok(e.hp < hp);
+  assert.ok(r);
+});
+
 test('盾押し：すぐ前1.5mの敵で出て、前へ1.5m踏みこみ、正面の敵を前へ4m、×0.5、よろけ10刻み、待ち10秒（青は向きが逆）', () => {
   for (const team of ['red', 'blue']) {
     const b = mk();
