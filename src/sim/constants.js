@@ -37,6 +37,9 @@ export const AGGRO_RADIUS = 8;
 export const FORT_HP = 600;
 // 狙う相手のいない戦う鬼が、敵の砦を攻めに行く距離（m）
 export const SIEGE_RADIUS = 10;
+// 移動指示の行き先が敵の砦の中心からこの距離（m）以内なら「砦を攻めよ」の指示とみなす。
+// そのあいだ SIEGE_RADIUS 以内の戦う鬼は、近くに敵の鬼がいても砦へ向かって攻める（届く敵の鬼は、砦に届かないあいだだけ叩く）
+export const FORT_ASSAULT_RADIUS = 3;
 export const UNIT_RADIUS = 0.4;
 
 export const GROWTH = deepFreeze({ perKill: 0.1, scalePerKill: 0.08, maxKills: 5 });

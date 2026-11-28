@@ -17,6 +17,14 @@ import {
 
 // モデルの高さ 1.9 → 戦場で約 2.6 m（低めの視点で顔や武器が見えるよう大きめに描く）
 export const MODEL_SCALE = 1.35;
+// 倒した鬼の大きさ：シミュレーションの scale（1撃破で +8%）のままでは小さな鬼の見た目がほとんど変わらないので、
+// 増えた分を GROWTH_DISPLAY_MUL 倍して描く（1撃破で +20%、上限の5撃破で2倍）。大きくなった瞬間は GROW_POP_SECONDS だけ弾ませる
+export const GROWTH_DISPLAY_MUL = 2.5;
+const GROW_POP_SECONDS = 0.5;
+export function growthDisplayScale(simScale) {
+  const s = Number.isFinite(simScale) ? simScale : 1;
+  return 1 + Math.max(0, s - 1) * GROWTH_DISPLAY_MUL;
+}
 const VIS_FADE_SECONDS = 0.35; // 敵が見えなくなる・また見えるときの薄くなる時間
 const IDLE_FACE_BLEND = 0.85; // 止まっているとき、カメラのほうへ振り向く割合（0..1。1 で真正面）
 const FIGURE_H = 1.9 * MODEL_SCALE; // 大きさ1のときの頭のてっぺん（m）
@@ -269,6 +277,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
       baseHeading: u.team === ownTeam ? Math.PI : 0, // 最後に動いた・攻撃した向き（止まったときの振り向きの元）
       move: 0, groundY: null,
       action: null, hitAt: -Infinity, specialAt: null, deathAt: null, gone: false,
+      grownScale: u.scale ?? 1, grownAt: -Infinity, // 大きくなった瞬間（弾ませる）
       face: null, faceUntil: -Infinity, fadeMat: null,
       vis: 1, visTarget: 1, lx: u.x, ly: u.y, // 見え方（敵だけ変わる）と、最後に見えた位置
       wx: w.x, wz: w.z,
@@ -403,8 +412,11 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
         v.heading = angleLerp(v.heading, idle, dt === 0 ? 1 : 1 - Math.exp(-dt * 3));
       }
       v.body.rotation.y = v.heading;
-      // 大きさ
-      v.holder.scale.setScalar(lerp(p.scale ?? 1, c.scale ?? 1, a));
+      // 大きさ（倒すほど大きく。大きくなった瞬間は弾ませる）
+      if ((c.scale ?? 1) > v.grownScale) { v.grownScale = c.scale; v.grownAt = now; }
+      const gp = (now - v.grownAt) / GROW_POP_SECONDS;
+      const pop = gp >= 0 && gp < 1 ? 1 + 0.3 * Math.sin(Math.PI * gp) * (1 - gp) : 1;
+      v.holder.scale.setScalar(growthDisplayScale(lerp(p.scale ?? 1, c.scale ?? 1, a)) * pop);
       // 体力バー（自軍だけ。相手は reveal() のあと）
       if (v.deathAt === null && (v.own || revealed)) {
         const r = Math.max(0, Math.min(1, c.hp / c.maxHp));

@@ -511,7 +511,7 @@ export function mount(root, params = {}) {
     sc.resize();
     sc.render(now);
     if (typeof params.onReady === 'function') params.onReady({ loop, scene: sc });
-    if (import.meta.env.DEV) globalThis.__battle = { loop, battle, renderer: sc.renderer, opening }; // 通しの確認（tools/screenshot.mjs --final）用
+    if (import.meta.env.DEV) globalThis.__battle = { loop, battle, renderer: sc.renderer, opening, units, scene: sc }; // 通しの確認（tools/screenshot.mjs --final）・不具合の調べ（units の見た目の大きさ）用
     raf = requestAnimationFrame(frame);
   }).catch((e) => {
     console.error(e);

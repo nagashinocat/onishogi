@@ -1,6 +1,6 @@
 // 狙う相手の選び方・攻撃・相性・成長。
 
-import { AGGRO_RADIUS, COUNTER, COUNTER_MUL, COUNTERED_MUL, GROWTH, OBJECT_RULES, TERRAIN_RULES } from './constants.js';
+import { AGGRO_RADIUS, COUNTER, COUNTER_MUL, COUNTERED_MUL, FORT_ASSAULT_RADIUS, GROWTH, OBJECT_RULES, SIEGE_RADIUS, TERRAIN_RULES } from './constants.js';
 import { FORTS, FORT_RADIUS, terrainAt } from './maps.js';
 import { blockingEnemyFence, distanceToFence, fenceInReach } from './objects.js';
 
@@ -68,6 +68,23 @@ export function chooseTargetFollowing(unit, allUnits, map, zones = []) {
   return theirs;
 }
 
+// 砦攻め：自軍の移動指示が敵の砦を指していて（FORT_ASSAULT_RADIUS 以内）、この鬼が戦う鬼で敵の砦から SIEGE_RADIUS 以内なら、
+// 敵の鬼より砦を先に攻める。指示を出していない（最初の行き先のまま）ときは当てはまらない
+export function assaultingFort(battle, u) {
+  if (!u.alive || !(u.atk > 0)) return false;
+  const team = battle.teams?.[u.team]; // 試しの battle（テスト）には teams・forts がないことがある
+  if (!team || !(team.lastMoveOrderTick > -Infinity)) return false;
+  const enemy = u.team === 'red' ? 'blue' : 'red';
+  if (!(battle.forts?.[enemy]?.hp > 0)) return false;
+  const f = FORTS[enemy];
+  return dist(team.waypoint, f) <= FORT_ASSAULT_RADIUS && dist(u, f) <= SIEGE_RADIUS;
+}
+
+// 敵の砦に攻撃が届くか（砦の中心までの距離が 射程＋砦の半径 以内）
+export function fortInReach(u, team) {
+  return dist(u, FORTS[team]) <= u.range * (u.rangeMul ?? 1) + FORT_RADIUS;
+}
+
 export function damage(attacker, target) {
   let mul = 1;
   if (COUNTER[attacker.role] === target.role) mul = COUNTER_MUL;
@@ -109,6 +126,12 @@ export function resolveAttacks(battle) {
 
   for (const u of units) {
     if (!u.alive || !(u.atk > 0) || u.busyUntil > tick || u.attackReadyAt > tick) continue;
+    const enemyTeam = u.team === 'red' ? 'blue' : 'red';
+    // 砦攻めの指示：砦に届くなら、近くに敵の鬼がいても砦を叩く
+    if (assaultingFort(battle, u) && fortInReach(u, enemyTeam)) {
+      fortHits.push({ from: u, team: enemyTeam, amount: u.atk * u.atkMul });
+      continue;
+    }
     const target = chooseTargetFollowing(u, units, map, battle.zones);
     if (target) {
       if (dist(u, target) <= effectiveRange(u, target, map)) hits.push({ from: u, to: target });
@@ -124,8 +147,7 @@ export function resolveAttacks(battle) {
       fenceHits.push({ from: u, fence, amount: u.atk * u.atkMul });
       continue;
     }
-    const enemyTeam = u.team === 'red' ? 'blue' : 'red';
-    if (battle.forts[enemyTeam].hp > 0 && dist(u, FORTS[enemyTeam]) <= u.range * (u.rangeMul ?? 1) + FORT_RADIUS) {
+    if (battle.forts[enemyTeam].hp > 0 && fortInReach(u, enemyTeam)) {
       fortHits.push({ from: u, team: enemyTeam, amount: u.atk * u.atkMul });
     }
   }

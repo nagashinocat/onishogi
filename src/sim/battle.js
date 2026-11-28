@@ -6,7 +6,7 @@ import { validateArmy } from './army.js';
 import { FORTS, FORT_RADIUS, MAPS } from './maps.js';
 import { spawnArmy } from './formations.js';
 import { applyMoveOrder, currentRouteTarget, desiredPoint, moveToward, separate, trackRouteProgress, quantizePositions, snapPoint } from './movement.js';
-import { chooseTargetFollowing, effectiveRange, resolveAttacks } from './combat.js';
+import { assaultingFort, chooseTargetFollowing, effectiveRange, resolveAttacks } from './combat.js';
 import { resolveApothecaries } from './healing.js';
 import { initFormationBonuses } from './formationBonuses.js';
 import { recomputeModifiers } from './modifiers.js';
@@ -141,7 +141,9 @@ export function stepBattle(battle, orders) {
     const mover = { ...me };
     const detour = currentRouteTarget(units[i]);
     const guard = detour ? null : guardPoint(battle, units[i]);
-    const target = !detour && me.atk > 0
+    // 砦攻めの指示：移動前の位置（snap）で決める
+    const assault = !detour && !guard && assaultingFort(battle, me);
+    const target = !detour && !assault && me.atk > 0
       ? chooseTargetFollowing(me, snap, map, battle.zones)
       : null;
     const objects = battle.objects;
@@ -152,6 +154,12 @@ export function stepBattle(battle, orders) {
     } else if (guard) {
       // 近衛兵：将のまわりの持ち場へ（攻撃は届く相手にする）
       moveToward(mover, guard, map, dt, tick, 0, objects);
+    } else if (assault) {
+      // 砦攻め：敵の砦の射程まで寄る（間に敵の柵があれば、柵の中心へ向かって壊す）
+      const fort = FORTS[me.team === 'red' ? 'blue' : 'red'];
+      const fence = blockingEnemyFence(objects, me, fort);
+      if (fence) moveToward(mover, fence, map, dt, tick, 0, objects);
+      else moveToward(mover, fort, map, dt, tick, Math.max(0, me.range * (me.rangeMul ?? 1) + FORT_RADIUS - 0.2), objects);
     } else if (target) {
       // 相手との間に敵の柵があるなら、柵の中心へ向かって（着いたら攻撃して）壊す
       const range = effectiveRange(me, target, map);
