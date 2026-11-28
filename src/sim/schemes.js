@@ -264,6 +264,8 @@ export function initSchemePosts(battle) {
     battle.armies[team].schemes.forEach((entry, i) => {
       const place = schemePlace(battle.map, team, entry.at);
       battle.schemePlaces[team].push(place);
+      // この戦場では使えない計略（水攻めなど）の担当は、持ち場へ行かない
+      if (!allowedOnMap(battle, entry.id)) return;
       for (const slot of entry.slots) {
         const u = findUnit(battle, team, slot);
         if (!u) continue;
@@ -284,6 +286,26 @@ function leavePost(u) {
   u.routeProg = null;
   u.holdUntil = 0;
   u.effects = u.effects.filter((e) => !(e.kind === 'hidden' && e.source === 'post'));
+}
+
+const allowedOnMap = (battle, id) => !SCHEMES[id].maps || SCHEMES[id].maps.includes(battle.map.id);
+
+// もう発動できない計略（未使用のまま、軍師か担当のだれかが倒れた）の担当は、持ち場を離れてふつうに戦う。
+// 先に両軍の分を全部決めてから離す（どちらの軍を先に見ても同じ）
+function releaseDeadPosts(battle) {
+  const release = [];
+  for (const team of ['red', 'blue']) {
+    const army = battle.armies[team];
+    army.schemes.forEach((entry, i) => {
+      if (battle.schemeUsed[team][i]) return;
+      const strategist = army.strategist === null ? undefined : findUnit(battle, team, army.strategist);
+      const members = entry.slots.map((s) => findUnit(battle, team, s));
+      const lost = !strategist || !strategist.alive || members.some((u) => !u || !u.alive);
+      if (!lost) return;
+      for (const u of members) if (u && u.alive && u.post && u.post.scheme === i) release.push(u);
+    });
+  }
+  for (const u of release) leavePost(u);
 }
 
 // 着いて待っている鬼は隠れる（伏兵と同じ見つかりにくさ）
@@ -419,4 +441,6 @@ export function tickSchemes(battle) {
   tickPosts(battle);
   tickZones(battle);
   tickObjects(battle);
+  // 倒れた鬼（攻撃・薬・ゾーン・罠）が出そろってから
+  if (battle.schemePlaces) releaseDeadPosts(battle);
 }

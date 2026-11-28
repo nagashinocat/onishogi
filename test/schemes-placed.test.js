@@ -163,3 +163,106 @@ test('鏡写し：同じ軍・同じ at を赤と青に持たせ、同じ刻み�
     }
   }
 });
+
+// ---- 発動できなくなった計略の担当は、持ち場を離れる（fix round 1） ----
+const onPost = (b, team, slots) => slots.filter((s) => b.units.find((u) => u.team === team && u.slot === s).post);
+const slotOf = (b, team, s) => b.units.find((u) => u.team === team && u.slot === s);
+const kill = (u) => { u.hp = 0; u.alive = false; u.diedAt = 0; };
+
+test('軍師が倒れたら、どの計略の担当も持ち場を離れ、ふつうに動く', () => {
+  const b = createBattle({ seed: 1, mapId: 'heigen', red: army(), blue: noSchemes() });
+  run(b, 150);
+  assert.deepEqual(onPost(b, 'red', [0, 1, 4, 5, 6]), [0, 1, 4, 5, 6]);
+  kill(slotOf(b, 'red', 9));
+  run(b, 1);
+  assert.deepEqual(onPost(b, 'red', [0, 1, 4, 5, 6]), []);
+  for (const s of [0, 1, 4, 5, 6]) {
+    const u = slotOf(b, 'red', s);
+    assert.ok(!(u.holdUntil > b.tick), `slot ${s} hold`);
+    assert.deepEqual(u.route, []);
+  }
+  run(b, 2);
+  for (const s of [4, 5, 6]) assert.ok(!slotOf(b, 'red', s).effects.some((e) => e.kind === 'hidden'), `slot ${s} hidden`);
+  // ふつうに戦う（動きの優先へ戻る）：40刻みのうちに、動くか攻撃する
+  const before = [4, 5, 6].map((s) => [slotOf(b, 'red', s).x, slotOf(b, 'red', s).y]);
+  const t0 = b.tick;
+  run(b, 40);
+  [4, 5, 6].forEach((s, k) => {
+    const u = slotOf(b, 'red', s);
+    const moved = u.x !== before[k][0] || u.y !== before[k][1];
+    const attacked = b.events.some((e) => e.type === 'attack' && e.from === u.id && e.tick >= t0);
+    assert.ok(moved || attacked, `slot ${s} idle`);
+  });
+});
+
+test('担当のだれかが倒れたら、その計略の残りの担当だけ持ち場を離れる', () => {
+  const b = createBattle({ seed: 1, mapId: 'heigen', red: army(), blue: noSchemes() });
+  run(b, 150);
+  kill(slotOf(b, 'red', 5));
+  run(b, 1);
+  assert.deepEqual(onPost(b, 'red', [4, 6]), []);
+  assert.deepEqual(onPost(b, 'red', [0, 1]), [0, 1]);
+  assert.equal(b.schemeUsed.red[1], false);
+});
+
+test('この戦場で使えない計略（水攻め）の担当は、開戦から持ち場へ行かない', () => {
+  const a = army({ schemes: [{ id: 'mizuzeme', slots: [0, 1, 8], at: { dx: 0, dy: 20 } }, { id: 'kakei', slots: [4, 5, 6], at: { dx: 0, dy: 15 } }] });
+  const b = createBattle({ seed: 1, mapId: 'heigen', red: a, blue: a });
+  for (const team of ['red', 'blue']) {
+    assert.deepEqual(onPost(b, team, [0, 1, 8]), [], team);
+    for (const s of [0, 1, 8]) assert.equal(slotOf(b, team, s).holdUntil, 0);
+    assert.deepEqual(onPost(b, team, [4, 5, 6]), [4, 5, 6], team);
+  }
+  const k = createBattle({ seed: 1, mapId: 'kawa', red: a, blue: a });
+  assert.deepEqual(onPost(k, 'red', [0, 1, 8]), [0, 1, 8]);
+});
+
+test('鏡写し：軍師・担当が両軍で同時に倒れて持ち場を離れても、毎刻み点対称', () => {
+  const a = army({ schemes: [{ id: 'mizuzeme', slots: [0, 1, 8], at: { dx: 0, dy: 20 } }, { id: 'kakei', slots: [4, 5, 6], at: { dx: -3, dy: 16 } }] });
+  for (const [mapId, victim] of [['heigen', 9], ['tanimichi', 5], ['kawa', 0], ['heigen', null]]) {
+    const b = createBattle({ seed: 4, mapId, red: a, blue: a });
+    let released = false;
+    while (!b.result && b.tick < 900) {
+      if (b.tick === 120 && victim !== null) { kill(slotOf(b, 'red', victim)); kill(slotOf(b, 'blue', victim)); }
+      stepBattle(b, {});
+      if (b.tick === 121) released = onPost(b, 'red', [4, 5, 6]).length < 3;
+      for (let k = 0; k < 10; k++) {
+        const r = byId(b, k);
+        const bl = byId(b, 10 + k);
+        if (bl.x !== 20 - r.x || bl.y !== 40 - r.y || bl.hp !== r.hp || !!bl.post !== !!r.post) assert.fail(`${mapId} tick ${b.tick} slot ${k}`);
+      }
+    }
+    if (victim === 9 || victim === 5) assert.ok(released, `${mapId} released`);
+  }
+});
+
+test('持ち場で待っている鬼は、必殺技（百発万中・バーサーカー）に加わらない', () => {
+  const R = 'ranged';
+  const a = withPotions({
+    slots: [R, R, R, R, R, R, R, 'balance', 'melee', 'balance'], formation: presetFormation('gyorin'), general: 7, strategist: 9,
+    schemes: [{ id: 'kakei', slots: [0, 1, 2], at: { dx: 0, dy: 14 } }],
+  });
+  const b = createBattle({ seed: 1, mapId: 'heigen', red: a, blue: noSchemes() });
+  for (const u of b.units) if (u.team === 'blue') { u.holdUntil = Infinity; u.atk = 0; u.hp = 1e9; u.maxHp = 1e9; u.x = 10; u.y = 12; }
+  run(b, 200);
+  assert.deepEqual(onPost(b, 'red', [0, 1, 2]), [0, 1, 2]);
+  const t = b.tick;
+  const { accepted } = stepBattle(b, { red: [{ tick: t, kind: 'ultimate', role: R }] });
+  assert.equal(accepted[0].status, 'ok');
+  const volley = b.events.filter((e) => e.tick === t && e.type === 'attack');
+  assert.ok(volley.some((e) => [3, 4, 5, 6].includes(e.from)), 'free archers fired');
+  assert.ok(!volley.some((e) => [0, 1, 2].includes(e.from)), 'posted archers did not fire');
+  for (const s of [0, 1, 2]) assert.ok(!slotOf(b, 'red', s).effects.some((e) => e.source === 'ultimate:hyappatsu'), `slot ${s} buff`);
+  assert.ok(slotOf(b, 'red', 3).effects.some((e) => e.source === 'ultimate:hyappatsu'));
+
+  const M = 'melee';
+  const m = withPotions({
+    slots: [M, M, M, M, M, M, 'balance', 'ranged', 'healer', 'balance'], formation: presetFormation('gyorin'), general: 6, strategist: 9,
+    schemes: [{ id: 'rakuseki', slots: [0, 1], at: { dx: 0, dy: 14 } }],
+  });
+  const c = createBattle({ seed: 1, mapId: 'heigen', red: m, blue: noSchemes() });
+  run(c, 5);
+  assert.equal(stepBattle(c, { red: [{ tick: c.tick, kind: 'ultimate', role: M }] }).accepted[0].status, 'ok');
+  for (const s of [0, 1]) assert.ok(!slotOf(c, 'red', s).effects.some((e) => e.source === 'ultimate:berserker'), `slot ${s}`);
+  assert.ok(slotOf(c, 'red', 2).effects.some((e) => e.source === 'ultimate:berserker'));
+});

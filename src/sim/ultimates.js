@@ -31,6 +31,9 @@ const fighters = (battle, team, role) => battle.units
   .filter((x) => x.team === team && x.alive && x.role === role && !x.isStrategist)
   .sort((a, b) => a.id - b.id);
 
+// 必殺技に加わる鬼：仕掛ける計略の持ち場で待っている鬼（unit.post）は、離れるまで加わらない（待ち伏せが知られないように）
+const joiners = (battle, team, role) => fighters(battle, team, role).filter((x) => !x.post);
+
 // 円周上の点（単位円を n 等分、角度0から反時計回り）。三角関数を使わないため表で持つ
 const RING = [
   null,
@@ -58,7 +61,7 @@ export function guardPoint(battle, unit) {
   if (!g || battle.tick >= g.untilTick || !unit.alive || unit.role !== 'balance' || unit.isGeneral || unit.isStrategist) return null;
   const general = battle.units.find((x) => x.team === unit.team && x.isGeneral);
   if (!general || !general.alive) return null;
-  const guards = fighters(battle, unit.team, 'balance').filter((x) => !x.isGeneral).sort((a, b) => a.slot - b.slot);
+  const guards = joiners(battle, unit.team, 'balance').filter((x) => !x.isGeneral).sort((a, b) => a.slot - b.slot);
   const k = guards.indexOf(unit);
   if (k < 0 || guards.length > RING.length - 1) return null;
   const [cx, cy] = RING[guards.length][k];
@@ -84,7 +87,7 @@ export function resolveVolleys(battle) {
   for (const team of ['red', 'blue']) {
     if (!queued.includes(team)) continue;
     const enemies = battle.units.filter((x) => x.team !== team && x.alive);
-    for (const s of fighters(battle, team, 'ranged')) {
+    for (const s of joiners(battle, team, 'ranged')) {
       if (!(s.atk > 0)) continue;
       const to = chooseTarget(s, enemies, battle.map, [], VOLLEY_OPTS);
       if (to) hits.push({ from: s, to, amount: damage(s, to) * R.hyappatsu.volleyMul });
@@ -99,7 +102,7 @@ const HANDLERS = {
   melee(battle, team) {
     const c = R.berserker;
     const until = battle.tick + c.durationTicks;
-    for (const m of fighters(battle, team, 'melee')) {
+    for (const m of joiners(battle, team, 'melee')) {
       addEffect(m, 'atk', c.atk, until, SOURCE('berserker'));
       addEffect(m, 'speed', c.speed, until, SOURCE('berserker'));
       addEffect(m, 'taken', c.taken, until, SOURCE('berserker'));
@@ -108,7 +111,7 @@ const HANDLERS = {
   },
   balance(battle, team) {
     const until = battle.tick + R.konoe.durationTicks;
-    for (const m of fighters(battle, team, 'balance')) addEffect(m, 'taken', R.konoe.taken, until, SOURCE('konoe'));
+    for (const m of joiners(battle, team, 'balance')) addEffect(m, 'taken', R.konoe.taken, until, SOURCE('konoe'));
     battle.guards ??= { red: null, blue: null };
     battle.guards[team] = { untilTick: until };
     return 'ok';
@@ -118,7 +121,7 @@ const HANDLERS = {
     battle.pendingVolleys ??= [];
     battle.pendingVolleys.push(team);
     const until = battle.tick + R.hyappatsu.durationTicks;
-    for (const s of fighters(battle, team, 'ranged')) addEffect(s, 'atk', R.hyappatsu.atk, until, SOURCE('hyappatsu'));
+    for (const s of joiners(battle, team, 'ranged')) addEffect(s, 'atk', R.hyappatsu.atk, until, SOURCE('hyappatsu'));
     return 'ok';
   },
   healer(battle, team) {
@@ -127,11 +130,12 @@ const HANDLERS = {
     if (dead.length === 0) return 'no-target';
     const t = dead.reduce((a, x) => (x.diedAt > a.diedAt || (x.diedAt === a.diedAt && x.id < a.id) ? x : a));
     const map = battle.map;
-    const healers = fighters(battle, team, 'healer');
+    const healers = joiners(battle, team, 'healer');
     let sx = 0; let sy = 0;
     for (const h of healers) { sx += h.x - map.width / 2; sy += h.y - map.length / 2; }
-    let p = fromCenter(map, sx / healers.length, sy / healers.length);
-    if (!terrainAt(map, p.x, p.y).passable) {
+    // 加われる薬師がいない（みな持ち場で待っている）ときも、砦の前によみがえる
+    let p = healers.length > 0 ? fromCenter(map, sx / healers.length, sy / healers.length) : null;
+    if (!p || !terrainAt(map, p.x, p.y).passable) {
       p = team === 'red'
         ? { x: FORTS.red.x, y: FORTS.red.y + ANCHOR_FORWARD }
         : { x: map.width - FORTS.red.x, y: map.length - (FORTS.red.y + ANCHOR_FORWARD) };
