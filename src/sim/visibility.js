@@ -10,6 +10,8 @@
 //   - battle.armies[敵].stances（動きの優先）、battle.teams[敵].rally・lastRallyTick（号令）：相手の優先と号令は戦闘中に見せない。
 //     号令の受け付け結果（accepted）も自軍の分だけを使う（敵の号令は見えない）
 //   - battle.pendingSchemes の敵の項目（x, y）、battle.maneuvers の敵の項目、battle.objects の敵の罠（kind 'trap'）
+//   - battle.pendingFormationSkills の敵の項目（unitIds：大将の一喝・亀甲の構えは将を含むことがある）。
+//     陣形技の出来事（formation-skill）は技の名前だけで、鬼の id は載せない。自軍の陣形技の一覧は formationSkillStatus(battle, 自軍)
 // 敵のユニットは visibleEnemyIds に入っているものだけを描く。出来事（battle.events）は eventVisibleTo で選ぶ。
 // どちらも「いまの」状態で判定するので、その刻みの出来事はその刻みのうちに通すこと。
 
