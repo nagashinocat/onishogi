@@ -596,10 +596,13 @@ export function createAtmosphere({ scene, root, renderer, camera, look, isFree, 
       waterTex.push({ tex, speed: k ? 0.05 : 0.09 });
     }
     for (const rr of riverRects) {
+      // 繰り返しの数（幅 7 m・奥行き 3 m ごとに1回）は面ごとの UV に入れる。テクスチャは全部の面で同じもの（repeat 1）なので、
+      // tex.repeat に入れると最後の面の値になり、ほかの面の筋が伸びる
+      const geo = track(new THREE.PlaneGeometry(rr.w, rr.d).rotateX(-Math.PI / 2));
+      const uv = geo.getAttribute('uv');
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (rr.w / 7), uv.getY(i) * (rr.d / 3));
       waterTex.forEach((wt, k) => {
-        const tex = wt.tex;
-        tex.repeat.set(rr.w / 7, rr.d / 3);
-        const m = new THREE.Mesh(track(new THREE.PlaneGeometry(rr.w, rr.d).rotateX(-Math.PI / 2)), basic(0xffffff, { map: tex, transparent: true, depthWrite: false }));
+        const m = new THREE.Mesh(geo, basic(0xffffff, { map: wt.tex, transparent: true, depthWrite: false }));
         m.position.set(rr.cx, 0.07 + k * 0.005, rr.cz);
         m.renderOrder = 3;
         root.add(m);
