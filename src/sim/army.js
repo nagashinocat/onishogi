@@ -1,5 +1,5 @@
 // 軍の形のルール確認。
-import { ROLES, POTIONS, STANCES } from './constants.js';
+import { ROLES, POTIONS, STANCES, SCHEME_POST } from './constants.js';
 import { FORMATION_AREA } from './formations.js';
 import { SCHEMES } from './schemes.js';
 
@@ -48,6 +48,14 @@ function schemeOk(s, slots, potions) {
   return slotsMatchReq(SCHEMES[s.id].req, s.slots, slots, potions);
 }
 
+// 仕掛ける場所 at = { dx, dy }（自軍から見た座標）。なければ 'scheme-no-place'、形や範囲が違えば 'scheme-bad-place'
+function placeError(at) {
+  if (at === undefined || at === null) return 'scheme-no-place';
+  if (typeof at !== 'object' || Array.isArray(at) || !isNum(at.dx) || !isNum(at.dy)) return 'scheme-bad-place';
+  if (Math.abs(at.dx) > SCHEME_POST.maxAbsDx || at.dy < 0 || at.dy > SCHEME_POST.maxDy) return 'scheme-bad-place';
+  return null;
+}
+
 // 信用できない入力でも throw しない。軍の形をしていなければ 'not-an-army'
 export function validateArmy(army) {
   if (army === null || typeof army !== 'object' || Array.isArray(army)) return { ok: false, errors: ['not-an-army'] };
@@ -87,6 +95,10 @@ function check(army) {
   const ids = new Set();
   for (const s of schemes) {
     if (!schemeOk(s, slotList, army.potions)) add('scheme-requirement');
+    if (s && typeof s === 'object') {
+      const place = placeError(s.at);
+      if (place) add(place);
+    }
     // 1つの計略は1試合に1回：同じ計略を2つ入れられない
     const id = s && typeof s === 'object' ? s.id : undefined;
     if (typeof id === 'string') {

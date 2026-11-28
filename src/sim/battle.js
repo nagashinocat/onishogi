@@ -10,7 +10,7 @@ import { effectiveRange, resolveAttacks } from './combat.js';
 import { resolveApothecaries } from './healing.js';
 import { initFormationBonuses } from './formationBonuses.js';
 import { recomputeModifiers } from './modifiers.js';
-import { applySchemeOrder, tickSchemes } from './schemes.js';
+import { applySchemeOrder, initSchemePosts, tickSchemes } from './schemes.js';
 import { applyUltimateOrder, guardPoint, resolveVolleys } from './ultimates.js';
 import { blockingEnemyFence } from './objects.js';
 import { applyRallyOrder, attackChoice, stanceMove } from './stances.js';
@@ -25,7 +25,7 @@ const copyArmy = (a) => ({
   general: a.general,
   strategist: a.strategist,
   potions: [...a.potions],
-  schemes: a.schemes.map((s) => ({ id: s.id, slots: [...s.slots] })),
+  schemes: a.schemes.map((s) => ({ id: s.id, slots: [...s.slots], at: { dx: s.at.dx, dy: s.at.dy } })),
   stances: Array.isArray(a.stances) ? [...a.stances] : Array(10).fill('auto'),
 });
 
@@ -40,7 +40,7 @@ export function createBattle(input) {
   if (!Object.hasOwn(MAPS, setup.mapId)) throw new Error('invalid-map');
   const armies = { red: copyArmy(setup.red), blue: copyArmy(setup.blue) };
   const units = [...spawnArmy('red', armies.red, 0), ...spawnArmy('blue', armies.blue, 10)];
-  return {
+  const battle = {
     tick: 0,
     map: MAPS[setup.mapId],
     units,
@@ -72,6 +72,9 @@ export function createBattle(input) {
     result: null,
     rng: createRng(setup.seed),
   };
+  // 仕掛ける計略：場所を決め、担当を持ち場へ向かわせる
+  initSchemePosts(battle);
+  return battle;
 }
 
 function applyOrder(battle, team, order) {
@@ -79,14 +82,17 @@ function applyOrder(battle, team, order) {
     return ROLES.includes(order.role) ? applyUltimateOrder(battle, team, order) : 'bad-order';
   }
   if (order && order.kind === 'rally') return applyRallyOrder(battle, team, order);
-  const ok = order && (order.kind === 'move' || order.kind === 'scheme')
-    && Number.isFinite(order.x) && Number.isFinite(order.y);
+  if (order && order.kind === 'scheme') {
+    // 仕掛ける計略：試合前に決めた場所で発動する（指示の x, y は使わない）
+    const place = Number.isInteger(order.scheme) ? battle.schemePlaces[team][order.scheme] : undefined;
+    return applySchemeOrder(battle, team, { ...order, x: place?.x, y: place?.y });
+  }
+  const ok = order && order.kind === 'move' && Number.isFinite(order.x) && Number.isFinite(order.y);
   if (!ok) return 'bad-order';
   // 戦場の中へ入れて、点対称な 1/256 m 格子へ丸める（赤と青の指示がぴったり鏡写しになるように）
   const p = snapPoint(battle.map, clamp(order.x, 0, battle.map.width), clamp(order.y, 0, battle.map.length));
   const o = { ...order, x: p.x, y: p.y };
-  if (o.kind === 'move') return applyMoveOrder(battle.teams[team], o, battle.tick) ? 'ok' : 'cooldown';
-  return applySchemeOrder(battle, team, o);
+  return applyMoveOrder(battle.teams[team], o, battle.tick) ? 'ok' : 'cooldown';
 }
 
 function lostReason(battle, team) {

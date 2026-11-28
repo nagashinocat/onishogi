@@ -91,24 +91,26 @@ test('開戦すると、担当の鬼は仕掛けた場所へ向かい、着い�
 });
 
 test('待っているあいだは攻撃しない。攻撃されたら反撃する', () => {
-  // 青の通り道（まん中）に弓3体を置いて待たせる。発動はしない
-  const red = army({ schemes: [{ id: 'kakei', slots: [4, 5, 6], at: { dx: 0, dy: 18 } }] });
-  const b = createBattle({ seed: 1, mapId: 'heigen', red, blue: noSchemes() });
-  const posted = new Set([4, 5, 6]);
-  const firstHitAt = new Map();
-  let counter = false;
-  while (!b.result && b.tick < 1500) {
-    stepBattle(b, {});
-    for (const e of b.events.filter((x) => x.tick === b.tick - 1 && x.type === 'attack')) {
-      if (posted.has(e.to) && !firstHitAt.has(e.to)) firstHitAt.set(e.to, e.tick);
-      if (posted.has(e.from)) {
-        assert.ok(firstHitAt.has(e.from) && firstHitAt.get(e.from) <= e.tick, `slot ${e.from} attacked at ${e.tick} before being hit`);
-        counter = true;
-      }
-    }
-  }
-  assert.ok(firstHitAt.size > 0, 'the enemy reached the posted units');
-  assert.ok(counter, 'a posted unit counter-attacked');
+  const b = createBattle({ seed: 1, mapId: 'heigen', red: army(), blue: noSchemes() });
+  // 青は遠くで止めておく（1体だけ、あとで持ち場のとなりへ連れてくる）
+  for (const u of b.units) if (u.team === 'blue') { u.holdUntil = Infinity; u.atk = 0; u.x = 18; u.y = 36; }
+  run(b, 200);
+  const u4 = byId(b, 4);
+  const foe = byId(b, 10);
+  const atkOf = (from, since) => b.events.filter((e) => e.type === 'attack' && e.from === from && e.tick >= since);
+  // 届くところに敵がいても、攻撃されるまでは撃たない（砦も柵も叩かない）
+  foe.x = u4.x + 1; foe.y = u4.y + 0.5;
+  const t0 = b.tick;
+  run(b, 60);
+  for (const id of [4, 5, 6]) assert.deepEqual(atkOf(id, t0), [], `slot ${id} attacked while waiting`);
+  assert.ok(u4.holdUntil > b.tick);
+  // 敵が叩きはじめたら、反撃する（持ち場は離れない）
+  foe.atk = 30;
+  const t1 = b.tick;
+  run(b, 60);
+  assert.ok(b.events.some((e) => e.type === 'attack' && e.from === 10 && [4, 5, 6].includes(e.to) && e.tick >= t1), 'foe hit a posted unit');
+  assert.ok([4, 5, 6].some((id) => atkOf(id, t1).some((e) => e.to === 10)), 'counter-attack');
+  assert.ok(byId(b, 4).post && byId(b, 4).holdUntil > b.tick, 'still on post');
 });
 
 test('号令は待っている鬼を持ち場から動かさない', () => {

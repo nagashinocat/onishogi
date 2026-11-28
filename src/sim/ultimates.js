@@ -139,7 +139,7 @@ const HANDLERS = {
     t.alive = true;
     t.hp = t.maxHp * R.tenshi.hpRatio;
     t.x = p.x; t.y = p.y; t.prevX = p.x; t.prevY = p.y;
-    t.effects = []; t.route = []; t.routeProg = null; t.holdUntil = 0; t.busyUntil = 0; t.attackReadyAt = battle.tick;
+    t.effects = []; t.route = []; t.routeProg = null; t.holdUntil = 0; t.post = null; t.busyUntil = 0; t.attackReadyAt = battle.tick;
     t.hiddenRadius = null; t.firstHitMul = 1;
     // 倒れる前の動きの計略（奇襲・伏兵）は続けない
     battle.maneuvers = (battle.maneuvers ?? []).filter((m) => m.unitId !== t.id);

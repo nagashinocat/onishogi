@@ -8,7 +8,7 @@ import {
 } from './constants.js';
 import { FORTS, FORT_RADIUS } from './maps.js';
 import { formationOffset } from './formations.js';
-import { chooseTarget, chooseTargetFollowing, effectiveRange } from './combat.js';
+import { chooseTarget, chooseTargetFollowing, effectiveRange, holdingFire } from './combat.js';
 import { desiredPoint, nearestPassableX, snapOffset } from './movement.js';
 import { nearestEnemyDecoy } from './objects.js';
 
@@ -83,7 +83,14 @@ export function stanceTarget(battle, u, units, stance) {
 
 // 攻撃の段で使う狙い：{ fortFirst, target }。
 // 砦優先は砦に届くなら砦を先に叩く。味方守り優先は、守る相手がいなければ届く敵を叩く（追いかけはしない）
+// 仕掛ける計略の持ち場（unit.post）にいる鬼は号令にも優先にも従わず、攻撃されたときだけ届く敵に反撃する
 export function attackChoice(battle, u, units) {
+  if (u.post) {
+    if (holdingFire(battle, u)) return { fortFirst: false, target: null, idle: true };
+    const inReach = units.filter((e) => e.alive && e.team !== u.team && dist(u, e) <= effectiveRange(u, e, battle.map));
+    const target = chooseTarget(u, inReach, battle.map, battle.zones);
+    return { fortFirst: false, target, idle: !target };
+  }
   const stance = stanceOf(battle, u);
   let target = stanceTarget(battle, u, units, stance);
   if (!target && stance === 'guardAlly') {

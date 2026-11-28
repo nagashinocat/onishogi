@@ -1,6 +1,6 @@
 // 狙う相手の選び方・攻撃・相性・成長。
 
-import { AGGRO_RADIUS, COUNTER, COUNTER_MUL, COUNTERED_MUL, GROWTH, OBJECT_RULES, TERRAIN_RULES } from './constants.js';
+import { AGGRO_RADIUS, COUNTER, COUNTER_MUL, COUNTERED_MUL, GROWTH, OBJECT_RULES, SCHEME_POST, TERRAIN_RULES } from './constants.js';
 import { FORTS, FORT_RADIUS, terrainAt } from './maps.js';
 import { blockingEnemyFence, distanceToFence, fenceInReach } from './objects.js';
 
@@ -105,6 +105,9 @@ export function applyKill(killer) {
   killer.scale = 1 + GROWTH.scalePerKill * killer.kills;
 }
 
+// 仕掛ける計略の持ち場にいる鬼（unit.post）は、攻撃されてから SCHEME_POST.provokeTicks 刻みのあいだしか戦わない
+export const holdingFire = (battle, u) => !!u.post && !(battle.tick - u.lastDamagedAt <= SCHEME_POST.provokeTicks);
+
 // 既定の狙い（敵兵優先）。battle.js は動きの優先（stances.js の attackChoice）を渡す
 const defaultChoice = (battle, u, units) => ({ fortFirst: false, target: chooseTargetFollowing(u, units, battle.map, battle.zones) });
 
@@ -121,7 +124,9 @@ export function resolveAttacks(battle, choose = defaultChoice) {
   for (const u of units) {
     if (!u.alive || !(u.atk > 0) || u.busyUntil > tick || u.attackReadyAt > tick) continue;
     const enemyTeam = u.team === 'red' ? 'blue' : 'red';
-    const { fortFirst, target } = choose(battle, u, units);
+    const { fortFirst, target, idle } = choose(battle, u, units);
+    // 持ち場で待っている鬼など：この刻みは何も叩かない（砦・柵も）
+    if (idle) continue;
     // 砦優先：砦に届くなら、近くに敵の鬼がいても砦を叩く
     if (fortFirst && battle.forts[enemyTeam].hp > 0 && fortInReach(u, enemyTeam)) {
       fortHits.push({ from: u, team: enemyTeam, amount: u.atk * u.atkMul });

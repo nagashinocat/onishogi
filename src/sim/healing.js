@@ -3,7 +3,7 @@
 
 import { POTIONS } from './constants.js';
 import { addZone } from './zones.js';
-import { canSee, chooseTarget, hurtUnit } from './combat.js';
+import { canSee, chooseTarget, holdingFire, hurtUnit } from './combat.js';
 
 const dist = (a, b) => {
   const dx = a.x - b.x;
@@ -56,6 +56,8 @@ export function resolveApothecaries(battle) {
   for (const healer of units) {
     if (!healer.alive || healer.role !== 'healer' || healer.isStrategist || !healer.potion) continue;
     if (healer.busyUntil > tick || tick < healer.attackReadyAt) continue;
+    // 仕掛ける計略の持ち場で待っている薬師は、攻撃されるまで薬を使わない（場所が知られないように）
+    if (holdingFire(battle, healer)) continue;
     const plan = PLANNERS[healer.potion](battle, healer);
     if (plan) plans.push({ healer, plan });
   }

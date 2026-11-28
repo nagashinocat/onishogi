@@ -93,6 +93,12 @@ export const ROUTE_ARRIVE_DIST = 0.3;
 export const ROUTE_STALL_TICKS = 40;
 // 動きの計略（奇襲・伏兵）が「着いた」とみなす、最後の点までの距離（m）。たどり着けずに点が飛ばされたら、計略は終わる
 export const MANEUVER_ARRIVE_DIST = 1;
+// 仕掛ける計略（schemes[i].at）：at は自軍から見た { dx, dy }（|dx| ≤ maxAbsDx、0 ≤ dy ≤ maxDy）。
+// 通れない場所は searchStep m 格子のいちばん近い通れる点へ寄せる。担当は routeStep m ごとの道で向かい、着いたら待つ。
+// 待っているあいだは hidden（hiddenRadius）。攻撃されてから provokeTicks 刻みのあいだだけ、届く敵に反撃する
+export const SCHEME_POST = deepFreeze({
+  maxAbsDx: 10, maxDy: 40, searchStep: 1 / 32, routeStep: 4, hiddenRadius: 2, provokeTicks: 60,
+});
 // 見え方（visibility.js）：煙の中の敵が見える距離（m）
 export const VISIBILITY = deepFreeze({ smokeSightRange: 4 });
 // 吹き飛ばしの刻み幅（m）。通れない場所の手前で止めるために、この幅ずつ動かす

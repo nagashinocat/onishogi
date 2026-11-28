@@ -1,9 +1,9 @@
 // 計略のデータ表と振る舞い。
 
-import { deepFreeze, MANEUVER_ARRIVE_DIST, TIME_LIMIT_TICKS } from './constants.js';
+import { deepFreeze, MANEUVER_ARRIVE_DIST, SCHEME_POST, TIME_LIMIT_TICKS } from './constants.js';
 import { hurtUnit } from './combat.js';
 import { addEffect } from './modifiers.js';
-import { knockback, nearestPassableX } from './movement.js';
+import { knockback, nearestPassableX, snapPoint } from './movement.js';
 import { terrainAt, distanceToWall, inRiver, FORTS } from './maps.js';
 import { addZone, tickZones } from './zones.js';
 import { placeObject, tickObjects } from './objects.js';
@@ -221,6 +221,79 @@ function kishuuRoute(map, team, edgeX, y0, endY, step) {
   return ys.map((y) => ({ x: nearestPassableX(map, edgeX, y, team), y }));
 }
 
+// ---- 仕掛ける計略：試合前に決めた場所（schemes[i].at）----
+
+// at = { dx, dy }（自軍から見た座標）から、戦場の点。赤の向きで (10+dx, dy) を格子へ丸め、通れなければ
+// SCHEME_POST.searchStep m 格子のいちばん近い通れる点へ寄せる（同じ近さなら y、つぎに x の小さいほう）。
+// 青は、赤の答えの点対称（戦場は点対称なので、それも通れる点）。こうして赤と青がぴったり鏡写しになる
+export function schemePlace(map, team, at) {
+  const p = redPlace(map, at);
+  return team === 'red' ? p : { x: map.width - p.x, y: map.length - p.y };
+}
+
+function redPlace(map, at) {
+  const p = snapPoint(map, map.width / 2 + at.dx, at.dy);
+  if (terrainAt(map, p.x, p.y).passable) return p;
+  const s = SCHEME_POST.searchStep;
+  const maxK = Math.floor(Math.max(map.width, map.length) / s) + 1;
+  let best = null;
+  let bestD = Infinity;
+  // 外へ広がる正方形の輪 k ごとに調べ、輪の内側の距離（k）がいまの最良より遠くなったらやめる
+  for (let k = 1; k <= maxK && k * k <= bestD; k++) {
+    for (let j = -k; j <= k; j++) {
+      const edge = j === -k || j === k;
+      for (let i = -k; i <= k; i += edge ? 1 : 2 * k) {
+        const d = i * i + j * j;
+        if (d > bestD) continue;
+        const x = p.x + i * s;
+        const y = p.y + j * s;
+        if (!terrainAt(map, x, y).passable) continue;
+        if (d < bestD || j < best.j || (j === best.j && i < best.i)) { best = { x, y, i, j }; bestD = d; }
+      }
+    }
+  }
+  return best ? { x: best.x, y: best.y } : p;
+}
+
+// 開戦時：計略ごとの場所を battle.schemePlaces[team][i] に置き、担当の鬼に持ち場（unit.post）を与える。
+// 担当は道（route）で場所へ向かい、着いたら（または道が尽きたら）待つ。holdUntil は試合の終わりまで。
+// 待つ・向かうあいだは動きの優先にも号令にも従わない（battle.js の移動は route → holdUntil の順に見る）
+export function initSchemePosts(battle) {
+  battle.schemePlaces = { red: [], blue: [] };
+  for (const team of ['red', 'blue']) {
+    battle.armies[team].schemes.forEach((entry, i) => {
+      const place = schemePlace(battle.map, team, entry.at);
+      battle.schemePlaces[team].push(place);
+      for (const slot of entry.slots) {
+        const u = findUnit(battle, team, slot);
+        if (!u) continue;
+        u.route = kishuuRoute(battle.map, team, place.x, u.y, place.y, SCHEME_POST.routeStep);
+        u.route[u.route.length - 1] = { x: place.x, y: place.y };
+        u.routeProg = null;
+        u.holdUntil = TIME_LIMIT_TICKS;
+        u.post = { scheme: i };
+      }
+    });
+  }
+}
+
+// 持ち場を離れる（計略の発動のとき）
+function leavePost(u) {
+  u.post = null;
+  u.route = [];
+  u.routeProg = null;
+  u.holdUntil = 0;
+  u.effects = u.effects.filter((e) => !(e.kind === 'hidden' && e.source === 'post'));
+}
+
+// 着いて待っている鬼は隠れる（伏兵と同じ見つかりにくさ）
+function tickPosts(battle) {
+  for (const u of battle.units) {
+    if (!u.alive || !u.post || (u.route && u.route.length > 0)) continue;
+    addEffect(u, 'hidden', SCHEME_POST.hiddenRadius, battle.tick + 2, 'post');
+  }
+}
+
 // 動きの計略の進行：battle.maneuvers = [{ id, unitId, end, startTick, phase: 'move'|'hold' }]
 // 最後の点の MANEUVER_ARRIVE_DIST 以内に着いたら「着いた」（奇襲は atk、伏兵は待ち伏せ）。
 // 着く前に道がなくなったら（たどり着けずに点が飛ばされた）、何も得ずに終わる
@@ -336,11 +409,14 @@ export function tickSchemes(battle) {
   for (const p of battle.pendingSchemes) {
     if (p.fireTick > tick) { rest.push(p); continue; }
     const def = SCHEMES[p.id];
+    // 担当は持ち場を離れる（着いていなくても）。そのあと計略ごとの振る舞い（奇襲・伏兵はここから動く）
+    for (const u of casters(battle, p)) if (u.post) leavePost(u);
     battle.events.push({ tick, type: 'scheme', team: p.team, id: p.id, x: p.x, y: p.y });
     SCHEME_HANDLERS[p.id].onFire(battle, p, def);
   }
   battle.pendingSchemes = rest;
   tickManeuvers(battle);
+  tickPosts(battle);
   tickZones(battle);
   tickObjects(battle);
 }
