@@ -60,7 +60,8 @@ export const STAGES = deepFreeze([
     // 先頭の盾と近接は将のそば（味方守り）、ほかは自動
     enemy: army({
       slots: [B, B, R, R, B, B, M, B, H, H],
-      formation: 'kakuyoku',
+      // 雁行（計画6・7の調整：鶴翼だとステージ1と同じくらいやさしかった）
+      formation: 'gankou',
       general: 1,
       strategist: 9,
       schemes: [{ id: 'sakamogi', slots: [4, 5, 7], at: at(10, 25.5) }],
@@ -140,7 +141,8 @@ export const STAGES = deepFreeze([
     // 水攻めの近接3体は川の向こう岸（青の側）で、毒煙の薬師は手前の岸で待ちかまえる
     enemy: army({
       slots: [M, M, M, M, B, M, H, H, H, H],
-      formation: 'gyorin',
+      // 偃月（計画6・7の調整：魚鱗だと城攻めより難しかった）
+      formation: 'engetsu',
       general: 4,
       strategist: 9,
       potions: { 8: 'poison' },

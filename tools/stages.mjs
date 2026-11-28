@@ -3,9 +3,7 @@
 // 使い方：node tools/stages.mjs [seeds=3] [--orders] [--brief] [--gate]（--orders は CPU の指示の受け付け結果も出す）
 // --gate：門のあるステージで、青の門が破れた刻みを測る（守りあり＝ステージの敵そのまま、全員砦優先＝プレイヤーの軍を全員砦優先に、守りなし＝青の将のほかを開戦時に取りのぞく）
 import { STAGES } from '../web/src/game/stages.js';
-import { PLAYER_TRIALS, runStageTrial, variedTrial, variedStage } from '../web/src/game/stageTrials.js';
-import { createBattle, stepBattle } from '../src/sim/battle.js';
-import { createCpu } from '../web/src/game/cpu.js';
+import { PLAYER_TRIALS, runStageTrial, variedTrial, variedStage, gateBreakTick } from '../web/src/game/stageTrials.js';
 
 const seeds = Number(process.argv[2]) || 3;
 const showOrders = process.argv.includes('--orders');
@@ -21,31 +19,11 @@ function run(stage, trial, seed) {
   return { ...result, statuses };
 }
 
-// mode：'defended'（敵そのまま）／'undefended'（青の将のほかを取りのぞく）／'siege'（敵そのまま、プレイヤーの軍は全員砦優先）
-function gateTrial(stage, baseTrial, seed, mode) {
-  const undefended = mode === 'undefended';
-  let trial = variedTrial(baseTrial, seed);
-  if (mode === 'siege') trial = { ...trial, army: { ...trial.army, stances: trial.army.slots.map(() => 'siege') } };
-  stage = variedStage(stage, seed);
-  const battle = createBattle({ seed, mapId: stage.mapId, red: trial.army, blue: stage.enemy });
-  if (undefended) for (const u of battle.units) if (u.team === 'blue' && !u.isGeneral) { u.alive = false; u.hp = 0; }
-  const mine = createCpu(trial.orders);
-  const cpu = createCpu(undefended ? [] : stage.script);
-  const gate = battle.objects.find((o) => o.kind === 'gate' && o.team === 'blue');
-  let broke = null;
-  while (!battle.result && broke === null) {
-    const tick = battle.tick;
-    stepBattle(battle, { red: mine.ordersAt(tick), blue: cpu.ordersAt(tick) });
-    if (gate.hp <= 0) broke = tick;
-  }
-  return broke;
-}
-
 if (process.argv.includes('--gate')) {
   for (const stage of STAGES.filter((s) => (s.mapId === 'shiro'))) {
     for (const mode of ['defended', 'siege', 'undefended']) {
       const ts = [];
-      for (const trial of PLAYER_TRIALS) for (let s = 1; s <= seeds; s++) ts.push(gateTrial(stage, trial, s, mode));
+      for (const trial of PLAYER_TRIALS) for (let s = 1; s <= seeds; s++) ts.push(gateBreakTick(stage, trial, s, mode));
       const broken = ts.filter((t) => t !== null).sort((a, b) => a - b);
       const sec = (t) => (t / 20).toFixed(1);
       console.log(`${stage.id} gate ${{ defended: '守りあり', siege: '守りあり・全員砦優先', undefended: '守りなし' }[mode]}: 破れた ${broken.length}/${ts.length}` +

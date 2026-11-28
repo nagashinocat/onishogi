@@ -64,3 +64,24 @@ export function variedStage(stage, seed = 1) {
   if (k === 1) return stage;
   return { ...stage, script: stage.script.map((o) => (o.tick === 0 ? o : { ...o, tick: o.tick + 20 * (k - 1) })) };
 }
+
+// 門のあるステージで、相手（青）の門が破れた刻み（破れなければ null）。種で試しと台本を変える（variedTrial・variedStage）。
+// mode：'defended'（敵そのまま）／'siege'（敵そのまま、プレイヤーの軍は全員砦優先）／'undefended'（青の将のほかを開戦時に取りのぞき、台本なし）
+export function gateBreakTick(stage, baseTrial, seed = 1, mode = 'defended') {
+  let trial = variedTrial(baseTrial, seed);
+  if (mode === 'siege') trial = { ...trial, army: { ...trial.army, stances: trial.army.slots.map(() => 'siege') } };
+  const st = variedStage(stage, seed);
+  const battle = createBattle({ seed, mapId: st.mapId, red: trial.army, blue: st.enemy });
+  const undefended = mode === 'undefended';
+  if (undefended) for (const u of battle.units) if (u.team === 'blue' && !u.isGeneral) { u.alive = false; u.hp = 0; }
+  const mine = createCpu(trial.orders);
+  const cpu = createCpu(undefended ? [] : st.script);
+  const gate = battle.objects.find((o) => o.kind === 'gate' && o.team === 'blue');
+  if (!gate) return null;
+  while (!battle.result) {
+    const tick = battle.tick;
+    stepBattle(battle, { red: mine.ordersAt(tick), blue: cpu.ordersAt(tick) });
+    if (gate.hp <= 0) return tick;
+  }
+  return null;
+}
