@@ -17,6 +17,10 @@ function army({ slots, formation, general, strategist = null, schemes = [], poti
   };
 }
 
+// 仕掛ける場所：青のシミュレーションの座標 (x, y) を、自軍（青）から見た at にする（青は (10−dx, 40−dy) に置かれる）。
+// 仮に、台本の scheme 指示と同じ場所にしてある。置き場所の設計しなおしは計画6の Task 4
+const at = (x, y) => ({ dx: 10 - x, dy: 40 - y });
+
 const M = 'melee';
 const B = 'balance';
 const R = 'ranged';
@@ -54,7 +58,7 @@ export const STAGES = deepFreeze([
       formation: 'kakuyoku',
       general: 1,
       strategist: 9,
-      schemes: [{ id: 'sakamogi', slots: [4, 5, 7] }],
+      schemes: [{ id: 'sakamogi', slots: [4, 5, 7], at: at(10, 25.5) }],
     }),
     script: [
       { tick: 0, kind: 'move', x: 10, y: 30 },
@@ -78,7 +82,7 @@ export const STAGES = deepFreeze([
       formation: 'gyorin',
       general: 3,
       strategist: 9,
-      schemes: [{ id: 'rakuseki', slots: [0, 1] }],
+      schemes: [{ id: 'rakuseki', slots: [0, 1], at: at(16, 22) }],
     }),
     script: [
       // 陣の中心を青の側の高台（x 12〜18、y 23〜27）の上へ。後ろの列の弓は高台の奥の縁に並ぶ
@@ -102,9 +106,9 @@ export const STAGES = deepFreeze([
       general: 5,
       strategist: 9,
       schemes: [
-        { id: 'fukuhei', slots: [0, 1] },
-        { id: 'kakei', slots: [2, 3, 7] },
-        { id: 'kishuu', slots: [6, 8] },
+        { id: 'fukuhei', slots: [0, 1], at: at(10, 21) },
+        { id: 'kakei', slots: [2, 3, 7], at: at(10, 19) },
+        { id: 'kishuu', slots: [6, 8], at: at(4, 24) },
       ],
     }),
     script: [
@@ -133,8 +137,8 @@ export const STAGES = deepFreeze([
       strategist: 9,
       potions: { 8: 'poison' },
       schemes: [
-        { id: 'mizuzeme', slots: [0, 1, 2] },
-        { id: 'dokuen', slots: [6, 7, 8] },
+        { id: 'mizuzeme', slots: [0, 1, 2], at: at(10, 20) },
+        { id: 'dokuen', slots: [6, 7, 8], at: at(10, 17.5) },
       ],
     }),
     script: [

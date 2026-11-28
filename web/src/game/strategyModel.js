@@ -10,6 +10,9 @@ import { ROLES, POTIONS } from '../../../src/sim/constants.js';
 import { armyErrorText, schemeName, reqKeyName } from './text.js';
 
 export const NAME_MAX = 12;
+// 仕掛ける計略の場所（at）の仮の既定：戦場のまん中。置き場所を選ぶ画面は計画6の Task 4 で作る
+export const DEFAULT_SCHEME_AT = Object.freeze({ dx: 0, dy: 20 });
+const atOrDefault = (at) => (at && typeof at === 'object' ? { dx: at.dx, dy: at.dy } : { ...DEFAULT_SCHEME_AT });
 export const PRESET_IDS = Object.freeze(Object.keys(FORMATION_PRESETS));
 
 const clone = (army) => ({
@@ -17,7 +20,7 @@ const clone = (army) => ({
   formation: { name: army.formation.name, offsets: army.formation.offsets.map((o) => ({ dx: o.dx, dy: o.dy })) },
   general: army.general,
   strategist: army.strategist,
-  schemes: army.schemes.map((s) => ({ id: s.id, slots: [...s.slots] })),
+  schemes: army.schemes.map((s) => ({ id: s.id, slots: [...s.slots], at: atOrDefault(s.at) })),
   potions: [...army.potions],
 });
 
@@ -52,7 +55,7 @@ export function defaultOpponent() {
     formation: presetFormation('kakuyoku'),
     general: 3,
     strategist: 9,
-    schemes: [{ id: 'kakei', slots: [0, 1, 2] }],
+    schemes: [{ id: 'kakei', slots: [0, 1, 2], at: { ...DEFAULT_SCHEME_AT } }],
     potions: Array(10).fill(null),
   });
 }
@@ -175,7 +178,7 @@ export function toggleSchemeSlot(army, schemeId, slot) {
     return a;
   }
   if (!s) {
-    s = { id: schemeId, slots: [] };
+    s = { id: schemeId, slots: [], at: { ...DEFAULT_SCHEME_AT } };
     a.schemes.push(s);
   }
   const { need, any } = missingCounts(a, schemeId);

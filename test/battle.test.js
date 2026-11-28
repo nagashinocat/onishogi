@@ -4,14 +4,14 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { createBattle, stepBattle, runBattle } from '../src/sim/battle.js';
 import { presetFormation } from '../src/sim/formations.js';
 import { MAPS, FORTS } from '../src/sim/maps.js';
-import { withPotions } from './helpers.js';
+import { atOf, withPotions } from './helpers.js';
 
 const mixed = (over = {}) => withPotions({
   slots: ['melee', 'melee', 'balance', 'balance', 'ranged', 'ranged', 'ranged', 'healer', 'melee', 'balance'],
   formation: presetFormation('gyorin'),
   general: 2,
   strategist: 9,
-  schemes: [{ id: 'kakei', slots: [4, 5, 6] }, { id: 'rakuseki', slots: [0, 1] }],
+  schemes: [{ id: 'kakei', slots: [4, 5, 6], at: atOf(10, 20) }, { id: 'rakuseki', slots: [0, 1], at: atOf(10, 20) }],
   ...over,
 });
 const mk = (over = {}) => ({ seed: 7, mapId: 'heigen', red: mixed(), blue: mixed(), redOrders: [], blueOrders: [], ...over });
@@ -46,7 +46,8 @@ test('将が討たれたら負け', () => {
   const b = createBattle(mk());
   const g = byId(b, 12);
   g.hp = 1; g.x = 5; g.y = 20;
-  const m = byId(b, 0);
+  // slot 8 の近接（計略の担当ではない＝持ち場で待たない）
+  const m = byId(b, 8);
   m.x = 5; m.y = 20.5;
   stepBattle(b, {});
   assert.deepEqual(b.result, { winner: 'red', reason: 'general', ticks: 1 });
@@ -55,7 +56,8 @@ test('将が討たれたら負け', () => {
 test('砦が壊れたら負け', () => {
   const b = createBattle(mk());
   for (const u of b.units) if (u.team === 'blue') { u.x = 19; u.y = 20; }
-  const m = byId(b, 0);
+  // slot 8 の近接（計略の担当ではない＝持ち場で待たない）
+  const m = byId(b, 8);
   m.x = FORTS.blue.x; m.y = FORTS.blue.y - 1;
   b.forts.blue.hp = 1;
   stepBattle(b, {});
@@ -75,7 +77,7 @@ test('同じ刻みで両方の将が倒れたら引き分け', () => {
 });
 
 test('ルール違反の軍は invalid-army を投げる', () => {
-  const bad = mixed({ slots: ['healer', 'melee', 'balance', 'balance', 'ranged', 'ranged', 'ranged', 'healer', 'melee', 'balance'], general: 0, schemes: [{ id: 'kakei', slots: [4, 5, 6] }] });
+  const bad = mixed({ slots: ['healer', 'melee', 'balance', 'balance', 'ranged', 'ranged', 'ranged', 'healer', 'melee', 'balance'], general: 0, schemes: [{ id: 'kakei', slots: [4, 5, 6], at: atOf(10, 20) }] });
   assert.throws(() => createBattle(mk({ red: bad })), /invalid-army:red:general-is-healer/);
   assert.throws(() => createBattle(mk({ mapId: 'nowhere' })), /invalid-map/);
 });
@@ -170,9 +172,11 @@ function randomArmy(rng, formationId) {
   if (strategist !== null) {
     const free = (role) => slots.map((r, i) => i).filter((i) => slots[i] === role && i !== strategist);
     const r = free('ranged');
-    if (r.length >= 3) schemes.push({ id: 'kakei', slots: r.slice(0, 3) });
+    // 仕掛ける場所も乱数（1/4 m 刻み、壁ぎわ・戦場の端を混ぜる）
+    const at = () => atOf(rng.int(2) === 0 ? EDGE_X[rng.int(EDGE_X.length)] : rng.int(81) / 4, 12 + rng.int(65) / 4);
+    if (r.length >= 3) schemes.push({ id: 'kakei', slots: r.slice(0, 3), at: at() });
     const m = free('melee');
-    if (m.length >= 2) schemes.push({ id: 'rakuseki', slots: m.slice(0, 2) });
+    if (m.length >= 2) schemes.push({ id: 'rakuseki', slots: m.slice(0, 2), at: at() });
   }
   return withPotions({ slots, formation: presetFormation(formationId), general, strategist, schemes });
 }
@@ -329,7 +333,7 @@ test('runBattle は必殺技の指示も通す', () => {
 test('砦の前に陣形で並んだ近接・バランス・遠距離が、全員いずれ砦を攻撃する', () => {
   // 横にも後ろにも広い陣形（ずれが砦の射程より大きい）
   const offsets = [-7, -5.5, -4, -2.5, 2.5, 4, 5.5, 7, -1, 1].map((dx, i) => ({ dx, dy: i % 2 === 0 ? -4 : -2.5 }));
-  const wide = mixed({ formation: { name: 'wide', offsets }, stances: Array(10).fill('attack') });
+  const wide = mixed({ formation: { name: 'wide', offsets }, stances: Array(10).fill('attack'), strategist: null, schemes: [] });
   const b = createBattle(mk({ seed: 3, red: wide }));
   b.forts.blue.hp = 1e9;
   for (const u of b.units) {
@@ -348,7 +352,7 @@ test('砦の前に陣形で並んだ近接・バランス・遠距離が、全�
 });
 
 test('敵兵優先：敵の鬼がいるときは、砦より先にそちらを狙う', () => {
-  const b = createBattle(mk({ seed: 3, red: mixed({ stances: Array(10).fill('attack') }) }));
+  const b = createBattle(mk({ seed: 3, red: mixed({ stances: Array(10).fill('attack'), strategist: null, schemes: [] }) }));
   b.forts.blue.hp = 1e9;
   for (const u of b.units) {
     if (u.team === 'blue') { u.holdUntil = Infinity; u.atk = 0; u.hp = 1e9; u.x = 10 + (u.slot - 5) * 0.1; u.y = 36; }

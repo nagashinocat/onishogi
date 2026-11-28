@@ -5,6 +5,19 @@ import { SCHEMES } from '../src/sim/schemes.js';
 import { ultimateRole } from '../src/sim/ultimates.js';
 import { validateArmy } from '../src/sim/army.js';
 
+// 仕掛ける場所：赤の向きの戦場の点 (x, y) を、自軍から見た at（{ dx, dy }）にする。青にも同じ軍を使えば点対称の場所になる
+export const atOf = (x, y) => ({ dx: x - 10, dy: y });
+
+// 試験用：作ったあとの戦闘で、計略 i を仕掛けた場所を (x, y) に置きかえる（持ち場へ向かう担当の道もそこへ）
+export function placeAt(b, team, i, x, y) {
+  b.schemePlaces[team][i] = { x, y };
+  for (const u of b.units) {
+    if (u.team !== team || !u.post || u.post.scheme !== i) continue;
+    u.route = [{ x, y }];
+    u.routeProg = null;
+  }
+}
+
 export function withPotions(army) {
   return {
     ...army,
@@ -92,7 +105,9 @@ function randomSchemes(rng, slots, potions, strategist, prefer) {
       take.push(...cand.slice(0, req.any));
     }
     for (const i of take) used.add(i);
-    out.push({ id, slots: take.sort((a, b) => a - b) });
+    // 仕掛ける場所：1/4 m 刻み。ときどき戦場の端・壁ぎわ
+    const at = rng.int(3) === 0 ? atOf(pick(rng, EDGE_X), pick(rng, EDGE_Y)) : { dx: rng.int(81) / 4 - 10, dy: rng.int(161) / 4 };
+    out.push({ id, slots: take.sort((a, b) => a - b), at });
   }
   return out;
 }

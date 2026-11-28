@@ -56,7 +56,7 @@ test('ユニットの形と陣の中心', () => {
     id: 7, team: 'red', slot: 2, role: 'melee', x: r[2].x, y: r[2].y,
     hp: ROLE_STATS.melee.hp, maxHp: ROLE_STATS.melee.hp, baseMaxHp: ROLE_STATS.melee.hp, atk: ROLE_STATS.melee.atk, baseAtk: ROLE_STATS.melee.atk, range: ROLE_STATS.melee.range, speed: ROLE_STATS.melee.speed, attackTicks: ROLE_STATS.melee.attackTicks,
     kills: 0, scale: 1, isGeneral: false, isStrategist: false, alive: true,
-    busyUntil: 0, attackReadyAt: 0, lastDamageDealtAt: -Infinity, lastDamagedAt: -Infinity, diedAt: null, bonuses: [], effects: [], route: [], routeProg: null, holdUntil: 0,
+    busyUntil: 0, attackReadyAt: 0, lastDamageDealtAt: -Infinity, lastDamagedAt: -Infinity, diedAt: null, bonuses: [], effects: [], route: [], routeProg: null, holdUntil: 0, post: null,
     atkMul: 1, takenMul: 1, speedMul: 1, rangeMul: 1, attackRateMul: 1, healMul: 1, rangedTakenMul: 1, firstHitMul: 1,
     rooted: false, noHeal: false, hiddenRadius: null, potion: null, prevX: r[2].x, prevY: r[2].y,
   });

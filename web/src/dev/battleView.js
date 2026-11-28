@@ -17,14 +17,14 @@ const potionsFor = (slots, strategist, kinds = {}) => slots.map((r, i) => (r ===
 const MELEE_SLOTS = ['melee', 'melee', 'melee', 'melee', 'melee', 'balance', 'balance', 'ranged', 'healer', 'healer'];
 export const DEMO_MINE = {
   slots: MELEE_SLOTS, formation: presetFormation('gyorin'), general: 5, strategist: 9,
-  schemes: [{ id: 'rakuseki', slots: [0, 1] }, { id: 'toki', slots: [6, 8] }],
+  schemes: [{ id: 'rakuseki', slots: [0, 1], at: { dx: 0, dy: 24 } }, { id: 'toki', slots: [6, 8], at: { dx: 0, dy: 12 } }],
   potions: potionsFor(MELEE_SLOTS, 9),
 };
 // 相手の軍：遠距離が多く、火計を使う
 const RANGED_SLOTS = ['ranged', 'ranged', 'ranged', 'ranged', 'balance', 'balance', 'melee', 'melee', 'healer', 'healer'];
 export const DEMO_ENEMY = {
   slots: RANGED_SLOTS, formation: presetFormation('kakuyoku'), general: 4, strategist: 9,
-  schemes: [{ id: 'kakei', slots: [0, 1, 2] }],
+  schemes: [{ id: 'kakei', slots: [0, 1, 2], at: { dx: 0, dy: 22 } }],
   potions: potionsFor(RANGED_SLOTS, 9, { 8: 'poison' }),
 };
 

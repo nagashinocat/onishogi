@@ -15,6 +15,7 @@ import { SCHEMES } from '../../../src/sim/schemes.js';
 import { POTIONS, ROLES, TIME_LIMIT_TICKS } from '../../../src/sim/constants.js';
 import { FORMATION_AREA } from '../../../src/sim/formations.js';
 import { FIELD, snapOrder } from './coords.js';
+import { DEFAULT_SCHEME_AT } from './strategyModel.js';
 
 const VERSION = 1;
 export const NAME_MAX = 12;
@@ -225,7 +226,8 @@ function readArmy(r) {
     const m = r.get(4);
     const ss = [];
     for (let j = 0; j < m; j++) ss.push(r.get(4));
-    schemes.push({ id, slots: ss });
+    // 仕掛ける場所はまだ作戦コードに入らない（計画6の Task 4 で形式の版を上げて入れる）。それまでは既定の場所
+    schemes.push({ id, slots: ss, at: { ...DEFAULT_SCHEME_AT } });
   }
   return {
     slots, formation: { name: formationName, offsets }, general,

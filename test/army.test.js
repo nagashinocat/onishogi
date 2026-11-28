@@ -17,20 +17,20 @@ test('将と軍師が同じ鬼は不可', () => assert.ok(validateArmy({ ...ok, 
 test('火計は弓ちょうど3人', () => {
   const s = ['ranged','ranged','ranged','ranged', ...Array(6).fill('melee')];
   const base = { ...ok, slots: s, general: 4, strategist: 5 };
-  assert.ok(validateArmy({ ...base, schemes: [{ id: 'kakei', slots: [0,1,2] }] }).ok);
-  assert.ok(validateArmy({ ...base, schemes: [{ id: 'kakei', slots: [0,1] }] }).errors.includes('scheme-requirement'));
-  assert.ok(validateArmy({ ...base, schemes: [{ id: 'kakei', slots: [0,1,6] }] }).errors.includes('scheme-requirement'));
-  assert.ok(validateArmy({ ...base, schemes: [{ id: 'nazo', slots: [0,1,2] }] }).errors.includes('scheme-requirement'));
+  assert.ok(validateArmy({ ...base, schemes: [{ id: 'kakei', slots: [0,1,2], at: { dx: 0, dy: 20 } }] }).ok);
+  assert.ok(validateArmy({ ...base, schemes: [{ id: 'kakei', slots: [0,1], at: { dx: 0, dy: 20 } }] }).errors.includes('scheme-requirement'));
+  assert.ok(validateArmy({ ...base, schemes: [{ id: 'kakei', slots: [0,1,6], at: { dx: 0, dy: 20 } }] }).errors.includes('scheme-requirement'));
+  assert.ok(validateArmy({ ...base, schemes: [{ id: 'nazo', slots: [0,1,2], at: { dx: 0, dy: 20 } }] }).errors.includes('scheme-requirement'));
 });
 test('1体が2つの計略に入るのは不可', () => {
   const s = [...Array(4).fill('melee'), ...Array(6).fill('balance')];
   const a = { ...ok, slots: s, general: 4, strategist: 5,
-    schemes: [{ id: 'rakuseki', slots: [0,1] }, { id: 'rakuseki', slots: [1,2] }] };
+    schemes: [{ id: 'rakuseki', slots: [0,1], at: { dx: 0, dy: 20 } }, { id: 'rakuseki', slots: [1,2], at: { dx: 0, dy: 20 } }] };
   assert.ok(validateArmy(a).errors.includes('slot-in-two-schemes'));
 });
 test('軍師は計略に入れない', () => {
   const s = [...Array(4).fill('melee'), ...Array(6).fill('balance')];
-  const a = { ...ok, slots: s, general: 4, strategist: 0, schemes: [{ id: 'rakuseki', slots: [0,1] }] };
+  const a = { ...ok, slots: s, general: 4, strategist: 0, schemes: [{ id: 'rakuseki', slots: [0,1], at: { dx: 0, dy: 20 } }] };
   assert.ok(validateArmy(a).errors.includes('strategist-in-scheme'));
 });
 test('自作陣形：配置エリアの外や重なりは不可、名前は1〜12文字', () => {
@@ -42,7 +42,7 @@ test('自作陣形：配置エリアの外や重なりは不可、名前は1〜1
   assert.ok(validateArmy({ ...ok, formation: { name: '猫の陣', offsets: f.offsets } }).ok);
 });
 test('軍師なしで計略は不可', () => {
-  const a = { ...ok, schemes: [{ id: 'rakuseki', slots: [1,2] }] };
+  const a = { ...ok, schemes: [{ id: 'rakuseki', slots: [1,2], at: { dx: 0, dy: 20 } }] };
   assert.ok(validateArmy(a).errors.includes('schemes-without-strategist'));
 });
 test('presetFormation は深いコピー', () => {
@@ -73,7 +73,7 @@ test('軍師の番号が不正なら bad-strategist（null は軍師なし）', 
 test('プロトタイプ名の計略idは throw せず scheme-requirement', () => {
   const base = { ...ok, strategist: 5 };
   for (const id of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) {
-    const r = validateArmy({ ...base, schemes: [{ id, slots: [0, 1] }] });
+    const r = validateArmy({ ...base, schemes: [{ id, slots: [0, 1], at: { dx: 0, dy: 20 } }] });
     assert.ok(r.errors.includes('scheme-requirement'), id);
   }
 });
@@ -111,7 +111,7 @@ test('形の崩れた軍は throw せず既存のコードを返す', () => {
 
 test('同じ計略の中で同じ鬼を2回使うのは slot-repeated-in-scheme', () => {
   const s = [...Array(4).fill('melee'), ...Array(6).fill('balance')];
-  const a = { ...ok, slots: s, general: 4, strategist: 5, schemes: [{ id: 'rakuseki', slots: [0, 0] }] };
+  const a = { ...ok, slots: s, general: 4, strategist: 5, schemes: [{ id: 'rakuseki', slots: [0, 0], at: { dx: 0, dy: 20 } }] };
   const r = validateArmy(a);
   assert.ok(r.errors.includes('slot-repeated-in-scheme'), String(r.errors));
   assert.ok(!r.errors.includes('slot-in-two-schemes'), String(r.errors));
@@ -177,9 +177,9 @@ test('slotsMatchReq：薬つきの必要条件とany', async () => {
 });
 
 test('同じ計略を2つ入れるのは不可（duplicate-scheme）', () => {
-  const a = { ...ok, general: 4, strategist: 9, schemes: [{ id: 'rakuseki', slots: [0, 1] }, { id: 'rakuseki', slots: [2, 3] }] };
+  const a = { ...ok, general: 4, strategist: 9, schemes: [{ id: 'rakuseki', slots: [0, 1], at: { dx: 0, dy: 20 } }, { id: 'rakuseki', slots: [2, 3], at: { dx: 0, dy: 20 } }] };
   const r = validateArmy(a);
   assert.equal(r.ok, false);
   assert.deepEqual(r.errors, ['duplicate-scheme']);
-  assert.ok(validateArmy({ ...a, schemes: [{ id: 'rakuseki', slots: [0, 1] }, { id: 'kishuu', slots: [2, 3] }] }).ok);
+  assert.ok(validateArmy({ ...a, schemes: [{ id: 'rakuseki', slots: [0, 1], at: { dx: 0, dy: 20 } }, { id: 'kishuu', slots: [2, 3], at: { dx: 0, dy: 20 } }] }).ok);
 });

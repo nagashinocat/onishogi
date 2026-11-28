@@ -126,7 +126,7 @@ function script(sc, models, query) {
   const redSlots = ['melee', 'melee', 'melee', 'melee', 'melee', 'melee', 'balance', 'ranged', 'healer', 'healer'];
   const red = {
     slots: redSlots, formation: presetFormation('gyorin'), general: 6, strategist: 9,
-    schemes: [{ id: 'rakuseki', slots: [0, 1] }, { id: 'toki', slots: [6, 8] }],
+    schemes: [{ id: 'rakuseki', slots: [0, 1], at: { dx: 0, dy: 19 } }, { id: 'toki', slots: [6, 8], at: { dx: 0, dy: 12 } }],
     potions: redSlots.map((r, i) => (r === 'healer' && i !== 9 ? 'heal' : null)),
   };
   const blue = army({ formation: presetFormation('houen') });

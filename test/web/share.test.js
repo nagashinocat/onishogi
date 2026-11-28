@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   encodeChallenge, decodeChallenge, challengeLink, payloadFromText, MAP_CODES, SCHEME_CODES, NAME_MAX,
 } from '../../web/src/game/share.js';
-import { newArmy, defaultOpponent, setStrategist, toggleSchemeSlot, moveSlot } from '../../web/src/game/strategyModel.js';
+import { newArmy, defaultOpponent, setStrategist, toggleSchemeSlot, moveSlot, DEFAULT_SCHEME_AT } from '../../web/src/game/strategyModel.js';
 import { STAGES } from '../../web/src/game/stages.js';
 import { snapOrder } from '../../web/src/game/coords.js';
 import { MAPS } from '../../src/sim/maps.js';
@@ -11,6 +11,9 @@ import { SCHEMES } from '../../src/sim/schemes.js';
 import { ultimateRole } from '../../src/sim/ultimates.js';
 
 const ALPHABET = /^[A-Za-z0-9]+$/;
+
+// 仕掛ける場所（at）はまだ作戦コードに入らず、読むと既定の場所になる（計画6の Task 4 で形式の版を上げて入れる）
+const atDefault = (army) => ({ ...army, schemes: army.schemes.map((s) => ({ ...s, at: { ...DEFAULT_SCHEME_AT } })) });
 
 // 計略2つ・軍師・必殺技（近接5体）のある軍
 function richArmy() {
@@ -62,7 +65,7 @@ test('encode して decode すると元に戻る（指示の種類すべて）',
     const s = encodeChallenge(c);
     const d = decodeChallenge(s);
     assert.equal(d.ok, true, d.error);
-    assert.deepEqual(d.challenge, c);
+    assert.deepEqual(d.challenge, { ...c, army: atDefault(c.army) });
   }
 });
 
@@ -74,7 +77,7 @@ test('5つのステージの軍と台本も戻る', () => {
     // 台本の座標は 1/256 m の格子に丸まる（シミュレーションも同じ丸めをする）
     const snapped = c.orders.map((o) => (o.kind === 'ultimate' ? o : { ...o, ...snapOrder(o.x, o.y) }));
     assert.deepEqual(d.challenge.orders, snapped);
-    assert.deepEqual(d.challenge.army, c.army);
+    assert.deepEqual(d.challenge.army, atDefault(c.army));
   }
 });
 

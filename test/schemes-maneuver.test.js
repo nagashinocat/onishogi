@@ -4,16 +4,17 @@ import { SCHEMES, applySchemeOrder } from '../src/sim/schemes.js';
 import { createBattle, stepBattle } from '../src/sim/battle.js';
 import { presetFormation } from '../src/sim/formations.js';
 import { FORTS } from '../src/sim/maps.js';
-import { withPotions } from './helpers.js';
-import { ROLE_STATS } from '../src/sim/constants.js';
+import { atOf, placeAt, withPotions } from './helpers.js';
+import { ROLE_STATS, TIME_LIMIT_TICKS } from '../src/sim/constants.js';
 
 const army = (schemes) => withPotions({
   slots: ['melee', 'melee', 'melee', 'melee', 'balance', 'balance', 'ranged', 'ranged', 'healer', 'melee'],
   formation: presetFormation('gyorin'), general: 4, strategist: 9, schemes,
 });
 // 計略だけを確かめるので、陣形ボーナスは外す
-const mk = (id, slots, mapId = 'heigen') => {
-  const b = createBattle({ seed: 3, mapId, red: army([{ id, slots }]), blue: army([{ id, slots }]) });
+// at：仕掛ける場所（省略時は戦場のまん中）
+const mk = (id, slots, mapId = 'heigen', at = atOf(10, 20)) => {
+  const b = createBattle({ seed: 3, mapId, red: army([{ id, slots, at }]), blue: army([{ id, slots, at }]) });
   b.formationBonuses = { red: [], blue: [] };
   return b;
 };
@@ -22,7 +23,11 @@ const blue = (b, slot) => b.units.find((u) => u.team === 'blue' && u.slot === sl
 // 敵の動きと攻撃を止める（試験用）
 const freezeBlue = (b) => { for (const u of b.units) if (u.team === 'blue') u.busyUntil = 1e9; };
 const freezeOthers = (b, slots) => { for (const u of b.units) if (u.team === 'red' && !slots.includes(u.slot)) u.busyUntil = 1e9; };
-const cast = (b, team, x, y) => stepBattle(b, { [team]: [{ tick: b.tick, kind: 'scheme', scheme: 0, x, y }] });
+// 仕掛けた場所を (x, y) に置きかえてから発動する（場所の決め方は test/schemes-placed.test.js で確かめる）
+const cast = (b, team, x, y) => {
+  placeAt(b, team, 0, x, y);
+  return stepBattle(b, { [team]: [{ tick: b.tick, kind: 'scheme', scheme: 0 }] });
+};
 const run = (b, n) => { for (let i = 0; i < n && !b.result; i++) stepBattle(b, {}); };
 
 test('SCHEMES：動きの計略の表の値', () => {
@@ -98,7 +103,8 @@ test('伏兵：指示の地点へ行って、隠れて待つ。3m先の敵から
   freezeOthers(b, [0, 1, 9]);
   cast(b, 'red', 10, 12);
   let t = 0;
-  while (!(red(b, 0).holdUntil > 0) && t++ < 600) stepBattle(b, {});
+  // 持ち場を離れたあと（発動後）、伏兵として待ちはじめるまで
+  while (!(red(b, 0).holdUntil > 0 && !red(b, 0).post) && t++ < 600) stepBattle(b, {});
   const u = red(b, 0);
   assert.ok(u.holdUntil > 0);
   assert.equal(u.holdUntil, b.tick - 1 + 600);
@@ -128,7 +134,8 @@ test('伏兵：森の中なら hidden 1。時間(600刻み)が来たら待ちは
   freezeOthers(b, [0, 1, 9]);
   cast(b, 'red', 10, 17);
   let t = 0;
-  while (!(red(b, 0).holdUntil > 0) && t++ < 600) stepBattle(b, {});
+  // 持ち場を離れたあと（発動後）、伏兵として待ちはじめるまで
+  while (!(red(b, 0).holdUntil > 0 && !red(b, 0).post) && t++ < 600) stepBattle(b, {});
   const u = red(b, 0);
   run(b, 3);
   assert.equal(u.hiddenRadius, 1);
@@ -142,6 +149,7 @@ test('伏兵：通れない地点へ向かう route は、40刻み進めなけ�
   const b = mk('fukuhei', [0, 1], 'tanimichi');
   freezeBlue(b);
   freezeOthers(b, [0, 1, 9]);
+  // 試験用：壁の中の点を（寄せずに）そのまま置く。ふつうは schemePlace が通れる点へ寄せる
   cast(b, 'red', 3, 20);
   run(b, 21);
   assert.equal(red(b, 0).route.length, 1);
@@ -194,7 +202,7 @@ const cases = [
 ];
 for (const [id, slots, mapId, x, y] of cases) {
   test(`鏡写し：${id} を両チームが点対称に使う（${mapId} ${x},${y}）`, () => {
-    const b = mk(id, slots, mapId);
+    const b = mk(id, slots, mapId, atOf(x, y));
     // 敵を川へ引き込むため、少し進めてから使う
     for (let i = 0; i < 700 && !b.result; i++) {
       const o = i === 60 || (id === 'kishuu' && i === 0) || (id === 'fukuhei' && i === 0)
@@ -246,7 +254,7 @@ for (const team of ['red', 'blue']) {
 
 test('奇襲：鏡写しの同時使用（谷道、左右の端）でも毎刻み点対称', () => {
   for (const x of [5, 15]) {
-    const b = mk('kishuu', [0, 1], 'tanimichi');
+    const b = mk('kishuu', [0, 1], 'tanimichi', atOf(x, 10));
     for (let i = 0; i < 600 && !b.result; i++) {
       const o = i === 0 ? { kind: 'scheme', scheme: 0, tick: 0 } : null;
       stepBattle(b, o ? { red: [{ ...o, x, y: 10 }], blue: [{ ...o, x: 20 - x, y: 30 }] } : {});
@@ -283,6 +291,7 @@ test('伏兵：指示の点が飛ばされたら（たどり着けない）待�
   const b = mk('fukuhei', [0, 1], 'tanimichi');
   freezeBlue(b);
   freezeOthers(b, [0, 1, 9]);
+  // 試験用：壁の中の点を（寄せずに）そのまま置く。ふつうは schemePlace が通れる点へ寄せる
   cast(b, 'red', 3, 20);
   const u = red(b, 0);
   let t = 0;
@@ -299,7 +308,9 @@ test('createBattle / spawnArmy：maneuvers・holdUntil・routeProg は最初か�
   const b = mk('kishuu', [0, 1]);
   assert.deepEqual(b.maneuvers, []);
   for (const u of b.units) {
-    assert.equal(u.holdUntil, 0);
+    // 計略の担当（slot 0・1）は持ち場で待つので、holdUntil は試合の終わりまで
+    assert.equal(u.holdUntil, u.post ? TIME_LIMIT_TICKS : 0);
+    assert.equal(!!u.post, u.slot === 0 || u.slot === 1);
     assert.equal(u.routeProg, null);
   }
 });

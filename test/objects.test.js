@@ -8,7 +8,7 @@ import { moveToward, knockback, separate } from '../src/sim/movement.js';
 import { objectBlocks, placeObject, tickObjects } from '../src/sim/objects.js';
 import { createBattle, stepBattle } from '../src/sim/battle.js';
 import { presetFormation } from '../src/sim/formations.js';
-import { withPotions } from './helpers.js';
+import { atOf, withPotions } from './helpers.js';
 
 let nextId = 0;
 const mk = (role, team, slot, x, y, o = {}) => {
@@ -258,7 +258,7 @@ const army = (over = {}) => withPotions({
 });
 
 test('谷道を逆茂木でふさぐと、敵は柵を壊して3600刻み以内に抜ける', () => {
-  const red = army({ schemes: [{ id: 'sakamogi', slots: [3, 4, 5] }] });
+  const red = army({ schemes: [{ id: 'sakamogi', slots: [3, 4, 5], at: atOf(10, 20) }] });
   const blue = army();
   const b = createBattle({ seed: 3, mapId: 'tanimichi', red, blue });
   let placedAt = null;
@@ -285,7 +285,7 @@ test('両チームが点対称に柵・罠・影武者を置いても、毎刻�
   const mixedArmy = withPotions({
     slots: ['balance', 'balance', 'melee', 'balance', 'balance', 'balance', 'ranged', 'ranged', 'melee', 'ranged'],
     formation: presetFormation('gyorin'), general: 2, strategist: 9,
-    schemes: [{ id: 'sakamogi', slots: [3, 4, 5] }, { id: 'otoshiana', slots: [0, 1] }, { id: 'kagemusha', slots: [8] }],
+    schemes: [{ id: 'sakamogi', slots: [3, 4, 5], at: atOf(9.5, 21) }, { id: 'otoshiana', slots: [0, 1], at: atOf(10.5, 17.25) }, { id: 'kagemusha', slots: [8], at: atOf(8, 22) }],
   });
   for (const mapId of ['heigen', 'tanimichi', 'mori']) {
     const b = createBattle({ seed: 5, mapId, red: mixedArmy, blue: mixedArmy });
@@ -323,7 +323,7 @@ test('爆ぜる柵と落とし穴が同じ刻みに点対称で壊れ・発動�
   const a = withPotions({
     slots: ['balance', 'balance', 'balance', 'healer', 'melee', 'balance', 'balance', 'melee', 'ranged', 'ranged'],
     formation: presetFormation('gyorin'), general: 4, strategist: 9,
-    schemes: [{ id: 'hazeru', slots: [0, 1, 2, 3] }, { id: 'otoshiana', slots: [5, 6] }, { id: 'kagemusha', slots: [7] }],
+    schemes: [{ id: 'hazeru', slots: [0, 1, 2, 3], at: atOf(10, 19.5) }, { id: 'otoshiana', slots: [5, 6], at: atOf(9, 21) }, { id: 'kagemusha', slots: [7], at: atOf(10, 16) }],
   });
   a.potions[3] = 'bomb';
   for (const mapId of ['heigen', 'tanimichi', 'mori', 'kawa']) {

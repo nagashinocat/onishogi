@@ -22,6 +22,8 @@ const ERRORS = {
   'schemes-without-strategist': '計略を使うには軍師が必要です',
   'bad-potions': '薬の割り当てが正しくありません',
   'bad-stances': '動きの優先の設定が正しくありません',
+  'scheme-no-place': '計略を仕掛ける場所が決まっていません',
+  'scheme-bad-place': '計略を仕掛ける場所が戦場の外です',
   'too-many-poison': '毒は1体までです',
   'too-many-bomb': '火薬は1体までです',
   'duplicate-scheme': '同じ計略は2つ入れられません',

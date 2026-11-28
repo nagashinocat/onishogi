@@ -156,7 +156,7 @@ test('availableSchemes：いまの編成で組める計略だけ', () => {
 test('toggleSchemeSlot：割り振って足りないものを日本語で返し、そろえば通る', () => {
   let a = setStrategist(newArmy(), 8);
   a = toggleSchemeSlot(a, 'toki', 3); // バランス
-  assert.deepEqual(a.schemes, [{ id: 'toki', slots: [3] }]);
+  assert.deepEqual(a.schemes, [{ id: 'toki', slots: [3], at: { dx: 0, dy: 20 } }]);
   assert.deepEqual(schemeMissing(a, 'toki'), ['回復の薬師1']);
   assert.ok(summary(a).errors.includes('計略に必要な鬼がそろっていません'));
   // 足りないものに合わない鬼（近接）は入らない
@@ -178,7 +178,7 @@ test('toggleSchemeSlot：ほかの計略の鬼は移る', () => {
   a = toggleSchemeSlot(a, 'rakuseki', 0);
   a = toggleSchemeSlot(a, 'rakuseki', 1);
   a = toggleSchemeSlot(a, 'kishuu', 1);
-  assert.deepEqual(a.schemes, [{ id: 'rakuseki', slots: [0] }, { id: 'kishuu', slots: [1] }]);
+  assert.deepEqual(a.schemes, [{ id: 'rakuseki', slots: [0], at: { dx: 0, dy: 20 } }, { id: 'kishuu', slots: [1], at: { dx: 0, dy: 20 } }]);
 });
 
 test('計略があって軍師がいないとエラー', () => {
@@ -210,7 +210,7 @@ test('最後の鬼を外すと計略そのものがなくなる（空の計略�
   // ほかの計略へ移って空になったときも消える
   a = toggleSchemeSlot(a, 'rakuseki', 0);
   a = toggleSchemeSlot(a, 'kishuu', 0);
-  assert.deepEqual(a.schemes, [{ id: 'kishuu', slots: [0] }]);
+  assert.deepEqual(a.schemes, [{ id: 'kishuu', slots: [0], at: { dx: 0, dy: 20 } }]);
 });
 
 test('薬で数える計略（爆弾投擲）：火薬の薬師がいるときだけ組めて、回復の薬師は入らない', () => {
@@ -234,7 +234,7 @@ test('影武者（any 1）：どの鬼でも1体だけ', () => {
   a = toggleSchemeSlot(a, 'kagemusha', 4); // 将でもよい
   assert.deepEqual(schemeMissing(a, 'kagemusha'), []);
   a = toggleSchemeSlot(a, 'kagemusha', 2); // 2体目は入らない
-  assert.deepEqual(a.schemes, [{ id: 'kagemusha', slots: [4] }]);
+  assert.deepEqual(a.schemes, [{ id: 'kagemusha', slots: [4], at: { dx: 0, dy: 20 } }]);
   assert.deepEqual(summary(a).errors, []);
 });
 
@@ -244,9 +244,9 @@ test('setStrategist はその鬼を計略から外し、空になった計略は
   a = toggleSchemeSlot(a, 'rakuseki', 1);
   a = toggleSchemeSlot(a, 'kagemusha', 2);
   a = setStrategist(a, 1);
-  assert.deepEqual(a.schemes, [{ id: 'rakuseki', slots: [0] }, { id: 'kagemusha', slots: [2] }]);
+  assert.deepEqual(a.schemes, [{ id: 'rakuseki', slots: [0], at: { dx: 0, dy: 20 } }, { id: 'kagemusha', slots: [2], at: { dx: 0, dy: 20 } }]);
   a = setStrategist(a, 2);
-  assert.deepEqual(a.schemes, [{ id: 'rakuseki', slots: [0] }]);
+  assert.deepEqual(a.schemes, [{ id: 'rakuseki', slots: [0], at: { dx: 0, dy: 20 } }]);
 });
 
 test('計略の鍵の名前は text.js から', async () => {

@@ -2,6 +2,7 @@
 //
 // UI が「敵の」ユニット・軍について読んではいけない項目（将がどれか、隠れた計略がどこかが分かってしまう）：
 //   - unit.isGeneral、unit.bonuses（将ボーナス）、unit.hiddenRadius、unit.route、unit.holdUntil、unit.routeProg
+//   - unit.post（仕掛ける計略の持ち場で待つ鬼）、battle.schemePlaces[敵]・battle.armies[敵].schemes[i].at（仕掛けた場所）
 //   - unit.effects と倍率（atkMul など）：陣形ボーナスの効果は将だけが持つものがある
 //     （source 'fb:preset:engetsu' の taken は将だけ。'fb:phalanx' / 'fb:teppeki' の who:'first' は slots[0] の鬼で、将のことがある）
 //   - battle.firstStrike.unitId（一番槍が将のことがある）

@@ -11,7 +11,7 @@ const army = (over = {}) => ({
   formation: presetFormation('gyorin'),
   general: 5,
   strategist: 9,
-  schemes: [{ id: 'rakuseki', slots: [0, 1] }, { id: 'toki', slots: [6, 8] }],
+  schemes: [{ id: 'rakuseki', slots: [0, 1], at: { dx: 0, dy: 20 } }, { id: 'toki', slots: [6, 8], at: { dx: 0, dy: 20 } }],
   potions: SLOTS.map((r, i) => (r === 'healer' && i !== 9 ? 'heal' : null)),
   ...over,
 });
@@ -158,7 +158,7 @@ test('controlsState：相手の将やボーナスは出さない', () => {
 });
 
 test('controlsState：計略は自軍のものだけ。使用済み・軍師が倒れた・使う鬼が倒れたら使えない', () => {
-  const loop = createBattleLoop({ setup: setup({ blue: army({ schemes: [{ id: 'kagemusha', slots: [3] }] }) }), myTeam: 'red' });
+  const loop = createBattleLoop({ setup: setup({ blue: army({ schemes: [{ id: 'kagemusha', slots: [3], at: { dx: 0, dy: 20 } }] }) }), myTeam: 'red' });
   const mine = (slot) => loop.battle.units.find((u) => u.team === 'red' && u.slot === slot);
   let c = controlsState(loop.battle, 'red');
   assert.deepEqual(c.schemes.map((s) => [s.index, s.id, s.name, s.enabled, s.needsTarget]), [
@@ -183,7 +183,7 @@ test('controlsState：計略は自軍のものだけ。使用済み・軍師が�
 
 test('controlsState：水攻めは川の戦場でしか使えない', () => {
   const S = ['melee', 'melee', 'melee', 'melee', 'balance', 'balance', 'ranged', 'ranged', 'healer', 'healer'];
-  const a = army({ slots: S, general: 4, strategist: 9, schemes: [{ id: 'mizuzeme', slots: [0, 1, 2] }], potions: S.map((r, i) => (r === 'healer' && i !== 9 ? 'heal' : null)) });
+  const a = army({ slots: S, general: 4, strategist: 9, schemes: [{ id: 'mizuzeme', slots: [0, 1, 2], at: { dx: 0, dy: 20 } }], potions: S.map((r, i) => (r === 'healer' && i !== 9 ? 'heal' : null)) });
   const off = createBattleLoop({ setup: setup({ red: a }), myTeam: 'red' });
   assert.equal(controlsState(off.battle, 'red').schemes[0].enabled, false);
   const on = createBattleLoop({ setup: setup({ red: a, mapId: 'kawa' }), myTeam: 'red' });
@@ -216,7 +216,7 @@ test('必殺技の使用済みは計略とちがう言葉で出す', async () =>
 
 test('step は相手の軍から見せてよい出来事だけを shown に入れる（秘密の計略は場所なし、敵の罠は出さない）', async () => {
   const { visibleEnemyIds } = await import('../../src/sim/visibility.js');
-  const trapArmy = army({ schemes: [{ id: 'otoshiana', slots: [5, 6] }] });
+  const trapArmy = army({ schemes: [{ id: 'otoshiana', slots: [5, 6], at: { dx: 0, dy: 20 } }] });
   for (const myTeam of ['red', 'blue']) {
     const enemy = myTeam === 'red' ? 'blue' : 'red';
     const cpu = scriptCpu([{ tick: 2, kind: 'scheme', scheme: 0, x: 10, y: 20 }]);
