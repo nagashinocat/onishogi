@@ -5,6 +5,7 @@
 //   node tools/screenshot.mjs --looks [maps]   # 戦場の見た目：look-<map>.png / look-<map>-blue.png（重ねの文字なし・戦闘中）
 //   node tools/screenshot.mjs --battle         # 戦闘画面（デモの軍）：battle-red / battle-blue / battle-start / battle-takadai-blue
 //   node tools/screenshot.mjs --strategy       # 作戦画面：strategy-default / -sheet / -assign / -error
+//   node tools/screenshot.mjs --festival       # 計画9 Task 1：festival-start-390 / -375 / -430（スタートの絵）、festival-menu、festival-stages（其の一・二をクリア済み）
 //   node tools/screenshot.mjs --menu           # タイトルとステージ選択：title / stages（其の一・二をクリア済みで）
 //   node tools/screenshot.mjs --result         # 結果と挑戦状：result-win / -lose / -challenge / -sender、challenge-intro / -broken / -code / -make
 //   node tools/screenshot.mjs --cards          # カード・図鑑・見つける楽しみ：cards-*.png
@@ -513,6 +514,18 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       console.log('saved', f);
       await page.close();
     });
+  } else if (mode === '--festival') {
+    const shots = [
+      ['view=start', 'festival-start-390', { width: 390, height: 844 }],
+      ['view=start', 'festival-start-375', { width: 375, height: 667 }],
+      ['view=start', 'festival-start-430', { width: 430, height: 932 }],
+      ['view=title', 'festival-menu', { width: 390, height: 844 }],
+      ['view=stages&clear=s1,s2', 'festival-stages', { width: 390, height: 844 }],
+    ];
+    await withBrowser(async ({ url, browser }) => {
+      for (const [q, name, v] of shots) await shoot(browser, url, q, resolve(outDir, `${name}.png`), { ...v, deviceScaleFactor: name.includes('start') ? 1 : 2 }); // 絵は元が 941px なので1倍で十分
+    });
+    await shrink(shots.map(([, name]) => resolve(outDir, `${name}.png`)));
   } else if (mode === '--menu') {
     const shots = [['view=title', 'title'], ['view=stages&clear=s1,s2', 'stages']];
     await withBrowser(async ({ url, browser }) => {

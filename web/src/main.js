@@ -1,4 +1,5 @@
 // 入口：画面を登録して、最初の画面（または開発用のルート）を出す。切り替えは router.js。
+import * as start from './screens/start.js';
 import * as title from './screens/title.js';
 import * as stageSelect from './screens/stageSelect.js';
 import * as strategy from './screens/strategy.js';
@@ -17,7 +18,7 @@ import { installSound } from './ui/soundToggle.js';
 
 loadPopFont();
 installSound(); // 音は最初のタップのあとから（engine.js）
-registerScreens({ title, stageSelect, strategy, battle, result, challenge, howto, zukan });
+registerScreens({ start, title, stageSelect, strategy, battle, result, challenge, howto, zukan });
 export { showScreen, currentScreen };
 
 const query = new URLSearchParams(globalThis.location?.search ?? '');
@@ -39,6 +40,9 @@ if (import.meta.env.DEV && query.get('view') === 'scene') {
 } else if (import.meta.env.DEV && query.get('view') === 'strategy') {
   // 開発用：作戦画面をすぐ開く（&map=...&team=blue&bad=1）
   import('./dev/strategyView.js').then((m) => m.mount(query));
+} else if (import.meta.env.DEV && query.get('view') === 'start') {
+  // 開発用：スタートの絵
+  showScreen('start', devReady());
 } else if (import.meta.env.DEV && (query.get('view') === 'title' || query.get('view') === 'stages')) {
   // 開発用：タイトル／ステージ選択（&clear=s1,s2 でクリアの印をつけてから開く）
   import('./game/clears.js').then(({ markCleared }) => {
@@ -55,7 +59,8 @@ if (import.meta.env.DEV && query.get('view') === 'scene') {
   // 開発用：結果の画面（&kind=win|lose|sender|challenge）。戦いは画面なしで最後まで進める
   import('./dev/resultView.js').then((m) => m.mount(query));
 } else {
-  openFromHash() || showScreen('title', devReady());
+  // 最初はスタートの絵（巻物をタップでメニューへ）。挑戦状のリンクやお知らせがあるときは、絵をとばしてその画面へ
+  openFromHash() || showScreen('start', { ...devReady(), next: devReady() });
 }
 
 // 撮影用：画面ができたら window.__ready
@@ -88,7 +93,7 @@ function clearHash() {
 
 // 同じタブでリンクが変わったとき（貼りなおしなど）も開く。ただしメニューの画面にいるときだけ
 // （作戦・戦闘・結果の途中で画面を奪わない）
-const HASH_SCREENS = new Set(['title', 'stageSelect', 'challenge']);
+const HASH_SCREENS = new Set(['start', 'title', 'stageSelect', 'challenge']);
 export function onHashChange() {
   if (!HASH_SCREENS.has(currentScreen())) return false;
   return openFromHash();

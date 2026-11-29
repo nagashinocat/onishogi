@@ -1,5 +1,5 @@
 // 通しの確認（node tools/screenshot.mjs --final から呼ぶ）。
-// 本物の Chrome（390×844）で、タイトル → 遊び方 → ステージ選択 → 作戦（軍師・役職・動きの優先・計略と場所を指で決める）
+// 本物の Chrome（390×844）で、スタートの絵（巻物をタップ）→ タイトル（メニュー）→ 遊び方 → ステージ選択 → 作戦（軍師・役職・動きの優先・計略と場所を指で決める）
 // → 戦闘（計略の発動・号令・陣形技・必殺技）を3回続けて最後まで
 // → 結果 → ステージ選択、作戦リンクを作る → 試し合戦 → 作戦コード → 受け手として開く → 戦闘 → 結果、壊れたリンク・古い版のリンク、を順に進める。
 // 調べること：コンソールのエラー（favicon 以外は失敗）、戦闘の1秒あたりのコマ数、3回の戦闘のあとのメモリ、44px 未満のボタン。
@@ -78,6 +78,25 @@ export async function runFinal({ url, browser, outDir }) {
     return true;
   }
   const tapAt = async (page, x, y) => { await page.mouse.click(x, y); await sleep(120); };
+
+  // スタートの絵：巻物の当たりが画面の中にあり、まん中を押すと巻物のボタン。巻物の外を押しても何も起きない。巻物を押すとメニューへ
+  async function passStart(page, shot = null) {
+    await page.waitForSelector('.fs-start-scroll', { timeout: 30000 });
+    const st = await page.evaluate(() => {
+      const r = document.querySelector('.fs-start-scroll').getBoundingClientRect();
+      const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+      return { r: { x: r.x, y: r.y, w: r.width, h: r.height }, hit: hit?.classList.contains('fs-start-scroll') };
+    });
+    if (!(st.r.x >= 0 && st.r.y >= 0 && st.r.x + st.r.w <= VIEW.width && st.r.y + st.r.h <= VIEW.height)) errors.push(`start: scroll outside the screen ${JSON.stringify(st.r)}`);
+    if (!st.hit) errors.push('start: the middle of the scroll is not the scroll button');
+    if (shot) await save(page, shot);
+    await tapAt(page, 195, 420); // 絵のまん中（鬼のあたり）：何も起きない
+    await sleep(400);
+    if (!(await page.$('.fs-start')) || (await page.$('.tt-screen'))) errors.push('start: tapping the art outside the scroll left the start screen');
+    await click(page, '.fs-start-scroll');
+    await page.waitForSelector('.tt-screen', { timeout: 10000 });
+    if (await page.$('.fs-start')) errors.push('start: still showing after the scroll was tapped');
+  }
 
   async function rafRate(page, ms = 5000) {
     return page.evaluate((ms) => new Promise((done) => {
@@ -212,6 +231,8 @@ export async function runFinal({ url, browser, outDir }) {
   let page = await newPage('stage');
   await page.goto(url, { waitUntil: 'load' });
   await page.waitForFunction('window.__ready === true', { timeout: 30000 });
+  await passStart(page, 'start');
+  await page.waitForFunction(() => window.__title?.renderer, { timeout: 30000, polling: 100 });
   await sleep(500);
   fps.title = await rafRate(page, 3000);
   const firstTitleMem = await page.evaluate(() => ({ ...window.__title.renderer.info.memory }));
@@ -229,7 +250,7 @@ export async function runFinal({ url, browser, outDir }) {
   await click(page, '.ht-back');
   await click(page, '.menu-btn', 'ひとりで遊ぶ');
   await save(page, 'stages');
-  await click(page, '.ss-card[data-stage]');
+  await click(page, '.ss-card[data-stage="s1"]');
   await page.waitForSelector('.strategy-screen');
   await sleep(400);
   // 軍師：slot 9 のヒーラー
@@ -287,13 +308,15 @@ export async function runFinal({ url, browser, outDir }) {
   // （使い回しのモデルは前の renderer から外してあるので、新しい renderer がもう一度送れていることを確かめる）
   await click(page, '.ss-back');
   await page.waitForFunction(() => window.__title?.renderer.info.render.calls > 0, { timeout: 30000, polling: 100 });
+  if (await page.$('.fs-start')) errors.push('return: went back to the start art instead of the menu');
   const titleMem = await page.evaluate(() => ({ ...window.__title.renderer.info.memory }));
   if (!(titleMem.geometries >= firstTitleMem.geometries && titleMem.textures >= firstTitleMem.textures && titleMem.geometries > 0)) {
     errors.push(`return: title 3D memory ${JSON.stringify(titleMem)} vs first ${JSON.stringify(firstTitleMem)}`);
   }
   await save(page, 'title-return');
   await click(page, '.menu-btn', 'ひとりで遊ぶ');
-  await click(page, '.ss-card[data-stage]');
+  await page.$eval('.ss-card[data-stage="s1"]', (e) => e.scrollIntoView({ block: 'center' }));
+  await click(page, '.ss-card[data-stage="s1"]');
   await page.waitForSelector('.strategy-screen');
   await click(page, '.st-go');
   await page.waitForFunction(() => window.__battle && !document.querySelector('.bt-loading') && window.__battle.renderer.info.render.calls > 0, { timeout: 60000, polling: 100 });
@@ -311,6 +334,7 @@ export async function runFinal({ url, browser, outDir }) {
   page = await newPage('sender');
   await page.goto(url, { waitUntil: 'load' });
   await page.waitForFunction('window.__ready === true', { timeout: 30000 });
+  await passStart(page);
   await click(page, '.menu-btn', '作戦コードで対戦');
   await save(page, 'code-sheet');
   await click(page, '.menu-btn', '作戦リンクを作る');
@@ -333,6 +357,7 @@ export async function runFinal({ url, browser, outDir }) {
   await page.goto(`${url}#c-${code}`, { waitUntil: 'load' });
   await page.waitForFunction('window.__ready === true', { timeout: 30000 });
   await save(page, 'challenge-intro');
+  if (await page.$('.fs-start')) errors.push('receiver: start art shown instead of the challenge');
   await click(page, '.menu-btn', '作戦を立てる');
   await page.waitForSelector('.strategy-screen.team-blue, .strategy-screen');
   await save(page, 'strategy-blue');
@@ -367,6 +392,8 @@ export async function runFinal({ url, browser, outDir }) {
   await page.waitForFunction('window.__ready === true', { timeout: 30000 });
   const notice = await page.$eval('.tt-notice', (e) => e.textContent).catch(() => null);
   if (notice !== 'リンクが壊れています') errors.push(`broken link: notice ${notice}`);
+  // お知らせがあるときはスタートの絵をとばして、お知らせつきのメニューへ
+  if (await page.$('.fs-start')) errors.push('broken link: start art shown instead of the menu with the notice');
   // お知らせがロゴの文字と重ならない
   const overlap = await page.evaluate(() => {
     const a = document.querySelector('.tt-notice')?.getBoundingClientRect();
@@ -383,6 +410,7 @@ export async function runFinal({ url, browser, outDir }) {
   await page.waitForFunction('window.__ready === true', { timeout: 30000 });
   const oldNotice = await page.$eval('.tt-notice', (e) => e.textContent).catch(() => null);
   if (oldNotice !== '古い作戦コードです') errors.push(`old link: notice ${oldNotice}`);
+  if (await page.$('.fs-start')) errors.push('old link: start art shown instead of the menu with the notice');
   await page.close();
 
   console.log('\n===== final e2e =====');

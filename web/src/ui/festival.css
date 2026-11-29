@@ -1,0 +1,198 @@
+/* =====================================================================
+   和の祭り風デザインの決まり（仕様 19章。スタート画面の絵 docs/design/start-screen.png に合わせる）
+   ほかの画面はこのファイルの変数とクラスを使う（menu.css のあとに読む）。
+
+   変数（:root）
+     --fs-red / --fs-red-deep / --fs-red-light   朱の赤（のぼり・巻物の軸）
+     --fs-gold / --fs-gold-light / --fs-gold-deep 金（ふち・飾り）
+     --fs-brown / --fs-brown-deep                こげ茶（字・ふち取り）
+     --fs-washi / --fs-washi-deep                和紙の色（巻物・パネルの地）
+     --fs-wood / --fs-wood-light                 木の枠
+     --fs-dusk-1..3, --fs-sakura                 夕焼けの紫 → 桜色（背景）
+     --fs-plum / --fs-plum-red                   梅の花の絵（background-image に使う url()）
+
+   クラス
+     .fs-screen        画面の地：夕焼けの紫 → 桜色のグラデーション。.menu-screen と重ねて使う
+     .fs-petals        舞う花びらの入れもの（JS は ui/petals.js の mountPetals(screen)）。.fs-petal は1枚
+     .fs-btn           巻物のボタン：和紙の地、こげ茶の字、左右に赤い軸と梅（.menu-btn と重ねてよい）
+       .fs-btn.red     朱塗りののぼり風：赤の地、金のふち、和紙色の字（次に大事なボタン）
+       .fs-btn.big     大きい巻物（いちばん大事なボタン）
+       .fs-btn.plain   軸なし（狭いところ・シートの中）
+       .fs-btn-main / .fs-btn-sub   1行目（ポップ字）/ 2行目（小さい説明）。.menu-btn-main / -sub でもよい
+     .fs-panel         和紙のパネルに木の枠（.fs-panel.plain は木の枠なし・金の細いふち）
+     .fs-title         見出し：ポップ字、赤い字に金とこげ茶のふち（.fs-title.gold は金の字）
+     .fs-back          小さい「もどる」：木の札（44px 以上）
+     .fs-tag           小さい札（其の一 など）：赤い地に金のふち
+     .fs-plum-mark     梅の飾りを1つ置く（大きさは width/height で）
+     .fs-stamp         朱の丸い判（勝 など）
+     .fs-lock          錠前の印（灰色の丸）
+     .fs-notice        お知らせ：和紙に赤いふち
+   ===================================================================== */
+:root {
+  --fs-red: #d9262e;
+  --fs-red-deep: #9c141c;
+  --fs-red-light: #ff6a5c;
+  --fs-gold: #f5b623;
+  --fs-gold-light: #ffe08a;
+  --fs-gold-deep: #b9781a;
+  --fs-brown: #4a2412;
+  --fs-brown-deep: #2e140a;
+  --fs-washi: #fdf3dc;
+  --fs-washi-deep: #f1dcae;
+  --fs-wood: #8a5228;
+  --fs-wood-light: #b97a44;
+  --fs-dusk-1: #3d3a8f;
+  --fs-dusk-2: #8a5aa8;
+  --fs-dusk-3: #e391b8;
+  --fs-sakura: #ffd3e2;
+  --fs-plum: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-11 -11 22 22'%3E%3Cg fill='%23ffe08a' stroke='%23b9781a' stroke-width='1.1'%3E%3Ccircle cx='0' cy='-5.2' r='4.3'/%3E%3Ccircle cx='4.95' cy='-1.6' r='4.3'/%3E%3Ccircle cx='3.05' cy='4.2' r='4.3'/%3E%3Ccircle cx='-3.05' cy='4.2' r='4.3'/%3E%3Ccircle cx='-4.95' cy='-1.6' r='4.3'/%3E%3C/g%3E%3Ccircle r='2.6' fill='%23d9262e'/%3E%3C/svg%3E");
+  --fs-plum-red: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-11 -11 22 22'%3E%3Cg fill='%23e8333b' stroke='%234a2412' stroke-width='1.1'%3E%3Ccircle cx='0' cy='-5.2' r='4.3'/%3E%3Ccircle cx='4.95' cy='-1.6' r='4.3'/%3E%3Ccircle cx='3.05' cy='4.2' r='4.3'/%3E%3Ccircle cx='-3.05' cy='4.2' r='4.3'/%3E%3Ccircle cx='-4.95' cy='-1.6' r='4.3'/%3E%3C/g%3E%3Ccircle r='2.4' fill='%23ffe08a'/%3E%3C/svg%3E");
+}
+
+/* ---- 画面の地と花びら ---- */
+.fs-screen {
+  background:
+    radial-gradient(120% 55% at 50% 108%, #ffe3c8cc 0%, #ffe3c800 60%),
+    linear-gradient(180deg, var(--fs-dusk-1) 0%, var(--fs-dusk-2) 38%, var(--fs-dusk-3) 72%, var(--fs-sakura) 100%);
+  color: var(--fs-brown); isolation: isolate; /* 花びら（z-index:-1）を地の上・中身の下に */
+}
+.fs-petals { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: -1; }
+.fs-petal {
+  position: absolute; top: -24px; left: var(--x, 50%); width: var(--size, 11px); height: calc(var(--size, 11px) * 0.72);
+  background: radial-gradient(circle at 30% 40%, #fff6fa, #ffb7cf 70%, #f590b4);
+  border-radius: 100% 0 100% 0; opacity: 0.9; will-change: transform;
+  animation: fs-fall var(--dur, 10s) linear var(--delay, 0s) infinite;
+}
+@keyframes fs-fall {
+  0% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  25% { transform: translate3d(var(--sway), 27vh, 0) rotate(90deg); }
+  50% { transform: translate3d(0, 55vh, 0) rotate(180deg); }
+  75% { transform: translate3d(calc(var(--sway) * -1), 82vh, 0) rotate(270deg); }
+  100% { transform: translate3d(0, calc(100vh + 40px), 0) rotate(360deg); }
+}
+
+/* ---- 巻物のボタン ---- */
+.fs-btn {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  width: auto; min-height: 52px; margin: 0 20px; padding: 6px 22px;
+  background: linear-gradient(180deg, #fffaf0 0%, var(--fs-washi) 45%, var(--fs-washi-deep) 100%);
+  color: var(--fs-brown); border: 3px solid var(--fs-brown); border-radius: 8px;
+  box-shadow: inset 0 0 0 2px var(--fs-gold-light), inset 0 -4px 0 #e6c88f, 0 4px 0 var(--fs-brown-deep), 0 6px 10px #2e140a55;
+  font-size: 18px; text-shadow: none;
+}
+/* 左右の赤い軸（金の帯と梅） */
+.fs-btn::before, .fs-btn::after {
+  content: ''; position: absolute; top: -7px; bottom: -7px; width: 22px; border: 3px solid var(--fs-brown); border-radius: 9px;
+  background:
+    var(--fs-plum) center / 15px 15px no-repeat,
+    linear-gradient(180deg, var(--fs-gold) 0 6px, transparent 6px calc(100% - 6px), var(--fs-gold) calc(100% - 6px)),
+    linear-gradient(90deg, var(--fs-red-deep), var(--fs-red) 35%, var(--fs-red-light) 55%, var(--fs-red-deep));
+  box-shadow: 0 3px 0 var(--fs-brown-deep);
+}
+.fs-btn::before { left: -20px; }
+.fs-btn::after { right: -20px; }
+.fs-btn:active { transform: translateY(2px); box-shadow: inset 0 0 0 2px var(--fs-gold-light), inset 0 -4px 0 #e6c88f, 0 2px 0 var(--fs-brown-deep); }
+.fs-btn .menu-btn-sub, .fs-btn .fs-btn-sub { color: #7a4a2c; opacity: 1; font-size: 11px; }
+.fs-btn.big { min-height: 72px; font-size: 25px; letter-spacing: 0.04em; }
+.fs-btn.big::before, .fs-btn.big::after { width: 26px; top: -9px; bottom: -9px; background-size: 18px 18px, auto, auto; }
+.fs-btn.big::before { left: -23px; }
+.fs-btn.big::after { right: -23px; }
+.fs-btn.red {
+  background: linear-gradient(180deg, var(--fs-red-light) 0%, var(--fs-red) 40%, var(--fs-red-deep) 100%);
+  color: var(--fs-washi); border-color: var(--fs-brown);
+  box-shadow: inset 0 0 0 2px var(--fs-gold), inset 0 0 0 4px var(--fs-red-deep), 0 4px 0 var(--fs-brown-deep), 0 6px 10px #2e140a55;
+  -webkit-text-stroke: 0; text-shadow: 0 2px 0 var(--fs-brown);
+}
+.fs-btn.red::before, .fs-btn.red::after {
+  width: 14px; top: -5px; bottom: -5px; border-width: 2.5px;
+  background: var(--fs-plum-red) center / 11px 11px no-repeat, linear-gradient(90deg, var(--fs-gold-deep), var(--fs-gold-light) 45%, var(--fs-gold) 60%, var(--fs-gold-deep));
+}
+.fs-btn.red::before { left: -12px; }
+.fs-btn.red::after { right: -12px; }
+.fs-btn.red .menu-btn-sub, .fs-btn.red .fs-btn-sub { color: #ffe9c8; text-shadow: none; }
+.fs-btn.red:active { box-shadow: inset 0 0 0 2px var(--fs-gold), inset 0 0 0 4px var(--fs-red-deep), 0 2px 0 var(--fs-brown-deep); }
+.fs-btn.plain { margin: 0; }
+.fs-btn.plain::before, .fs-btn.plain::after { display: none; }
+.fs-btn:disabled { filter: grayscale(0.8) brightness(0.9); }
+
+/* ---- 和紙のパネルと木の枠 ---- */
+.fs-panel {
+  background:
+    radial-gradient(circle at 20% 15%, #ffffff80 0 1px, transparent 2px) 0 0 / 23px 19px,
+    radial-gradient(circle at 70% 60%, #e9d3a580 0 1px, transparent 2px) 0 0 / 31px 27px,
+    linear-gradient(180deg, #fffaf0, var(--fs-washi) 40%, var(--fs-washi-deep));
+  color: var(--fs-brown); border-radius: 10px;
+  border: 6px solid var(--fs-wood);
+  box-shadow: inset 0 0 0 2px var(--fs-gold-deep), 0 0 0 2px var(--fs-brown), 0 4px 0 2px var(--fs-brown-deep), 0 8px 18px #2e140a55;
+}
+.fs-panel.plain { border: 2px solid var(--fs-gold-deep); box-shadow: 0 3px 0 #2e140a33; }
+
+/* ---- 見出し・札・飾り ---- */
+.fs-title {
+  font-family: var(--pop-font); font-weight: 400; color: var(--fs-red);
+  -webkit-text-stroke: 5px var(--fs-brown); paint-order: stroke fill;
+  text-shadow: 0 0 0 var(--fs-gold), 0 3px 0 var(--fs-brown-deep);
+  filter: drop-shadow(0 0 1.5px var(--fs-gold-light));
+}
+.fs-title.gold { color: var(--fs-gold-light); }
+.fs-back {
+  min-height: 44px; min-width: 60px; padding: 4px 10px; font-size: 14px; font-weight: 900; border-radius: 8px;
+  background: linear-gradient(180deg, var(--fs-wood-light), var(--fs-wood)); color: var(--fs-washi);
+  border: 2.5px solid var(--fs-brown); box-shadow: inset 0 0 0 1.5px #e2a76a, 0 3px 0 var(--fs-brown-deep);
+  text-shadow: 0 1px 0 var(--fs-brown);
+}
+.fs-back:active { transform: translateY(2px); box-shadow: inset 0 0 0 1.5px #e2a76a, 0 1px 0 var(--fs-brown-deep); }
+.fs-tag {
+  display: inline-block; font-size: 11px; font-weight: 900; color: var(--fs-washi); line-height: 1.5;
+  background: linear-gradient(var(--fs-red), var(--fs-red-deep)); border: 1.5px solid var(--fs-gold); border-radius: 4px; padding: 0 7px;
+  box-shadow: 0 0 0 1.5px var(--fs-brown);
+}
+.fs-plum-mark { display: inline-block; width: 18px; height: 18px; background: var(--fs-plum-red) center / contain no-repeat; }
+.fs-stamp {
+  display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%;
+  border: 3px solid var(--fs-red); color: var(--fs-red); background: #fff8eecc; transform: rotate(-14deg);
+  font-size: 20px; font-weight: 900; font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
+  box-shadow: inset 0 0 0 2px #fff8ee, inset 0 0 0 3.5px var(--fs-red);
+}
+.fs-lock {
+  display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%;
+  background: #6d6470; border: 2px solid var(--fs-brown); font-size: 15px; box-shadow: 0 2px 0 var(--fs-brown-deep);
+}
+.fs-notice {
+  background: var(--fs-washi); color: var(--fs-red-deep); border: 3px solid var(--fs-red); border-radius: 10px;
+  box-shadow: inset 0 0 0 2px var(--fs-gold-light), 0 3px 0 var(--fs-brown-deep);
+  padding: 8px 14px; font-weight: 900; font-size: 15px; text-align: center;
+}
+
+/* 右上の音ボタン（祭りの画面では木の札の丸） */
+.fs-screen .snd-btn {
+  background: radial-gradient(circle at 40% 35%, var(--fs-washi), var(--fs-washi-deep)); border: 2.5px solid var(--fs-brown);
+  box-shadow: inset 0 0 0 2px var(--fs-gold), 0 3px 0 var(--fs-brown-deep); color: var(--fs-brown);
+}
+
+/* ---- スタート画面（スタートの絵いっぱい） ---- */
+.fs-start { position: absolute; inset: 0; overflow: hidden; background: var(--fs-dusk-1); cursor: default; }
+.fs-start-blur { position: absolute; inset: -20px; background: center / cover no-repeat; filter: blur(14px) brightness(0.8); }
+.fs-start-art { position: absolute; display: block; max-width: none; user-select: none; -webkit-user-drag: none; pointer-events: none; }
+.fs-start .fs-petals { z-index: 1; }
+.fs-start-scroll {
+  position: absolute; z-index: 2; padding: 0; margin: 0; min-height: 44px; border: 0; border-radius: 14%/40%;
+  background: transparent; color: transparent; overflow: visible; cursor: pointer;
+}
+/* 巻物がゆっくり光る（絵の上に光を重ねる） */
+.fs-start-scroll::before {
+  content: ''; position: absolute; inset: 8% 4%; border-radius: 30px;
+  background: radial-gradient(closest-side, #fff7c8aa, #ffe08a55 55%, #ffe08a00);
+  mix-blend-mode: screen; animation: fs-glow 2.4s ease-in-out infinite;
+}
+.fs-start-scroll:active { transform: scale(0.97); }
+@keyframes fs-glow { 0%, 100% { opacity: 0.15; transform: scale(0.96); } 50% { opacity: 0.9; transform: scale(1.03); } }
+.fs-start.leaving { animation: fs-leave 0.32s ease-in forwards; }
+@keyframes fs-leave { to { opacity: 0; transform: scale(1.04); } }
+.fs-start .snd-btn { display: none; } /* 絵のロゴにかかるので、音のボタンはメニューから */
+
+@media (prefers-reduced-motion: reduce) {
+  .fs-petals { display: none; }
+  .fs-start-scroll::before { animation: none; opacity: 0.5; }
+  .fs-start.leaving { animation: none; }
+}

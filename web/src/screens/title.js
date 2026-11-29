@@ -1,8 +1,11 @@
-// タイトル：ゲーム名「鬼将鬼（おにしょうぎ）」のロゴ画像、小さな3Dの鬼たち、「ひとりで遊ぶ」「作戦コードで対戦」「遊び方」「図鑑」。
+// タイトル（メニュー）：小さめのロゴ、3Dの鬼たち、「ひとりで遊ぶ」「作戦コードで対戦」「遊び方」「図鑑」。夕焼けの地に舞う花びら（festival.css）。
+// 最初に開いたときはスタートの絵（start.js）のあとにここへ来る。ほかの画面から戻るときはここ。
 // 作戦コードで対戦：作戦コード（またはリンク）を貼って挑戦状を開く／「作戦リンクを作る」。遊び方は howto の画面。
 // params: { onReady?（絵が描けたら、または描けなかったら呼ぶ）, notice?（上に出すお知らせ）, sheet?: 'code'（開発・撮影用） }
 import * as THREE from 'three';
 import '../ui/menu.css';
+import '../ui/festival.css';
+import { mountPetals } from '../ui/petals.js';
 import { popChars } from '../ui/popFont.js';
 import { showScreen } from '../router.js';
 import { getOniModels, releaseOniModelsGpu } from '../render/modelCache.js';
@@ -38,20 +41,20 @@ function mountIllustration(canvas, onDone) {
     renderer.setPixelRatio(Math.min(globalThis.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.NeutralToneMapping;
     const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xdcefd0, 1.35));
-    const sun = new THREE.DirectionalLight(0xfff1dc, 1.9);
+    scene.add(new THREE.HemisphereLight(0xfff4ee, 0xe8c0c8, 1.35));
+    const sun = new THREE.DirectionalLight(0xffe6cc, 1.9);
     sun.position.set(-3, 6, 7);
     scene.add(sun);
     const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
 
-    // 草の丘と、鬼の足もとの丸い影
+    // 夕焼けの土の丘（花びらの色をまぜた）と、鬼の足もとの丸い影
     const hillGeo = new THREE.CircleGeometry(3.9, 48).rotateX(-Math.PI / 2);
-    const hillMat = new THREE.MeshLambertMaterial({ color: 0x9fe68a });
+    const hillMat = new THREE.MeshLambertMaterial({ color: 0xc99aa2 });
     const hill = new THREE.Mesh(hillGeo, hillMat);
     hill.scale.set(1, 1, 0.55);
     scene.add(hill);
     const shadowGeo = new THREE.CircleGeometry(0.5, 24).rotateX(-Math.PI / 2);
-    const shadowMat = new THREE.MeshBasicMaterial({ color: 0x2a6030, transparent: true, opacity: 0.22, depthWrite: false });
+    const shadowMat = new THREE.MeshBasicMaterial({ color: 0x5a2a30, transparent: true, opacity: 0.22, depthWrite: false });
     disposables.push(hillGeo, hillMat, shadowGeo, shadowMat);
 
     const oni = CAST.map(([key, x, z, rot, every, phase]) => {
@@ -154,7 +157,8 @@ function openCodeSheet(screen) {
 }
 
 export function mount(root, params = {}) {
-  const screen = el('div', 'menu-screen tt-screen');
+  const screen = el('div', 'menu-screen tt-screen fs-screen');
+  mountPetals(screen, 8);
 
   const logo = el('div', 'tt-logo');
   const logoImg = el('img', 'tt-logo-img');
@@ -165,6 +169,9 @@ export function mount(root, params = {}) {
   logo.append(h1, logoImg, el('div', 'tt-tag', '10体の鬼と、陣形と、計略と。'));
 
   const art = el('div', 'tt-art');
+  const castle = el('div', 'tt-castle'); // 鬼たちのうしろに、夕焼けのお城（スタートの絵から切りぬき）
+  castle.style.backgroundImage = 'url(castle.webp)'; // ページからの相対（公開先の置き場所によらない）
+  art.append(castle);
   const canvas = el('canvas', 'tt-canvas');
   art.append(canvas);
 
@@ -178,16 +185,16 @@ export function mount(root, params = {}) {
     menu.append(b);
     return b;
   };
-  button('ひとりで遊ぶ', '6つの戦場で CPU と合戦', 'primary big', () => showScreen('stageSelect'));
+  button('ひとりで遊ぶ', '6つの戦場で CPU と合戦', 'fs-btn big', () => showScreen('stageSelect'));
   const openCode = () => openCodeSheet(screen);
-  button('作戦コードで対戦', '友だちの作戦と戦う', '', openCode);
-  button('遊び方', '作戦の立てかたと戦いかた', '', () => showScreen('howto'));
+  button('作戦コードで対戦', '友だちの作戦と戦う', 'fs-btn red', openCode);
+  button('遊び方', '作戦の立てかたと戦いかた', 'fs-btn red', () => showScreen('howto'));
   const n = knownCount();
-  button('図鑑', `見つけたカード ${n.known} / ${n.total}`, 'zukan', () => showScreen('zukan'));
+  button('図鑑', `見つけたカード ${n.known} / ${n.total}`, 'fs-btn red zukan', () => showScreen('zukan'));
 
   // お知らせ（リンクが壊れていたときなど）はロゴの上に並べる（重ねない）
   if (params.notice) {
-    const n = el('div', 'tt-notice', params.notice);
+    const n = el('div', 'tt-notice fs-notice', params.notice);
     n.setAttribute('role', 'alert');
     screen.append(n);
   }
