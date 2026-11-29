@@ -11,7 +11,7 @@ const LIMIT_MIN = TIME_LIMIT_TICKS / TICKS_PER_SEC / 60;
 const POWER_SEC = AUTO_SKILLS.powerShot.cooldownTicks / TICKS_PER_SEC;
 
 // BGM・法螺貝の録音の音色（web/public/audio）の出どころ
-export const HOWTO_CREDIT = '音色：FluidR3 GM（Frank Wen）CC BY 3.0';
+export const HOWTO_CREDIT = '音色：FluidR3 GM（Frank Wen）CC BY 3.0（creativecommons.org/licenses/by/3.0/）・必要な音だけ切り出して使用';
 
 export const HOWTO_PAGES = Object.freeze([
   {

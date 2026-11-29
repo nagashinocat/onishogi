@@ -114,7 +114,7 @@ test('城攻めの守りかたのヒント：門の外の弓には剣（敵兵�
 });
 
 test('遊び方：いちばん最後の行は音色のクレジット', () => {
-  assert.equal(HOWTO_CREDIT, '音色：FluidR3 GM（Frank Wen）CC BY 3.0');
+  assert.equal(HOWTO_CREDIT, '音色：FluidR3 GM（Frank Wen）CC BY 3.0（creativecommons.org/licenses/by/3.0/）・必要な音だけ切り出して使用');
   assert.equal(HOWTO_PAGES.at(-1).lines.at(-1), HOWTO_CREDIT);
   assert.equal(HOWTO_PAGES.flatMap((p) => p.lines).filter((l) => l === HOWTO_CREDIT).length, 1);
 });

@@ -626,6 +626,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       await one('view=result&kind=lose', 'result-lose');
       await one('view=howto&page=0', 'howto');
       await one('view=howto&page=99', 'howto-credit');
+      await one('view=howto&page=99', 'howto-credit-375', SMALL);
       await one(`view=zukan&fresh=1&found=${FOUND}`, 'zukan');
       await one('view=zukan&tab=scheme&detail=scheme:kakei', 'zukan-detail');
       await one(`c=1#c-${payload}`, 'challenge');

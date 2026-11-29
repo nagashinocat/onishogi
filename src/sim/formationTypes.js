@@ -1,11 +1,8 @@
 // 自分で並べた陣形の「型」ボーナス（18章）。決まった8つの陣形では付かない。
 // 条件はどれも同じ種類の鬼が4体以上（将・軍師もふくむ10体から数える）。2つ以上そろっても付くのは1つだけで、
 // どれにするかはプレイヤーが選ぶ（army.formationType = 型の id か null）。選んだ型が条件を満たすかは validateArmy が確かめる。
-//   堅城の陣 kenjou：解決後の優先（自動で後ろ＝味方守りになった鬼もふくむ）が砦守りか味方守り → 自軍の砦の体力 +30%
-//   猛攻の陣 mouko：近接 → 与えるダメージ ×1.15（atk）
-//   金剛の陣 kongou：バランス → 受けるダメージ ×0.85（taken）
-//   慈雨の陣 jiu：ヒーラー → 回復量 ×1.3（heal：受ける側の倍率）
-//   鷹の目の陣 takanome：弓 → 弓（軍師でない遠距離）の射程 +1m（はじめの射程に足す）
+// 各型の効果の数字は constants.js の FORMATION_TYPE_RULES（計画9のバランスで調整した値）を見る。
+// 堅城＝砦の体力、猛攻＝与えるダメージ（atk）、金剛＝受けるダメージ（taken）、慈雨＝回復量（heal：受ける側の倍率）、鷹の目＝弓（軍師でない遠距離）の射程。
 import { FORMATION_TYPE_RULES as R } from './constants.js';
 import { FORMATION_PRESETS } from './formations.js';
 import { autoStance } from './stances.js';
