@@ -370,10 +370,10 @@ export async function runFinal({ url, browser, outDir }) {
   // お知らせがロゴの文字と重ならない
   const overlap = await page.evaluate(() => {
     const a = document.querySelector('.tt-notice')?.getBoundingClientRect();
-    const b = document.querySelector('.tt-kana')?.getBoundingClientRect();
+    const b = document.querySelector('.tt-logo-img')?.getBoundingClientRect();
     return a && b ? a.bottom > b.top && a.top < b.bottom : null;
   });
-  if (overlap) errors.push('broken link: notice overlaps logo kana');
+  if (overlap) errors.push('broken link: notice overlaps logo');
   await save(page, 'broken');
   await page.close();
 

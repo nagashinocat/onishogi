@@ -1,4 +1,4 @@
-// タイトル：ゲーム名「鬼合戦」、小さな3Dの鬼たち、「ひとりで遊ぶ」「作戦コードで対戦」「遊び方」「図鑑」。
+// タイトル：ゲーム名「鬼将鬼（おにしょうぎ）」のロゴ画像、小さな3Dの鬼たち、「ひとりで遊ぶ」「作戦コードで対戦」「遊び方」「図鑑」。
 // 作戦コードで対戦：作戦コード（またはリンク）を貼って挑戦状を開く／「作戦リンクを作る」。遊び方は howto の画面。
 // params: { onReady?（絵が描けたら、または描けなかったら呼ぶ）, notice?（上に出すお知らせ）, sheet?: 'code'（開発・撮影用） }
 import * as THREE from 'three';
@@ -157,7 +157,12 @@ export function mount(root, params = {}) {
   const screen = el('div', 'menu-screen tt-screen');
 
   const logo = el('div', 'tt-logo');
-  logo.append(el('div', 'tt-kana', 'おにがっせん'), popChars(el('h1', 'tt-name'), '鬼合戦', 0.12), el('div', 'tt-tag', '10体の鬼と、陣形と、計略と。'));
+  const logoImg = el('img', 'tt-logo-img');
+  logoImg.src = 'logo.webp';
+  logoImg.alt = '鬼将鬼（おにしょうぎ）';
+  logoImg.width = 800; logoImg.height = 278;
+  const h1 = el('h1', 'tt-name-sr', '鬼将鬼');
+  logo.append(h1, logoImg, el('div', 'tt-tag', '10体の鬼と、陣形と、計略と。'));
 
   const art = el('div', 'tt-art');
   const canvas = el('canvas', 'tt-canvas');
@@ -173,7 +178,7 @@ export function mount(root, params = {}) {
     menu.append(b);
     return b;
   };
-  button('ひとりで遊ぶ', '5つの戦場で CPU と合戦', 'primary big', () => showScreen('stageSelect'));
+  button('ひとりで遊ぶ', '6つの戦場で CPU と合戦', 'primary big', () => showScreen('stageSelect'));
   const openCode = () => openCodeSheet(screen);
   button('作戦コードで対戦', '友だちの作戦と戦う', '', openCode);
   button('遊び方', '作戦の立てかたと戦いかた', '', () => showScreen('howto'));

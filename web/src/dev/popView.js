@@ -42,7 +42,7 @@ export async function mount(query) {
   app.appendChild(box);
   try { await document.fonts.load('40px "Mochiy Pop One"', [...new Set(CARD_CATALOG.map((c) => c.name).join(''))].join('')); } catch { /* 読めなければ代わりの字 */ }
   await document.fonts.ready;
-  const text = CARD_CATALOG.map((c) => c.name).join('') + '新発見！鬼合戦必殺技';
+  const text = CARD_CATALOG.map((c) => c.name).join('') + '新発見！鬼将鬼必殺技';
   const miss = await missingGlyphs(text);
   const loaded = [...document.fonts].some((f) => f.family.replace(/"/g, '') === 'Mochiy Pop One' && f.status === 'loaded');
   status.textContent = `${loaded ? 'Mochiy Pop One 読みこみ済み' : '※ポップな字が読めていません（代わりの字）'}／名前 ${CARD_CATALOG.length} 個／字 ${new Set([...text]).size} 種／足りない字：${miss.length ? miss.join('') : 'なし'}`;

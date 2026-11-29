@@ -141,7 +141,7 @@ test('リンクは #c- のあとに作戦コード。貼られた文章からコ
   assert.equal(payloadFromText(link), s);
   assert.equal(payloadFromText(`  ${s}\n`), s);
   assert.equal(payloadFromText(`#c-${s}`), s);
-  assert.equal(payloadFromText(`この軍に勝てるか？ ${link} #鬼合戦`), s);
+  assert.equal(payloadFromText(`この軍に勝てるか？ ${link} #鬼将鬼`), s);
   assert.equal(payloadFromText(''), '');
   assert.equal(payloadFromText(null), '');
 });
@@ -256,13 +256,13 @@ test('送る側の試し合戦の記録を、受け取る側の戦いで赤の C
 test('Xで共有の URL と文面', async () => {
   const { tweetUrl, challengeTweet, senderTweet } = await import('../../web/src/game/share.js');
   const text = challengeTweet('win', 'ながしの猫', 'バランスの鬼');
-  assert.equal(text, '鬼合戦でながしの猫の軍に勝った！ 将はバランスの鬼だった #鬼合戦');
-  assert.match(challengeTweet('lose', '', '近接の鬼'), /^鬼合戦で名無しの鬼の軍に負けた/);
+  assert.equal(text, '鬼将鬼でながしの猫の軍に勝った！ 将はバランスの鬼だった #鬼将鬼');
+  assert.match(challengeTweet('lose', '', '近接の鬼'), /^鬼将鬼で名無しの鬼の軍に負けた/);
   const u = new URL(tweetUrl(text, 'https://e.com/#c-abc'));
   assert.equal(u.origin + u.pathname, 'https://twitter.com/intent/tweet');
   assert.equal(u.searchParams.get('text'), text);
   assert.equal(u.searchParams.get('url'), 'https://e.com/#c-abc');
-  assert.match(senderTweet('猫'), /猫の軍に勝てるか？ #鬼合戦$/);
+  assert.match(senderTweet('猫'), /猫の軍に勝てるか？ #鬼将鬼$/);
 });
 
 test('名前から見えない文字・向きを変える文字を除く', async () => {

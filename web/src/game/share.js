@@ -341,7 +341,7 @@ export function payloadFromText(text) {
 }
 
 // ---- Xで共有 ----
-export const TWEET_TAG = '#鬼合戦';
+export const TWEET_TAG = '#鬼将鬼';
 export const DEFAULT_NAME = '名無しの鬼';
 export const displayName = (name) => sanitizeName(name) || DEFAULT_NAME;
 
@@ -352,11 +352,11 @@ export function tweetUrl(text, url) {
 // 挑戦状と戦ったあとの文面。general は相手の将の名前（例「バランスの鬼」）
 export function challengeTweet(outcome, name, general) {
   const who = displayName(name);
-  const head = { win: `鬼合戦で${who}の軍に勝った！`, lose: `鬼合戦で${who}の軍に負けた……`, draw: `鬼合戦で${who}の軍と引き分けた。` }[outcome] ?? `鬼合戦で${who}の軍と戦った。`;
+  const head = { win: `鬼将鬼で${who}の軍に勝った！`, lose: `鬼将鬼で${who}の軍に負けた……`, draw: `鬼将鬼で${who}の軍と引き分けた。` }[outcome] ?? `鬼将鬼で${who}の軍と戦った。`;
   return `${head} 将は${general}だった ${TWEET_TAG}`;
 }
 
 // 挑戦状を作ったときの文面
 export function senderTweet(name) {
-  return `鬼合戦の挑戦状！ ${displayName(name)}の軍に勝てるか？ ${TWEET_TAG}`;
+  return `鬼将鬼の挑戦状！ ${displayName(name)}の軍に勝てるか？ ${TWEET_TAG}`;
 }
