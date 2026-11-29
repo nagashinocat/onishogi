@@ -159,10 +159,10 @@ export const FORMATION_BONUS_EFFECTS = deepFreeze({
 // minCount：条件の鬼（将・軍師もふくむ10体から数える）がこの数以上。堅城の陣は解決後の優先（自動もふくむ）が砦守りか味方守り
 export const FORMATION_TYPE_RULES = deepFreeze({
   minCount: 4,
-  kenjou: { fortHpMul: 1.3 }, // 自軍の砦の体力
-  mouko: { atkMul: 1.15 }, // 自軍の与えるダメージ
-  kongou: { takenMul: 0.85 }, // 自軍の受けるダメージ
-  jiu: { healMul: 1.3 }, // 自軍の鬼が受ける回復
+  kenjou: { fortHpMul: 1.8 }, // 自軍の砦の体力
+  mouko: { atkMul: 1.03 }, // 自軍の与えるダメージ
+  kongou: { takenMul: 0.97 }, // 自軍の受けるダメージ
+  jiu: { healMul: 1.08 }, // 自軍の鬼が受ける回復
   takanome: { rangeAdd: 1 }, // 弓（遠距離）の射程に足す m
 });
 

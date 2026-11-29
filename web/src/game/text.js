@@ -4,6 +4,7 @@ import { BONUSES } from '../../../src/sim/bonuses.js';
 import { ULTIMATES } from '../../../src/sim/ultimates.js';
 import { FORMATION_PRESETS } from '../../../src/sim/formations.js';
 import { FORMATION_BONUS_NAMES } from '../../../src/sim/formationBonuses.js';
+import { FORMATION_TYPE_RULES as FTR } from '../../../src/sim/constants.js';
 
 const ERRORS = {
   'not-an-army': '軍の形になっていません',
@@ -117,11 +118,13 @@ export function resultReasonText(reason, outcome) {
 }
 
 // 陣形の型（18章）の短い効果（作戦画面のカード）
+// 数字は constants.js の FORMATION_TYPE_RULES から（バランス調整で変わっても合うように）
+const pctOf = (mul) => Math.round(Math.abs(mul - 1) * 100);
 const FORMATION_TYPE_SHORT = {
-  kenjou: { effect: '砦の体力+30%' },
-  mouko: { effect: '与えるダメージ+15%' },
-  kongou: { effect: '受けるダメージ−15%' },
-  jiu: { effect: '回復+30%' },
-  takanome: { effect: '弓の射程+1m' },
+  kenjou: { effect: `砦の体力+${pctOf(FTR.kenjou.fortHpMul)}%` },
+  mouko: { effect: `与えるダメージ+${pctOf(FTR.mouko.atkMul)}%` },
+  kongou: { effect: `受けるダメージ−${pctOf(FTR.kongou.takenMul)}%` },
+  jiu: { effect: `回復+${pctOf(FTR.jiu.healMul)}%` },
+  takanome: { effect: `弓の射程+${FTR.takanome.rangeAdd}m` },
 };
 export const formationTypeShort = (id) => FORMATION_TYPE_SHORT[id] ?? { effect: '' };

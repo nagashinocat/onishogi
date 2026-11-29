@@ -112,23 +112,24 @@ function pair(slots, type, extra = {}) {
   return { b, red, blue };
 }
 
-test('堅城の陣：自軍の砦の体力 +30%（上限も）', () => {
+test('堅城の陣：自軍の砦の体力 ×fortHpMul（上限も）', () => {
   const army = mk([M, M, M, R, R, B, B, B, H, H]);
   const b = createBattle({ seed: 1, mapId: 'heigen', red: { ...army, formationType: 'kenjou' }, blue: army });
   assert.equal(b.forts.red.hp, FORT_HP * FORMATION_TYPE_RULES.kenjou.fortHpMul);
-  assert.equal(b.forts.red.maxHp, FORT_HP * 1.3);
+  assert.equal(b.forts.red.maxHp, FORT_HP * FORMATION_TYPE_RULES.kenjou.fortHpMul);
+  assert.ok(FORMATION_TYPE_RULES.kenjou.fortHpMul > 1);
   assert.deepEqual(b.forts.blue, { hp: FORT_HP, maxHp: FORT_HP });
 });
 
-test('猛攻の陣：自軍の鬼みんなの攻撃 ×1.15', () => {
+test('猛攻の陣：自軍の鬼みんなの攻撃 ×atkMul', () => {
   const { red, blue } = pair([M, M, M, M, B, B, R, R, H, H], 'mouko', { stances: attackAll });
   for (let i = 0; i < 10; i++) {
-    assert.ok(Math.abs(red[i].atkMul / blue[i].atkMul - 1.15) < 1e-12, `slot ${i}`);
+    assert.ok(Math.abs(red[i].atkMul / blue[i].atkMul - FORMATION_TYPE_RULES.mouko.atkMul) < 1e-12, `slot ${i}`);
     assert.ok(red[i].effects.some((e) => e.source === 'ft:mouko' && e.kind === 'atk'));
   }
 });
 
-test('猛攻の陣：与えるダメージが 1.15 倍になる', () => {
+test('猛攻の陣：与えるダメージが atkMul 倍になる', () => {
   // 近接どうしを近くに置いて殴り合わせ、青が受けた最初のダメージを比べる
   const attacker = mk([M, M, M, M, M, M, M, M, M, M], { stances: attackAll });
   const run = (type) => {
@@ -143,20 +144,20 @@ test('猛攻の陣：与えるダメージが 1.15 倍になる', () => {
   const plain = run(null);
   const strong = run('mouko');
   assert.ok(plain > 0);
-  assert.ok(Math.abs(strong / plain - 1.15) < 1e-9, `${strong} / ${plain}`);
+  assert.ok(Math.abs(strong / plain - FORMATION_TYPE_RULES.mouko.atkMul) < 1e-9, `${strong} / ${plain}`);
 });
 
-test('金剛の陣：自軍の鬼みんなの受けるダメージ ×0.85', () => {
+test('金剛の陣：自軍の鬼みんなの受けるダメージ ×takenMul', () => {
   const { red, blue } = pair([B, B, B, B, M, M, R, R, H, H], 'kongou', { stances: attackAll });
-  for (let i = 0; i < 10; i++) assert.ok(Math.abs(red[i].takenMul / blue[i].takenMul - 0.85) < 1e-12, `slot ${i}`);
+  for (let i = 0; i < 10; i++) assert.ok(Math.abs(red[i].takenMul / blue[i].takenMul - FORMATION_TYPE_RULES.kongou.takenMul) < 1e-12, `slot ${i}`);
 });
 
-test('慈雨の陣：自軍の鬼みんなの受ける回復 ×1.3', () => {
+test('慈雨の陣：自軍の鬼みんなの受ける回復 ×healMul', () => {
   const { red, blue } = pair([H, H, H, H, M, M, R, R, B, B], 'jiu', { general: 4, stances: attackAll });
-  for (let i = 0; i < 10; i++) assert.ok(Math.abs(red[i].healMul / blue[i].healMul - 1.3) < 1e-12, `slot ${i}`);
+  for (let i = 0; i < 10; i++) assert.ok(Math.abs(red[i].healMul / blue[i].healMul - FORMATION_TYPE_RULES.jiu.healMul) < 1e-12, `slot ${i}`);
 });
 
-test('鷹の目の陣：弓（軍師でない遠距離）の射程 +1m。ほかの鬼と軍師は変わらない', () => {
+test('鷹の目の陣：弓（軍師でない遠距離）の射程 +rangeAdd m。ほかの鬼と軍師は変わらない', () => {
   const army = mk([R, R, R, R, M, M, B, B, H, H], { strategist: 3, stances: attackAll });
   const b = createBattle({ seed: 1, mapId: 'heigen', red: { ...army, formationType: 'takanome' }, blue: army });
   for (let i = 0; i < 10; i++) {
