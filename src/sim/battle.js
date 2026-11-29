@@ -83,7 +83,7 @@ export function createBattle(input) {
     result: null,
     rng: createRng(setup.seed),
   };
-  // 陣形の型（鉄壁の陣の砦の体力・鷹の目の陣の射程）
+  // 陣形の型（堅城の陣の砦の体力・鷹の目の陣の射程）
   for (const team of TEAMS) initFormationType(battle, team);
   // 戦場の物（橋・門）を置く。そのあと仕掛ける計略の場所を決め、担当を持ち場へ向かわせる
   placeMapObjects(battle);

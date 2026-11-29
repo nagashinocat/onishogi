@@ -287,7 +287,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       [`${RICH}${FOUND}&team=blue`, 'opening-blue', 1.25],
       [`${RICH}&team=red`, 'opening-hidden', 1.0],
       [`${RICH}${FOUND}&team=red&map=takadai`, 'opening-paused', 0.6, true],
-      [`${RICH}${FOUND}&team=red&ftype=tekiheki`, 'opening-type', 1.25], // 陣形の型（鉄壁の陣）が先頭に
+      [`${RICH}${FOUND}&team=red&ftype=kenjou`, 'opening-type', 1.25], // 陣形の型（堅城の陣）が先頭に
     ];
     await withBrowser(async ({ url, browser }) => {
       for (const [q, name, at, keepVeil] of shots) {

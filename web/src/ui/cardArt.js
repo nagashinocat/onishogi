@@ -113,7 +113,11 @@ const ART = {
     teppeki: () => g(32, 26, 1.3, P.shield()) + g(32, 46, 1, P.bottle()),
     ittoppa: () => [16, 32, 48].map((y) => g(32, y, 0.8, P.arrow(), -90)).join('') + g(16, 32, 0.6, P.speed(), 90),
     // 陣形の型（id 'type:<型>'）
-    'type:tekiheki': () => g(32, 38, 1.7, P.wall()) + g(46, 22, 1, P.shield()) + g(18, 20, 0.6, P.star()),
+    // 堅城の陣：石垣の上に二重の屋根のお城（鉄壁の盾とまぎれないように、盾は使わない）
+    'type:kenjou': () => `<path d="M12 54 L52 54 L47 41 L17 41Z" fill="#a79c94" ${ST}/><path d="M20 47 L44 47 M17 50 L47 50" stroke="#8a8078" stroke-width="1.2"/>`
+      + `<rect x="20" y="31" width="24" height="10" fill="#fff8ec" ${ST}/><rect x="29" y="34" width="6" height="7" rx="2.5" fill="#7a5a3a" ${ST}/>`
+      + `<path d="M13 33 L51 33 L45 26 L19 26Z" fill="#4a4558" ${ST}/><rect x="25" y="18" width="14" height="8" fill="#fff8ec" ${ST}/>`
+      + `<path d="M19 20 L45 20 L39 12 L25 12Z" fill="#4a4558" ${ST}/><circle cx="25" cy="11" r="2" fill="#ffd23f" ${ST}/><circle cx="39" cy="11" r="2" fill="#ffd23f" ${ST}/>`,
     'type:mouko': () => g(24, 38, 1.4, P.oni(RED, 'angry')) + g(44, 34, 1.2, P.club(), 25) + g(44, 16, 0.8, P.flame()),
     'type:kongou': () => g(32, 34, 1.9, P.shield('#9fb4d8')) + g(32, 34, 0.8, P.star('#fff4cc')),
     'type:jiu': () => g(20, 22, 0.8, P.drop('#7fd4f0')) + g(44, 18, 0.7, P.drop('#7fd4f0')) + g(32, 42, 1.4, P.heart()),

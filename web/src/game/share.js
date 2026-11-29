@@ -37,7 +37,7 @@ export const SKILL_CODES = Object.freeze([
   'preset:gyorin', 'preset:kakuyoku', 'preset:engetsu', 'preset:hoshi', 'preset:houen', 'preset:gankou', 'preset:chouda', 'preset:kouyaku',
 ]);
 // 陣形の型。足すときは末尾へ（0 は「なし」に使うので、符号は 1 から）
-export const FORMATION_TYPE_CODES = Object.freeze(['tekiheki', 'mouko', 'kongou', 'jiu', 'takanome']);
+export const FORMATION_TYPE_CODES = Object.freeze(['kenjou', 'mouko', 'kongou', 'jiu', 'takanome']);
 const ROLE_CODES = ROLES; // melee, balance, ranged, healer
 const POTION_CODES = [null, ...Object.keys(POTIONS)]; // null, heal, poison, bomb
 const STANCE_CODES = STANCES; // auto, attack, siege, guardFort, guardAlly

@@ -29,7 +29,7 @@ import {
   roleName, potionName, schemeName, formationName, reqKeyName, stanceShortName, stanceNote, schemePlaceNote, formationTypeShort,
 } from '../game/text.js';
 import { FORMATION_AREA } from '../../../src/sim/formations.js';
-import { qualifyingFormationTypes } from '../../../src/sim/formationTypes.js';
+import { qualifyingFormationTypes, FORMATION_TYPE_NAMES } from '../../../src/sim/formationTypes.js';
 import { MAPS } from '../../../src/sim/maps.js';
 import { SCHEMES } from '../../../src/sim/schemes.js';
 import { ROLES } from '../../../src/sim/constants.js';
@@ -74,6 +74,8 @@ export function mount(root, params = {}) {
   let sheetSlot = null; // 下から出る設定の対象
   let assignId = null; // 計略の割り振り中の計略 id
   let placeId = null; // 場所を決めている計略 id（地図のシートが開く）
+  let shownType = army.formationType ?? null; // 前に描いたときの型（並べかえで外れたことを知らせる）
+  let lostType = null; // 並べかえなどで外れた型（次に型を選ぶまで知らせる）
 
   const screen = el('div', `strategy-screen fs-screen team-${myTeam}`);
   mountPetals(screen, 4);
@@ -401,12 +403,19 @@ export function mount(root, params = {}) {
   }
 
   // 陣形の型：そろっている型のカード（選んだカードが光る）と、あと1体の手がかり
+  let typeTapped = false;
   function renderTypes() {
     typeCard.replaceChildren();
     const t = formationTypeChoices(army);
+    // 自分でタップしたのでなく型が外れたら、そのことを出す（ドラッグの途中で外れることもあるので、次に選ぶまで残す）
+    if (shownType !== null && t.selected === null && !typeTapped) lostType = shownType;
+    if (t.selected !== null) lostType = null;
+    shownType = t.selected;
+    typeTapped = false;
     const h = el('h2', 'st-h', '陣形の型');
     if (!t.preset && t.choices.length > 1) h.append(el('span', 'st-h-note', '1つ選べます'));
     typeCard.append(h);
+    if (lostType) typeCard.append(el('div', 'st-type-lost', `${FORMATION_TYPE_NAMES[lostType]}が外れました（条件がそろわなくなりました）`));
     if (t.preset) {
       typeCard.append(el('div', 'st-none st-type-none', '決まった陣形には型はつきません（鬼を動かすと自分の陣形に）'));
       return;
@@ -423,7 +432,7 @@ export function mount(root, params = {}) {
       const text = el('span', 'st-type-text');
       text.append(el('span', 'st-type-name', c.name), el('span', 'st-type-effect', formationTypeShort(c.id).effect));
       b.append(ic, text);
-      b.addEventListener('click', () => { army = setFormationType(army, c.id); sfx.play('tap'); render(); });
+      b.addEventListener('click', () => { army = setFormationType(army, c.id); typeTapped = true; lostType = null; sfx.play('tap'); render(); });
       row.append(b);
     }
     for (const c of t.near) row.append(el('span', 'st-type-near', `あと1体で${c.name}`));

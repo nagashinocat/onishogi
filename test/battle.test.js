@@ -382,7 +382,7 @@ test('全員砦優先＋砦への号令を両軍が鏡写しに出しても、�
   for (const mapId of Object.keys(MAPS)) {
     for (let s = 0; s < 4; s++) {
       const rng = createRng(4200 + s * 17 + mapId.charCodeAt(0));
-      const army = { ...fuzzArmy(rng, { prefer: mapId === 'kawa' ? ['mizuzeme'] : [] }), stances: Array(10).fill(s % 2 === 0 ? 'siege' : 'guardFort') };
+      const army = { ...fuzzArmy(rng, { prefer: mapId === 'kawa' ? ['mizuzeme'] : [] }), stances: Array(10).fill(s % 2 === 0 ? 'siege' : 'guardFort'), formationType: null }; // 優先を変えると型の条件も変わるので型なし
       const redOrders = [0, 400, 800, 1200, 1600].flatMap((tick) => [
         { tick, kind: 'move', x: FORTS.blue.x, y: FORTS.blue.y },
         { tick: tick + 100, kind: 'rally', stance: 'siege' },

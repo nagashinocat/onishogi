@@ -9,7 +9,7 @@ import { deepFreeze } from '../../../src/sim/constants.js';
 
 // slots と potions の短い書き方：{ melee: [..], ... } ではなく役職の配列。ヒーラーの薬は heal、ただし potions で上書き、軍師は null
 // stances は { slot: 優先 } の短い書き方（書かない鬼は 'auto'）
-function army({ slots, formation, general, strategist = null, schemes = [], potions = {}, stances = {} }) {
+function army({ slots, formation, general, strategist = null, schemes = [], potions = {}, stances = {}, formationType = null }) {
   return {
     slots,
     formation: presetFormation(formation),
@@ -18,8 +18,8 @@ function army({ slots, formation, general, strategist = null, schemes = [], poti
     schemes,
     potions: slots.map((r, i) => (r === 'healer' && i !== strategist ? potions[i] ?? 'heal' : null)),
     stances: slots.map((_, i) => stances[i] ?? 'auto'),
-    // 陣形の型（18章）：自分で並べた陣形の軍だけ。いまのステージはどれも決まった陣形なので型なし
-    formationType: null,
+    // 陣形の型（18章）：データで決める（自分で並べた陣形の軍だけ）。いまのステージはどれも決まった陣形なので型なし
+    formationType,
   };
 }
 

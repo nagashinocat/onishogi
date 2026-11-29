@@ -156,10 +156,10 @@ export const FORMATION_BONUS_EFFECTS = deepFreeze({
 });
 
 // 自分で並べた陣形（決まった8つの陣形でないとき）の「型」（18章）。1つだけ、プレイヤーが選ぶ。
-// minCount：条件の鬼（将・軍師もふくむ10体から数える）がこの数以上。鉄壁の陣は解決後の優先（自動もふくむ）が砦守りか味方守り
+// minCount：条件の鬼（将・軍師もふくむ10体から数える）がこの数以上。堅城の陣は解決後の優先（自動もふくむ）が砦守りか味方守り
 export const FORMATION_TYPE_RULES = deepFreeze({
   minCount: 4,
-  tekiheki: { fortHpMul: 1.3 }, // 自軍の砦の体力
+  kenjou: { fortHpMul: 1.3 }, // 自軍の砦の体力
   mouko: { atkMul: 1.15 }, // 自軍の与えるダメージ
   kongou: { takenMul: 0.85 }, // 自軍の受けるダメージ
   jiu: { healMul: 1.3 }, // 自軍の鬼が受ける回復

@@ -116,13 +116,13 @@ test('7枚以上でも将ボーナスは落とさない（先頭に残し、陣�
 });
 
 test('陣形の型：自軍の型は陣形ボーナスの先頭に1枚（数えた鬼をつなぐ）。相手の型は出さない', () => {
-  // RICH は自分で並べた陣形。自動の優先でうしろの5体が味方守り → 鉄壁の陣を選べる
-  const red = { ...RICH, formationType: 'tekiheki' };
-  const blue = { ...RICH, formationType: 'tekiheki' };
+  // RICH は自分で並べた陣形。自動の優先でうしろの5体が味方守り → 堅城の陣を選べる
+  const red = { ...RICH, formationType: 'kenjou' };
+  const blue = { ...RICH, formationType: 'kenjou' };
   const b = started(red, blue);
   const items = openingBonuses({ battle: b, myTeam: 'red', known: all });
-  assert.equal(ids(items)[0], 'formationBonus:type:tekiheki');
-  assert.equal(items[0].name, '鉄壁の陣');
+  assert.equal(ids(items)[0], 'formationBonus:type:kenjou');
+  assert.equal(items[0].name, '堅城の陣');
   assert.equal(items[0].color, OPENING_COLORS.type);
   const unitIds = items[0].groups[0].unitIds;
   assert.equal(unitIds.length, 5);

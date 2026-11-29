@@ -24,8 +24,8 @@ const mk = (slots, extra = {}) => withPotions({ slots, formation: custom(), gene
 const attackAll = Array(10).fill('attack');
 
 test('型は5つ、名前つき', () => {
-  assert.deepEqual(FORMATION_TYPE_IDS, ['tekiheki', 'mouko', 'kongou', 'jiu', 'takanome']);
-  assert.deepEqual(Object.values(FORMATION_TYPE_NAMES), ['鉄壁の陣', '猛攻の陣', '金剛の陣', '慈雨の陣', '鷹の目の陣']);
+  assert.deepEqual(FORMATION_TYPE_IDS, ['kenjou', 'mouko', 'kongou', 'jiu', 'takanome']);
+  assert.deepEqual(Object.values(FORMATION_TYPE_NAMES), ['堅城の陣', '猛攻の陣', '金剛の陣', '慈雨の陣', '鷹の目の陣']);
 });
 
 test('決まった陣形の見分け：位置の集まりが同じなら決まった陣形（鬼の入れ替えも）、1体でも動かせば自分で並べた陣形', () => {
@@ -43,7 +43,7 @@ test('決まった陣形の見分け：位置の集まりが同じなら決ま�
 
 test('数え方：将・軍師もふくむ10体。条件は4体以上', () => {
   const army = mk([M, M, M, M, B, B, B, R, R, H], { general: 0, strategist: 9 });
-  assert.deepEqual(formationTypeCounts({ ...army, stances: attackAll }), { tekiheki: 0, mouko: 4, kongou: 3, jiu: 1, takanome: 2 });
+  assert.deepEqual(formationTypeCounts({ ...army, stances: attackAll }), { kenjou: 0, mouko: 4, kongou: 3, jiu: 1, takanome: 2 });
   assert.deepEqual(qualifyingFormationTypes({ ...army, stances: attackAll }), ['mouko']);
   assert.deepEqual(nearFormationTypes({ ...army, stances: attackAll }), ['kongou']);
   // 将（slot 0 の近接）を数えなければ3体でそろわないはず
@@ -52,24 +52,24 @@ test('数え方：将・軍師もふくむ10体。条件は4体以上', () => {
   assert.deepEqual(nearFormationTypes(three), ['mouko']);
 });
 
-test('鉄壁の陣は解決後の優先で数える：自動でうしろ（味方守り）になった鬼も入る', () => {
+test('堅城の陣は解決後の優先で数える：自動でうしろ（味方守り）になった鬼も入る', () => {
   const slots = [M, M, M, R, R, B, B, B, H, H];
   // すべて自動：うしろの5体（slot 5〜9）が味方守り → 5
-  assert.equal(formationTypeCounts(mk(slots)).tekiheki, 5);
-  assert.ok(qualifyingFormationTypes(mk(slots)).includes('tekiheki'));
+  assert.equal(formationTypeCounts(mk(slots)).kenjou, 5);
+  assert.ok(qualifyingFormationTypes(mk(slots)).includes('kenjou'));
   // うしろを全員「敵兵」にすると0。前の3体を砦守りにすると3（あと1体）
   const st = [...attackAll];
   st[0] = 'guardFort'; st[1] = 'guardFort'; st[2] = 'guardAlly';
-  assert.equal(formationTypeCounts(mk(slots, { stances: st })).tekiheki, 3);
-  assert.ok(nearFormationTypes(mk(slots, { stances: st })).includes('tekiheki'));
+  assert.equal(formationTypeCounts(mk(slots, { stances: st })).kenjou, 3);
+  assert.ok(nearFormationTypes(mk(slots, { stances: st })).includes('kenjou'));
   // うしろの1体を自動にもどすと、自動の味方守りで4
   st[9] = 'auto';
-  assert.equal(formationTypeCounts(mk(slots, { stances: st })).tekiheki, 4);
-  assert.ok(qualifyingFormationTypes(mk(slots, { stances: st })).includes('tekiheki'));
+  assert.equal(formationTypeCounts(mk(slots, { stances: st })).kenjou, 4);
+  assert.ok(qualifyingFormationTypes(mk(slots, { stances: st })).includes('kenjou'));
   // 前の列の鬼を自動にしても敵兵（前半分）なので数えない
   const front = [...attackAll];
   front[0] = 'auto'; front[1] = 'auto'; front[2] = 'auto'; front[3] = 'auto';
-  assert.equal(formationTypeCounts(mk(slots, { stances: front })).tekiheki, 0);
+  assert.equal(formationTypeCounts(mk(slots, { stances: front })).kenjou, 0);
 });
 
 test('validateArmy：型は null・省略・そろっている型だけ。2つそろえばどちらを選んでもよい', () => {
@@ -79,7 +79,7 @@ test('validateArmy：型は null・省略・そろっている型だけ。2つ�
   assert.equal(validateArmy({ ...two, formationType: null }).ok, true);
   assert.equal(validateArmy({ ...two, formationType: 'kongou' }).ok, true);
   assert.equal(validateArmy({ ...two, formationType: 'takanome' }).ok, true);
-  for (const bad of ['mouko', 'jiu', 'tekiheki', 'dragon', 3, {}, '']) {
+  for (const bad of ['mouko', 'jiu', 'kenjou', 'dragon', 3, {}, '']) {
     assert.deepEqual(validateArmy({ ...two, formationType: bad }).errors, ['bad-formation-type'], String(bad));
   }
 });
@@ -112,10 +112,10 @@ function pair(slots, type, extra = {}) {
   return { b, red, blue };
 }
 
-test('鉄壁の陣：自軍の砦の体力 +30%（上限も）', () => {
+test('堅城の陣：自軍の砦の体力 +30%（上限も）', () => {
   const army = mk([M, M, M, R, R, B, B, B, H, H]);
-  const b = createBattle({ seed: 1, mapId: 'heigen', red: { ...army, formationType: 'tekiheki' }, blue: army });
-  assert.equal(b.forts.red.hp, FORT_HP * FORMATION_TYPE_RULES.tekiheki.fortHpMul);
+  const b = createBattle({ seed: 1, mapId: 'heigen', red: { ...army, formationType: 'kenjou' }, blue: army });
+  assert.equal(b.forts.red.hp, FORT_HP * FORMATION_TYPE_RULES.kenjou.fortHpMul);
   assert.equal(b.forts.red.maxHp, FORT_HP * 1.3);
   assert.deepEqual(b.forts.blue, { hp: FORT_HP, maxHp: FORT_HP });
 });
@@ -180,7 +180,7 @@ test('型なし・省略は今までどおり（効果がつかない）', () =>
 
 test('鏡写し：両軍が同じ型なら点対称で引き分け（型ごと）', () => {
   const armies = {
-    tekiheki: mk([M, M, M, R, R, B, B, B, H, H]),
+    kenjou: mk([M, M, M, R, R, B, B, B, H, H]),
     mouko: mk([M, M, M, M, B, B, R, R, H, H]),
     kongou: mk([B, B, B, B, M, M, R, R, H, H]),
     jiu: mk([H, H, H, H, M, M, R, R, B, B], { general: 4 }),

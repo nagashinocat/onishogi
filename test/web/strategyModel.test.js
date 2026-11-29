@@ -335,20 +335,20 @@ test('陣形の型：決まった陣形では選べない。鬼を動かすと�
   assert.equal(t0.preset, true);
   assert.deepEqual(t0.choices, []);
   assert.deepEqual(t0.near, []);
-  assert.equal(setFormationType(a, 'tekiheki'), a); // 選べない（軍はそのまま）
+  assert.equal(setFormationType(a, 'kenjou'), a); // 選べない（軍はそのまま）
   const b = moveSlot(a, 0, -6, 3.5);
   const t1 = formationTypeChoices(b);
   assert.equal(t1.preset, false);
-  // 自動でうしろの5体が味方守り → 鉄壁の陣。近接3・バランス3 は「あと1体」
-  assert.deepEqual(t1.choices.map((c) => c.id), ['tekiheki']);
+  // 自動でうしろの5体が味方守り → 堅城の陣。近接3・バランス3 は「あと1体」
+  assert.deepEqual(t1.choices.map((c) => c.id), ['kenjou']);
   assert.deepEqual(t1.near.map((c) => c.id), ['mouko', 'kongou']);
-  assert.equal(t1.choices[0].name, '鉄壁の陣');
-  const c = setFormationType(b, 'tekiheki');
-  assert.equal(c.formationType, 'tekiheki');
+  assert.equal(t1.choices[0].name, '堅城の陣');
+  const c = setFormationType(b, 'kenjou');
+  assert.equal(c.formationType, 'kenjou');
   assert.equal(validateArmy(c).ok, true);
-  assert.equal(formationTypeChoices(c).selected, 'tekiheki');
+  assert.equal(formationTypeChoices(c).selected, 'kenjou');
   // もう一度で外す
-  assert.equal(setFormationType(c, 'tekiheki').formationType, null);
+  assert.equal(setFormationType(c, 'kenjou').formationType, null);
   assert.equal(setFormationType(c, null).formationType, null);
   // そろっていない型は選べない
   assert.equal(setFormationType(b, 'mouko'), b);
@@ -377,11 +377,11 @@ test('陣形の型：条件を満たさなくなったら外れる（役職・�
   assert.equal(setRole(a, 6, 'ranged').formationType, null);
   assert.equal(applyPreset(a, 'houen').formationType, null);
   assert.equal(moveSlot(a, 1, -6, -3.5).formationType, 'kongou'); // 自分の陣形のまま
-  // 鉄壁の陣：守りの優先が4体より少なくなると外れる
-  let g = setFormationType(moveSlot(newArmy(), 0, -6, 3.5), 'tekiheki');
-  assert.equal(g.formationType, 'tekiheki');
+  // 堅城の陣：守りの優先が4体より少なくなると外れる
+  let g = setFormationType(moveSlot(newArmy(), 0, -6, 3.5), 'kenjou');
+  assert.equal(g.formationType, 'kenjou');
   g = setStance(g, 6, 'attack');
-  assert.equal(g.formationType, 'tekiheki'); // 守り4
+  assert.equal(g.formationType, 'kenjou'); // 守り4
   g = setStance(g, 7, 'siege');
   assert.equal(g.formationType, null); // 守り3
   // 決まった陣形に戻すと、validateArmy は型なしで通る

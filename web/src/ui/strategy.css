@@ -294,3 +294,4 @@
 }
 .st-type-tip { margin-top: 4px; font-size: 11px; font-weight: 800; color: var(--fs-red); }
 @media (prefers-reduced-motion: reduce) { .strategy-screen button.st-type.on { animation: none; } }
+.st-type-lost { margin: -2px 0 4px; font-size: 11px; font-weight: 800; color: var(--fs-red-deep); }

@@ -116,12 +116,12 @@ export function resultReasonText(reason, outcome) {
   return Object.hasOwn(RESULT_REASONS, reason) ? RESULT_REASONS[reason][outcome === 'win' ? 0 : 1] : '';
 }
 
-// 陣形の型（18章）の短い条件と効果（作戦画面のカード）
+// 陣形の型（18章）の短い効果（作戦画面のカード）
 const FORMATION_TYPE_SHORT = {
-  tekiheki: { cond: '守りの鬼4体', effect: '砦の体力+30%' },
-  mouko: { cond: '近接4体', effect: '与えるダメージ+15%' },
-  kongou: { cond: 'バランス4体', effect: '受けるダメージ−15%' },
-  jiu: { cond: 'ヒーラー4体', effect: '回復+30%' },
-  takanome: { cond: '弓4体', effect: '弓の射程+1m' },
+  kenjou: { effect: '砦の体力+30%' },
+  mouko: { effect: '与えるダメージ+15%' },
+  kongou: { effect: '受けるダメージ−15%' },
+  jiu: { effect: '回復+30%' },
+  takanome: { effect: '弓の射程+1m' },
 };
-export const formationTypeShort = (id) => FORMATION_TYPE_SHORT[id] ?? { cond: '', effect: '' };
+export const formationTypeShort = (id) => FORMATION_TYPE_SHORT[id] ?? { effect: '' };

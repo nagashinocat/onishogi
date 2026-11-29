@@ -1,7 +1,7 @@
 // 自分で並べた陣形の「型」ボーナス（18章）。決まった8つの陣形では付かない。
 // 条件はどれも同じ種類の鬼が4体以上（将・軍師もふくむ10体から数える）。2つ以上そろっても付くのは1つだけで、
 // どれにするかはプレイヤーが選ぶ（army.formationType = 型の id か null）。選んだ型が条件を満たすかは validateArmy が確かめる。
-//   鉄壁の陣 tekiheki：解決後の優先（自動で後ろ＝味方守りになった鬼もふくむ）が砦守りか味方守り → 自軍の砦の体力 +30%
+//   堅城の陣 kenjou：解決後の優先（自動で後ろ＝味方守りになった鬼もふくむ）が砦守りか味方守り → 自軍の砦の体力 +30%
 //   猛攻の陣 mouko：近接 → 与えるダメージ ×1.15（atk）
 //   金剛の陣 kongou：バランス → 受けるダメージ ×0.85（taken）
 //   慈雨の陣 jiu：ヒーラー → 回復量 ×1.3（heal：受ける側の倍率）
@@ -11,9 +11,9 @@ import { FORMATION_PRESETS } from './formations.js';
 import { autoStance } from './stances.js';
 import { addEffect } from './modifiers.js';
 
-export const FORMATION_TYPE_IDS = Object.freeze(['tekiheki', 'mouko', 'kongou', 'jiu', 'takanome']);
+export const FORMATION_TYPE_IDS = Object.freeze(['kenjou', 'mouko', 'kongou', 'jiu', 'takanome']);
 export const FORMATION_TYPE_NAMES = Object.freeze({
-  tekiheki: '鉄壁の陣', mouko: '猛攻の陣', kongou: '金剛の陣', jiu: '慈雨の陣', takanome: '鷹の目の陣',
+  kenjou: '堅城の陣', mouko: '猛攻の陣', kongou: '金剛の陣', jiu: '慈雨の陣', takanome: '鷹の目の陣',
 });
 
 const posKey = (offsets) => offsets.map((o) => `${o.dx},${o.dy}`).sort().join('|');
@@ -35,13 +35,19 @@ const startStance = (army, slot) => {
   return s === 'auto' ? autoStance(army.formation, slot) : s;
 };
 
-// 型ごとの条件の数：{ tekiheki, mouko, kongou, jiu, takanome }
+// 型ごとの条件の数：{ kenjou, mouko, kongou, jiu, takanome }
 export function formationTypeCounts(army) {
   const roles = army.slots;
   const count = (role) => roles.filter((r) => r === role).length;
   let guards = 0;
   for (let i = 0; i < roles.length; i++) if (GUARDS.has(startStance(army, i))) guards++;
-  return { tekiheki: guards, mouko: count('melee'), kongou: count('balance'), jiu: count('healer'), takanome: count('ranged') };
+  return { kenjou: guards, mouko: count('melee'), kongou: count('balance'), jiu: count('healer'), takanome: count('ranged') };
+}
+
+// 型の条件に数える鬼の slot（試合はじめの優先・役職で。開戦の演出がつなぐ鬼）
+export function formationTypeSlots(army, type) {
+  const role = { mouko: 'melee', kongou: 'balance', jiu: 'healer', takanome: 'ranged' }[type];
+  return army.slots.map((_, i) => i).filter((i) => (type === 'kenjou' ? GUARDS.has(startStance(army, i)) : army.slots[i] === role));
 }
 
 // いまの軍で選べる型の id（決まった陣形なら []）。並びは FORMATION_TYPE_IDS の順
@@ -64,8 +70,8 @@ export const formationTypeOf = (army) => (army && typeof army.formationType === 
 // 試合開始時（spawn のあと）：砦の体力と弓の射程。両軍とも自軍から見た同じ決め方なので点対称
 export function initFormationType(battle, team) {
   const type = formationTypeOf(battle.armies[team]);
-  if (type === 'tekiheki') {
-    const hp = battle.forts[team].hp * R.tekiheki.fortHpMul;
+  if (type === 'kenjou') {
+    const hp = battle.forts[team].hp * R.kenjou.fortHpMul;
     battle.forts[team] = { hp, maxHp: hp };
   }
   if (type === 'takanome') {

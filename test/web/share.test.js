@@ -110,7 +110,7 @@ test('陣形の型も戻る（版 3）。選べる型ならどれでも', async 
   // 自分で並べた陣形：バランス4・弓4（と、自動のうしろの守り5体）
   let army = moveSlot(newArmy(), 0, -6, 3.5);
   for (const [i, r] of [[0, 'balance'], [1, 'balance'], [2, 'ranged'], [3, 'balance'], [6, 'ranged'], [7, 'ranged'], [8, 'ranged']]) army = setRole(army, i, r);
-  for (const t of ['kongou', 'takanome', 'tekiheki', null]) {
+  for (const t of ['kongou', 'takanome', 'kenjou', null]) {
     const a = setFormationType(army, t);
     assert.equal(a.formationType, t);
     const c = { army: a, mapId: 'heigen', name: '型', orders: [] };
@@ -133,7 +133,7 @@ test('計画6〜8の作戦コード（版 2）も読める：陣形の型はな�
   assert.notEqual(encodeChallenge(d.challenge)[0], V2_CODE[0]);
 });
 
-test('版 3 で、そろっていない型・決まった陣形の型・知らない符号は読まない', () => {
+test('版 3 で、決まった陣形に型をつけた軍は読まない', () => {
   // 決まった陣形（魚鱗）で型をつけた軍は作れても、読むと 'bad-army'
   const preset = { ...newArmy(), formationType: 'mouko' };
   assert.deepEqual(decodeChallenge(encodeChallenge({ army: preset, mapId: 'heigen', orders: [] })), { ok: false, error: 'bad-army' });

@@ -38,7 +38,7 @@ test('カードの一覧は、計略・将ボーナス・陣形ボーナス・�
   assert.deepEqual(ids('scheme'), Object.keys(SCHEMES).sort());
   assert.deepEqual(ids('generalBonus'), Object.keys(BONUSES).sort());
   const presets = Object.keys(FORMATION_PRESETS);
-  const types = ['tekiheki', 'mouko', 'kongou', 'jiu', 'takanome'].map((t) => `type:${t}`);
+  const types = ['kenjou', 'mouko', 'kongou', 'jiu', 'takanome'].map((t) => `type:${t}`);
   assert.deepEqual(ids('formationBonus'), [...Object.keys(FORMATION_BONUS_NAMES), ...presets.map((p) => `preset:${p}`), ...types].sort());
   assert.deepEqual(ids('ultimate'), Object.values(ULTIMATES).map((u) => u.id).sort());
   assert.deepEqual(ids('formation'), presets.sort());
@@ -73,7 +73,7 @@ test('基本のカードは最初から見える', () => {
   for (const [kind, ids] of Object.entries(BASIC)) for (const id of ids) assert.equal(isKnown(kind, id), true, `${kind}:${id}`);
   for (const id of ['tatemusou', 'twoman', ...Object.keys(FORMATION_PRESETS).map((p) => `preset:${p}`)]) assert.equal(isKnown('formationBonus', id), true, id);
   // 陣形の型の5枚もはじめから見える
-  for (const t of ['tekiheki', 'mouko', 'kongou', 'jiu', 'takanome']) assert.equal(isKnown('formationBonus', `type:${t}`), true, t);
+  for (const t of ['kenjou', 'mouko', 'kongou', 'jiu', 'takanome']) assert.equal(isKnown('formationBonus', `type:${t}`), true, t);
   for (const u of Object.values(ULTIMATES)) assert.equal(isKnown('ultimate', u.id), true);
   for (const id of Object.keys(FORMATION_PRESETS)) assert.equal(isKnown('formation', id), true);
   for (const id of ['bakudan', 'dokuen', 'mahi', 'dokuana', 'hazeru']) assert.equal(isKnown('scheme', id), false, id); // 隠れた計略は薬の組み合わせの5つだけ
