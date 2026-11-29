@@ -1,8 +1,56 @@
 // 効果音：かわいく、軽く、短く、高めにはずむ（ポカッ・ズバッ・カン！・ペチッ…）。ファイルを使わず synth.js の部品で組む。
+// ただし法螺貝（horagai）だけは、録音のホルンの音（sampler.js）を芯にする。読めていなければ合成のまま。
 // 同じ音は鳴らしすぎない：1種類につき同時に最大4つ、50ms 以内の重なりは間引く（createLimiter）。
 // 戦闘の出来事 → 音は eventSounds（見せてよい出来事だけを受けとり、相手の隠れた計略は帯の音だけ）。
 import { engine as defaultEngine } from './engine.js';
 import { tone, noise, taiko, ka, shamisen, koto, bell, gong, midiHz } from './synth.js';
+import { sampler } from './sampler.js';
+
+// 録音のホルン（A2）で法螺貝「ブォ〜〜オォッ」：G2 から少しずり上がって、ゆらしながら 1.5秒かけて大きく明るくふくらみ、
+// 最後にストンと下がって消える（約2秒）。息の音は合成のものを重ねる。鳴らせたら true
+export function horagaiSampled(c, o, t, s = sampler) {
+  const v = s?.pick?.('horn', 45);
+  if (!v) return false;
+  const swellEnd = t + 1.5, dropAt = t + 1.62, end = t + 2.05;
+  const voice = (detune, vel) => {
+    const src = c.createBufferSource();
+    src.buffer = v.buffer;
+    const r = v.rate * 2 ** (detune / 1200);
+    const p = src.playbackRate;
+    p.setValueAtTime(r * 2 ** (-2 / 12), t);            // G2 あたりから
+    p.linearRampToValueAtTime(r, t + 0.32);              // A2 へずり上がる
+    p.setValueAtTime(r, dropAt);
+    p.linearRampToValueAtTime(r * 2 ** (-5 / 12), end);  // 吹き終わりのストン
+    const lfo = c.createOscillator(); // ゆらぎ
+    lfo.type = 'sine'; lfo.frequency.value = 4.8;
+    const depth = c.createGain();
+    depth.gain.setValueAtTime(0, t);
+    depth.gain.linearRampToValueAtTime(r * 0.007, t + 0.8);
+    lfo.connect(depth); depth.connect(p);
+    const lp = c.createBiquadFilter(); // 後半ほど明るく
+    lp.type = 'lowpass'; lp.Q.value = 1.6;
+    lp.frequency.setValueAtTime(350, t);
+    lp.frequency.exponentialRampToValueAtTime(3400, swellEnd);
+    lp.frequency.exponentialRampToValueAtTime(700, end);
+    const nasal = c.createBiquadFilter(); // 鼻にかかった、ほら穴のような響き
+    nasal.type = 'peaking'; nasal.frequency.value = 1150; nasal.Q.value = 2.2; nasal.gain.value = 7;
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(vel * 0.22, t + 0.12); // 小さく吹きはじめ
+    g.gain.linearRampToValueAtTime(vel, swellEnd);        // だんだん大きく
+    g.gain.setValueAtTime(vel, dropAt);
+    g.gain.linearRampToValueAtTime(vel * 0.55, dropAt + 0.12);
+    g.gain.linearRampToValueAtTime(0, end);
+    src.connect(lp); lp.connect(nasal); nasal.connect(g); g.connect(o);
+    src.start(t, v.offset); src.stop(end + 0.05);
+    lfo.start(t); lfo.stop(end + 0.05);
+  };
+  voice(0, 0.62);
+  voice(9, 0.3); // 少しずらしてうつろに
+  noise(c, o, t, { type: 'bandpass', freq: 700, q: 1.2, attack: 0.25, decay: 1.3, vel: 0.1 }); // 息
+  noise(c, o, dropAt, { type: 'bandpass', freq: 500, q: 1, attack: 0.02, decay: 0.3, vel: 0.06 });
+  return true;
+}
 
 export const MAX_VOICES = 4;
 export const MIN_GAP = 0.05; // 秒
@@ -44,6 +92,15 @@ function powerShotCharge(k) {
     noise(c, o, t + w, { type: 'bandpass', freq: 5200, freq1: 1800, sweep: 0.1, q: 2, attack: 0.008, decay: 0.08, vel: 0.16 });
   }];
 }
+// 合成の法螺貝（録音が読めないときの代わり）
+export function horagaiSynth(c, o, t) {
+  tone(c, o, t, { wave: 'sawtooth', f0: 147, f1: 196, glide: 0.55, attack: 1.4, decay: 0.5, vel: 0.36, lp: 1000 });
+  tone(c, o, t + 0.2, { wave: 'sawtooth', f0: 294, f1: 392, glide: 0.5, attack: 1.3, decay: 0.4, vel: 0.13, lp: 1900 }); // 後半ほど明るく
+  tone(c, o, t, { wave: 'square', f0: 73, f1: 98, glide: 0.55, attack: 1.3, decay: 0.6, vel: 0.12, lp: 500 });
+  noise(c, o, t, { type: 'bandpass', freq: 700, q: 1.2, attack: 0.25, decay: 1.3, vel: 0.1 }); // 息
+  tone(c, o, t + 1.55, { wave: 'sawtooth', f0: 196, f1: 147, glide: 0.4, attack: 0.03, decay: 0.45, vel: 0.26, lp: 900 }); // 吹き終わりのストン
+}
+
 const SOUNDS = {
   // 近接（金棒）ポカッ：やわらかい打撃。高めの音が下がる
   attack: [0.14, (c, o, t, n) => {
@@ -95,13 +152,7 @@ const SOUNDS = {
     gong(c, o, t + 0.01, { vel: 0.45, freq: 140, decay: 1.2 });
   }],
   // 号令：ホラガイ「ブォ〜〜オォッ」（小さく吹きはじめ、だんだん大きく明るくふくらみ、最後にストンと下がる）。自軍の号令でだけ鳴らす
-  horagai: [2.3, (c, o, t) => {
-    tone(c, o, t, { wave: 'sawtooth', f0: 147, f1: 196, glide: 0.55, attack: 1.4, decay: 0.5, vel: 0.36, lp: 1000 });
-    tone(c, o, t + 0.2, { wave: 'sawtooth', f0: 294, f1: 392, glide: 0.5, attack: 1.3, decay: 0.4, vel: 0.13, lp: 1900 }); // 後半ほど明るく
-    tone(c, o, t, { wave: 'square', f0: 73, f1: 98, glide: 0.55, attack: 1.3, decay: 0.6, vel: 0.12, lp: 500 });
-    noise(c, o, t, { type: 'bandpass', freq: 700, q: 1.2, attack: 0.25, decay: 1.3, vel: 0.1 }); // 息
-    tone(c, o, t + 1.55, { wave: 'sawtooth', f0: 196, f1: 147, glide: 0.4, attack: 0.03, decay: 0.45, vel: 0.26, lp: 900 }); // 吹き終わりのストン
-  }],
+  horagai: [2.3, (c, o, t) => { if (!horagaiSampled(c, o, t)) horagaiSynth(c, o, t); }],
   // 必殺技：せり上がり → 大きな一撃
   ultimate: [1.8, (c, o, t) => {
     noise(c, o, t, { type: 'bandpass', freq: 300, freq1: 5000, sweep: 0.42, q: 3, attack: 0.4, decay: 0.06, vel: 0.35 });

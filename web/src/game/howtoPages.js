@@ -9,6 +9,9 @@ const RALLY_WAIT_SEC = RALLY_COOLDOWN / TICKS_PER_SEC;
 const LIMIT_MIN = TIME_LIMIT_TICKS / TICKS_PER_SEC / 60;
 const POWER_SEC = AUTO_SKILLS.powerShot.cooldownTicks / TICKS_PER_SEC;
 
+// BGM・法螺貝の録音の音色（web/public/audio）の出どころ
+export const HOWTO_CREDIT = '音色：FluidR3 GM（Frank Wen）CC BY 3.0';
+
 export const HOWTO_PAGES = Object.freeze([
   {
     part: '作戦', title: '編成', art: 'roles',
@@ -129,10 +132,10 @@ export const HOWTO_PAGES = Object.freeze([
   {
     part: '戦闘', title: '勝ち方', art: 'win',
     lines: [
-      '敵の将を討つ・砦を落とす・全滅させる、',
-      'のどれかで勝ち。',
+      '敵の将を討つ・砦を落とす・全滅で勝ち。',
       `${LIMIT_MIN}分たったら、残りの体力が`,
       '多いほうの勝ちです。',
+      HOWTO_CREDIT, // 遊び方のいちばん最後：BGM の録音の音色のクレジット（CC BY 3.0 の表示）
     ],
   },
 ]);

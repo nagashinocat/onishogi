@@ -1,14 +1,19 @@
-// BGM：先読みスケジューラ（25ms ごとに、0.1秒先までの16分音符を組む）で鳴らす。ファイルは使わない。
-// 曲は 5つ：title（のんびり明るい）・strategy（考えごと用に静か）・battle（太鼓が効いた速め）・win / lose（短いジングル）。
-// 五音音階（ヨナ抜き・都節）、太鼓（ノイズ＋低い音）、撥弦（三味線・琴）、笛（サイン波＋ビブラート）で作る。
+// BGM：先読みスケジューラ（25ms ごとに、0.1秒先までの16分音符を組む）で鳴らす。
+// 曲は 5つ：title（祭りでにぎやか）・strategy（考えごと用に静か）・battle（太鼓が効いた速め）・win / lose（短いジングル）。
+// ふだんは和楽器の録音（箏・三味線・尺八・太鼓：tracks.js + sampler.js）で鳴らす。
+// 音のファイルが読めない・遅いときは、下の合成の曲（五音音階、太鼓＝ノイズ＋低い音、撥弦、笛＝サイン波）で鳴らす。止まらない。
 // 曲を替えるときはクロスフェード。一時停止中は duck(true) で小さくする。BGM なし・音なしのときは止める。
+// 曲の速さは AudioContext の時計だけで決まる（戦いの ×1〜×3 では変わらない）。
 import { engine as defaultEngine } from './engine.js';
+import { sampler as defaultSampler } from './sampler.js';
+import { makeSampledDefs } from './tracks.js';
 import { taiko, ka, shamisen, koto, flute, tone, midiHz } from './synth.js';
 
 const LOOKAHEAD = 0.1; // 秒
 const INTERVAL_MS = 25;
 const XFADE = 0.7;
 const DUCK = 0.3;
+const SAMPLE_WAIT_MS = 2500; // 録音の音色を待つのはここまで。過ぎたら合成の曲で始める
 
 // ---- 音階 ----
 // ヨナ抜き長音階（ハ）：ド レ ミ ソ ラ
@@ -159,8 +164,15 @@ function makeLose() {
   };
 }
 
+// 合成の曲（録音の音色が使えないとき）
 const DEFS = { title: makeTitle(), strategy: makeStrategy(), battle: makeBattle(), win: makeWin(), lose: makeLose() };
 export const TRACKS = Object.keys(DEFS);
+const sampledCache = new WeakMap();
+function sampledDefs(sampler) {
+  let d = sampledCache.get(sampler);
+  if (!d) { d = makeSampledDefs(sampler); sampledCache.set(sampler, d); }
+  return d;
+}
 
 // 画面 → 曲
 export function screenTrack(screen, params = {}) {
@@ -173,23 +185,47 @@ export function screenTrack(screen, params = {}) {
 // 曲の長さ（ジングルは最後の音の余韻まで）
 const stepDur = (def) => 60 / def.bpm / 4;
 
-// 先読みなしで、ある区間を一度に組む（OfflineAudioContext で書き出す確認用）
-export function scheduleTrack(ctx, out, name, start, seconds) {
-  const def = DEFS[name];
+// 先読みなしで、ある区間を一度に組む（OfflineAudioContext で書き出す確認用）。
+// sampler が読みこみ済みなら録音の音色、なければ合成の曲。ジングルは then 秒のあとに next の曲を続ける
+export function scheduleTrack(ctx, out, name, start, seconds, { sampler = null, then = true } = {}) {
+  const def = sampler?.ready() ? sampledDefs(sampler)[name] : DEFS[name];
   const sd = stepDur(def);
   const total = def.bars * 16;
   for (let i = 0; i * sd < seconds; i++) {
-    if (!def.loop && i >= total) break;
+    if (!def.loop && i >= total) {
+      const left = seconds - i * sd - (def.nextDelay ?? 0);
+      if (then && def.next && left > 0) scheduleTrack(ctx, out, def.next, start + i * sd + (def.nextDelay ?? 0), left, { sampler, then });
+      break;
+    }
     def.step(ctx, out, i, start + i * sd, sd);
   }
 }
 
-export function createMusic(engine = defaultEngine, timers = globalThis) {
+export function createMusic(engine = defaultEngine, timers = globalThis, { sampler = defaultSampler } = {}) {
   let desired = null;     // 鳴らしたい曲
-  let player = null;      // いま鳴っている曲 { name, def, gain, i, time }
+  let player = null;      // いま鳴っている曲 { name, kind, def, gain, i, time }
   let ducked = false;
   let interval = 0;
   let nextTimer = 0;
+  let waitTimer = 0;
+  let waitOver = false;   // 録音の音色を待つのをやめた（合成で始めてよい）
+
+  // 'sample' 録音で鳴らす / 'synth' 合成で鳴らす / null まだ待つ（無音）
+  function pickKind() {
+    if (!sampler) return 'synth';
+    const st = sampler.state();
+    if (st === 'ready') return 'sample';
+    if (st === 'failed' || waitOver) return 'synth';
+    if (st === 'idle') {
+      try { sampler.load(engine.context()).then(() => sync(), () => sync()); } catch { return 'synth'; }
+      if (sampler.state() !== 'loading') return sampler.ready() ? 'sample' : 'synth';
+    }
+    if (!waitTimer) {
+      waitTimer = timers.setTimeout?.(() => { waitOver = true; sync(); }, SAMPLE_WAIT_MS) || 0;
+      if (!waitTimer) { waitOver = true; return 'synth'; }
+    }
+    return null;
+  }
 
   const canPlay = () => {
     const ctx = engine.context();
@@ -210,15 +246,15 @@ export function createMusic(engine = defaultEngine, timers = globalThis) {
     } catch { /* */ }
   }
 
-  function start(name) {
+  function start(name, kind) {
     const ctx = engine.context();
-    const def = DEFS[name];
+    const def = kind === 'sample' ? sampledDefs(sampler)[name] : DEFS[name];
     const gain = ctx.createGain();
     const t = ctx.currentTime;
     gain.gain.setValueAtTime(0.0001, t);
     gain.gain.linearRampToValueAtTime(level(), t + XFADE);
     gain.connect(engine.bgmBus());
-    player = { name, def, gain, i: 0, time: t + 0.06 };
+    player = { name, kind, def, gain, i: 0, time: t + 0.06 };
     ensureInterval();
     tick();
   }
@@ -272,10 +308,16 @@ export function createMusic(engine = defaultEngine, timers = globalThis) {
         stopInterval();
         return;
       }
-      if (player?.name === desired) return;
+      const kind = pickKind();
+      if (!kind) {
+        if (player && player.name !== desired) { fadeOut(player); player = null; stopInterval(); }
+        return;
+      }
+      // 同じ曲なら、そのまま（合成で鳴っているくり返しの曲は、録音が届いたら録音に替える）
+      if (player?.name === desired && (player.kind === kind || !player.def.loop || kind === 'synth')) return;
       if (player) fadeOut(player);
       player = null;
-      start(desired);
+      start(desired, kind);
     } catch (e) {
       console.warn('music', e);
     }
@@ -283,6 +325,7 @@ export function createMusic(engine = defaultEngine, timers = globalThis) {
 
   function play(name) {
     if (!DEFS[name]) return;
+    try { sampler?.prefetch(); } catch { /* 先に取ってくるだけ */ }
     timers.clearTimeout?.(nextTimer);
     ducked = false;
     if (desired === name && player?.name === name) { applyLevel(); return; }
@@ -312,9 +355,13 @@ export function createMusic(engine = defaultEngine, timers = globalThis) {
     sync();
   }
 
-  engine.onChange?.(() => sync());
+  // 最初のタップで音の土台ができたら、BGM なしでも録音の音色を読みはじめる（法螺貝の効果音も使う）
+  engine.onChange?.(() => {
+    try { const ctx = engine.context(); if (ctx && sampler?.state() === 'idle') sampler.load(ctx).then(() => sync(), () => sync()); } catch { /* */ }
+    sync();
+  });
 
-  return { play, duck, stop, current: () => player?.name ?? null };
+  return { play, duck, stop, current: () => player?.name ?? null, kind: () => player?.kind ?? null };
 }
 
 export const music = createMusic();

@@ -1,5 +1,7 @@
 // BGM と効果音を OfflineAudioContext で書き出して、耳で確かめるための WAV を docs/audio/ に保存する。
 // 使い方：node tools/render-audio.mjs   （headless Chrome。音量の最大値・平均も表示する）
+// BGM は和楽器の録音（web/public/audio、tools/fetch-samples.mjs で作る）をこの中でほどいて鳴らす：bgm-<曲>.wav（20〜30秒）。
+// 比べる用に、合成の曲（録音が読めないときの代わり）も old-<曲>.wav に書く。
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -7,10 +9,11 @@ import { withBrowser } from './screenshot.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const outDir = resolve(root, 'docs/audio');
-const RATE = 22050;
+const RATE = 32000;
 
 await withBrowser(async ({ url, browser }) => {
   const page = await browser.newPage();
+  page.on('response', (r) => { if (r.status() >= 400) console.error('HTTP', r.status(), r.url()); });
   page.on('pageerror', (e) => console.error('pageerror:', e.message));
   page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warn') console.error('console:', m.text()); });
   await page.goto(`${url}favicon.svg`, { waitUntil: 'load' }); // 画面は使わない（モジュールだけ読む）
@@ -18,6 +21,9 @@ await withBrowser(async ({ url, browser }) => {
     const music = await import(`${base}src/audio/music.js`);
     const sfx = await import(`${base}src/audio/sfx.js`);
     const eng = await import(`${base}src/audio/engine.js`);
+    const { sampler } = await import(`${base}src/audio/sampler.js`);
+    if (!(await sampler.load(new OfflineAudioContext(1, RATE, RATE)))) throw new Error('samples failed to load');
+    const S = { sampler };
     // engine と同じつなぎ（BGM・効果音の音量 → コンプレッサー）
     function chain(ctx) {
       const comp = ctx.createDynamicsCompressor();
@@ -49,21 +55,25 @@ await withBrowser(async ({ url, browser }) => {
     }
     const res = {};
     const jobs = [
-      ...['title', 'strategy', 'battle'].map((n) => [n, 8, (ctx, c) => music.scheduleTrack(ctx, c.bgm, n, 0.05, 8)]),
-      ...['win', 'lose'].map((n) => [n, 6, (ctx, c) => music.scheduleTrack(ctx, c.bgm, n, 0.05, 6)]),
+      // 録音の音色の曲（ジングルは、そのあとタイトルの曲に戻るところまで）
+      ...[['title', 26], ['strategy', 28], ['battle', 27], ['win', 20], ['lose', 20]].map(([n, sec]) => [`bgm-${n}`, sec, (ctx, c) => music.scheduleTrack(ctx, c.bgm, n, 0.05, sec - 0.5, S)]),
+      // 合成の曲（代わり）
+      ...['title', 'strategy', 'battle'].map((n) => [`old-${n}`, 8, (ctx, c) => music.scheduleTrack(ctx, c.bgm, n, 0.05, 8)]),
+      ...['win', 'lose'].map((n) => [`old-${n}`, 6, (ctx, c) => music.scheduleTrack(ctx, c.bgm, n, 0.05, 6, { then: false })]),
       ['sfx-all', sfx.SFX_NAMES.length * 1.1 + 1, (ctx, c) => sfx.SFX_NAMES.forEach((n, i) => sfx.buildSfx(n, ctx, c.se, 0.1 + i * 1.1))],
       ['horagai', 2.6, (ctx, c) => sfx.buildSfx('horagai', ctx, c.se, 0.1)],
-      ['horagai-mix', 5, (ctx, c) => { music.scheduleTrack(ctx, c.bgm, 'battle', 0.05, 5); sfx.buildSfx('horagai', ctx, c.se, 1.2); }],
+      ['horagai-old', 2.6, (ctx, c) => { sfx.horagaiSynth(ctx, c.se, 0.1); }],
+      ['horagai-mix', 6, (ctx, c) => { music.scheduleTrack(ctx, c.bgm, 'battle', 0.05, 6, S); sfx.buildSfx('horagai', ctx, c.se, 1.2); sfx.buildSfx('horagai', ctx, c.se, 3.8); }],
       // 吹っ飛ばし技（計画8）：ブンッ・ドンッ・ドーン（溜め→着弾）・見えない弓からの着弾だけ
       ['knock-skills', 5, (ctx, c) => ['spin', 'shove', 'powerShot', 'powerShotHit'].forEach((n, i) => sfx.buildSfx(n, ctx, c.se, 0.2 + i * 1.2))],
       ['knock-mix', 6, (ctx, c) => {
-        music.scheduleTrack(ctx, c.bgm, 'battle', 0.05, 6);
+        music.scheduleTrack(ctx, c.bgm, 'battle', 0.05, 6, S);
         let n = 0;
         for (let t = 0.3; t < 5.8; t += 0.23) sfx.buildSfx(['attack', 'arrow', 'attack'][n % 3], ctx, c.se, t, ++n);
         sfx.buildSfx('spin', ctx, c.se, 0.8); sfx.buildSfx('shove', ctx, c.se, 2.0); sfx.buildSfx('powerShot', ctx, c.se, 3.1); sfx.buildSfx('spin', ctx, c.se, 4.6, 2);
       }],
       ['battle-mix', 8, (ctx, c) => {
-        music.scheduleTrack(ctx, c.bgm, 'battle', 0.05, 8);
+        music.scheduleTrack(ctx, c.bgm, 'battle', 0.05, 8, S);
         let n = 0;
         for (let t = 0.3; t < 7.8; t += 0.23) sfx.buildSfx(['attack', 'arrow', 'shield', 'attack'][n % 4], ctx, c.se, t, ++n);
         sfx.buildSfx('scheme', ctx, c.se, 1.5); sfx.buildSfx('ko', ctx, c.se, 2.6, 1); sfx.buildSfx('explosion', ctx, c.se, 3.2);

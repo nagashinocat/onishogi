@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { HOWTO_PAGES } from '../../web/src/game/howtoPages.js';
+import { HOWTO_PAGES, HOWTO_CREDIT } from '../../web/src/game/howtoPages.js';
 import { MOVE_ORDER_COOLDOWN, TICKS_PER_SEC, TIME_LIMIT_TICKS, ULTIMATE_RULES } from '../../src/sim/constants.js';
 
 test('遊び方：作戦と戦闘の両方の章があり、決められた話題をすべて説明する', () => {
@@ -41,7 +41,7 @@ test('遊び方：各ページは短く（4行まで・1行21字まで＝390px�
   for (const p of HOWTO_PAGES) {
     assert.ok(p.title && p.title.length <= 12, p.title);
     assert.ok(p.lines.length >= 1 && p.lines.length <= 4, p.title);
-    for (const l of p.lines) assert.ok([...l].length <= 21, `${p.title}: ${l}`);
+    for (const l of p.lines) if (l !== HOWTO_CREDIT) assert.ok([...l].length <= 21, `${p.title}: ${l}`);
     assert.equal(typeof p.art, 'string');
   }
   assert.equal(new Set(HOWTO_PAGES.map((p) => p.art)).size, HOWTO_PAGES.length);
@@ -110,4 +110,10 @@ test('城攻めの守りかたのヒント：門の外の弓には剣（敵兵�
   const { stageById } = await import('../../web/src/game/stages.js');
   assert.ok(pageText('城攻め').includes('門の外の弓には剣で打って出よう'));
   assert.ok(stageById('s6').story.includes('剣（敵兵優先）で打って出よう'));
+});
+
+test('遊び方：いちばん最後の行は音色のクレジット', () => {
+  assert.equal(HOWTO_CREDIT, '音色：FluidR3 GM（Frank Wen）CC BY 3.0');
+  assert.equal(HOWTO_PAGES.at(-1).lines.at(-1), HOWTO_CREDIT);
+  assert.equal(HOWTO_PAGES.flatMap((p) => p.lines).filter((l) => l === HOWTO_CREDIT).length, 1);
 });

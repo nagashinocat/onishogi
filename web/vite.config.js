@@ -6,14 +6,18 @@ import { join } from 'node:path';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
 
-// .glb を置けないホスト用：dist/models/<key>.glb を base64 の <key>.glb.txt としても書く
+// .glb / .mp3 を置けないホスト用：dist/models/<key>.glb・dist/audio/<名前>.mp3 を base64 の .txt としても書く
 const glbAsText = {
   name: 'glb-as-base64-txt',
   apply: 'build',
   closeBundle() {
-    const dir = join(fileURLToPath(new URL('.', import.meta.url)), 'dist', 'models');
-    for (const f of readdirSync(dir)) {
-      if (f.endsWith('.glb')) writeFileSync(join(dir, `${f}.txt`), readFileSync(join(dir, f)).toString('base64'));
+    for (const [sub, ext] of [['models', '.glb'], ['audio', '.mp3']]) {
+      const dir = join(fileURLToPath(new URL('.', import.meta.url)), 'dist', sub);
+      let files = [];
+      try { files = readdirSync(dir); } catch { continue; }
+      for (const f of files) {
+        if (f.endsWith(ext)) writeFileSync(join(dir, `${f}.txt`), readFileSync(join(dir, f)).toString('base64'));
+      }
     }
   },
 };
