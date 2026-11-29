@@ -95,7 +95,7 @@
 .st-name-label { font-size: 12px; font-weight: 900; white-space: nowrap; color: var(--fs-wood); }
 .st-name-input {
   flex: 1; min-width: 0; font: inherit; font-size: 16px; font-weight: 800; color: var(--fs-brown);
-  border: 1.5px solid var(--fs-wood-light); border-radius: 6px; padding: 3px 8px; min-height: 40px; margin: 2px 0; background: #fffdf6; user-select: text; -webkit-user-select: text;
+  border: 1.5px solid var(--fs-wood-light); border-radius: 6px; padding: 3px 8px; min-height: 44px; background: #fffdf6; user-select: text; -webkit-user-select: text;
 }
 .st-name-count { font-size: 11px; opacity: 0.6; font-variant-numeric: tabular-nums; }
 .st-assign {
