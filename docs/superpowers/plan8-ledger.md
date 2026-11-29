@@ -32,3 +32,6 @@ Task 3 review a980cb21771362ae8: spec ✅, approved; Important 1 (own closed gat
 Ruling: accept as defender advantage — own gate is passable to its owner, so consistent; documented in spec 17. Cost: castle defence strong (all-guard 81% vs all-siege on shiro; all-siege breaks defended gate 8/75).
 Task 3: minor (deferred): m1–m7 in task-3-review.md; all-siege gate test margin 8 vs threshold 5.
 Task 3: complete (commits 1fde6fe..6e7fcc9, review clean after ruling)
+Final review aa01a5268f0cd28c2: publishable; Important: powerShot effects desync at ×2/×3 (two clocks). Fix wave dispatched (opus) incl. lineClear comment, spec 17 shove line, untrack stray feedback-round report. FIX_BASE d121657
+Final fix wave d47cf5d 45b6b9b: re-review clean (ad38293b6dad759d9). Minor deferred: potion lob sound/effect clock split at ×2/×3 (predates plan 8); skill sound clock flush allocs small arrays briefly.
+Published 1795912240-d088. Plan 8 done.
