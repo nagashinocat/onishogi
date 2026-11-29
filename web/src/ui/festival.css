@@ -27,6 +27,13 @@
      .fs-stamp         朱の丸い判（勝 など）
      .fs-lock          錠前の印（灰色の丸）
      .fs-notice        お知らせ：和紙に赤いふち
+
+   注意（ほかの画面で使うとき）
+     - .fs-btn は左右の軸のぶん margin: 0 20px を持つ（.big は軸がもう少し太い）。横に並べる・シートの中など
+       せまいところでは .fs-btn.plain（軸なし・margin 0）にするか、入れものの側で幅をあける
+     - .fs-btn は .menu-btn と同じ強さのセレクタで、menu.css のあとに読むので勝つ。ただし
+       .rs-buttons .menu-btn のような強いセレクタには負けるので、その画面の css で合わせる
+     - menu.css のステージ選択（.ss-screen）は --fs-* を使う（このファイルが先に読まれている前提。main.js が start.js を先に読む）
    ===================================================================== */
 :root {
   --fs-red: #d9262e;
@@ -189,6 +196,15 @@
 @keyframes fs-glow { 0%, 100% { opacity: 0.15; transform: scale(0.96); } 50% { opacity: 0.9; transform: scale(1.03); } }
 .fs-start.leaving { animation: fs-leave 0.32s ease-in forwards; }
 @keyframes fs-leave { to { opacity: 0; transform: scale(1.04); } }
+.fs-start.no-art { background: linear-gradient(180deg, var(--fs-dusk-1), var(--fs-dusk-2) 45%, var(--fs-dusk-3) 80%, var(--fs-sakura)); }
+.fs-start.no-art .fs-start-blur, .fs-start.no-art .fs-start-art { display: none; }
+.fs-start-logo { position: absolute; z-index: 2; left: 50%; top: 16%; width: min(86vw, 380px); transform: translateX(-50%); }
+/* 絵が読めなかったとき：巻物の場所に、字の見える巻物のボタン */
+.fs-start.no-art .fs-start-scroll {
+  color: var(--fs-brown); font-family: var(--pop-font); font-size: 30px; border: 3px solid var(--fs-brown); border-radius: 10px;
+  background: linear-gradient(180deg, #fffaf0, var(--fs-washi) 45%, var(--fs-washi-deep));
+  box-shadow: inset 0 0 0 2px var(--fs-gold-light), 0 4px 0 var(--fs-brown-deep);
+}
 .fs-start .snd-btn { display: none; } /* 絵のロゴにかかるので、音のボタンはメニューから */
 
 @media (prefers-reduced-motion: reduce) {

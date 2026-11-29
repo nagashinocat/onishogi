@@ -12,12 +12,11 @@ import { miniMap } from '../ui/miniMap.js';
 import { MAPS } from '../../../src/sim/maps.js';
 import { el } from '../ui/dom.js';
 import { mountPetals } from '../ui/petals.js';
+import { roadRows } from '../game/stageRoad.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const ROW = 94; // ステージ1つぶんの高さ（px）
-const TOP = 128; // お城のぶん
-const BOTTOM = 18;
-const ROAD_X = [26, 74, 26, 74, 26, 74]; // 道の上の札の横の位置（%）。下から其の一…其の六。巻物は札の反対がわに置く
+const ROW = { top: 128, bottom: 18, gap: 12, minRow: 84 }; // お城のぶん・下のあき・巻物どうしのすき間・1行の最小（px）
+const ROAD_X = [15, 85, 15, 85, 15, 85]; // 道の上の札の横の位置（%）。下から其の一…其の六。巻物は札の反対がわに置く
 
 // ステージの作戦画面を開く（結果の画面の「もう一度」からも使う）
 export function openStage(stage) {
@@ -67,12 +66,9 @@ export function mount(root, params = {}) {
   // 巻物の地図：上下に赤い軸、中は和紙の地図（スクロール）
   const scroll = el('div', 'ss-scroll');
   const list = el('div', 'ss-list');
-  const height = TOP + STAGES.length * ROW + BOTTOM;
   const map = el('div', 'ss-mapboard');
-  map.style.height = `${height}px`;
-  const yOf = (i) => height - BOTTOM - ROW * i - ROW / 2; // 下から i 番目の札の高さ
-  const points = [[50, height], ...STAGES.map((_, i) => [ROAD_X[i] ?? 50, yOf(i)]), [50, 70]];
-  map.append(roadSvg(points, height));
+  const markers = [];
+  const cards = [];
 
   const castle = el('div', 'ss-castle');
   castle.style.backgroundImage = 'url(castle.webp)';
@@ -87,19 +83,18 @@ export function mount(root, params = {}) {
     const open = isStageUnlocked(stage, clears);
     const cleared = clears.has(stage.id);
     const x = ROAD_X[i] ?? 50;
-    const y = yOf(i);
 
     // 道の上の札（飾り）
     const marker = el('div', `ss-marker${cleared ? ' cleared' : ''}${open ? '' : ' locked'}${i === focus ? ' next' : ''}`, stageNumber(i));
     marker.setAttribute('aria-hidden', 'true');
     marker.style.left = `${x}%`;
-    marker.style.top = `${y}px`;
+    markers.push(marker);
 
     const card = el('button', 'ss-card');
     card.type = 'button';
     card.dataset.stage = stage.id;
-    card.style.top = `${y}px`;
-    card.classList.add(x < 50 ? 'right' : x > 50 ? 'left' : 'center');
+    cards.push(card);
+    card.classList.add(x < 50 ? 'right' : 'left');
     if (cleared) card.classList.add('cleared');
     const mapBox = el('div', 'ss-map');
     mapBox.append(miniMap(stage.mapId, 'red', 'ss-minimap'), el('div', 'ss-map-name', MAPS[stage.mapId].name));
@@ -131,8 +126,28 @@ export function mount(root, params = {}) {
   scroll.append(list);
   screen.append(head, scroll);
   root.appendChild(screen);
+
+  // あらすじ（作戦のヒント）は全部見せる：巻物の高さを測ってから、行の高さと道を決める（幅が変わったら決めなおす）
+  let road = null;
+  const layout = () => {
+    const { height, ys } = roadRows(cards.map((c) => c.offsetHeight), ROW);
+    map.style.height = `${height}px`;
+    ys.forEach((y, i) => { cards[i].style.top = `${y}px`; markers[i].style.top = `${y}px`; });
+    const points = [[50, height], ...ys.map((y, i) => [ROAD_X[i] ?? 50, y]), [50, 70]];
+    const svg = roadSvg(points, height);
+    if (road) road.replaceWith(svg); else map.prepend(svg);
+    road = svg;
+    return ys;
+  };
+  const ys = layout();
+  // 字の読みこみ（ポップ字）や画面の幅で巻物の高さが変わったら決めなおす
+  let sizes = cards.map((c) => c.offsetHeight).join();
+  const relayout = () => { const now = cards.map((c) => c.offsetHeight).join(); if (now !== sizes) { sizes = now; layout(); } };
+  const ro = globalThis.ResizeObserver ? new ResizeObserver(relayout) : null;
+  for (const c of cards) ro?.observe(c);
+  globalThis.addEventListener?.('resize', relayout);
   // 次に遊ぶステージが見えるところまで巻物を送る（はじめは一番下の其の一）
-  list.scrollTop = Math.max(0, yOf(focus) - list.clientHeight * 0.6);
+  list.scrollTop = Math.max(0, ys[focus] - list.clientHeight * 0.6);
   params.onReady?.();
-  return () => screen.remove();
+  return () => { ro?.disconnect(); globalThis.removeEventListener?.('resize', relayout); screen.remove(); };
 }

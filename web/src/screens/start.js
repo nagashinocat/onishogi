@@ -25,12 +25,13 @@ export function mount(root, params = {}) {
   scroll.setAttribute('aria-label', 'スタート');
 
   let left = false;
+  let timer = 0;
   const go = () => {
     if (left) return;
     left = true;
     try { engine.unlock(); } catch { /* 音が出なくても進む */ }
     screen.classList.add('leaving');
-    setTimeout(() => showScreen('title', params.next ?? {}), 280);
+    timer = setTimeout(() => showScreen('title', params.next ?? {}), 280);
   };
   scroll.addEventListener('click', go);
   // 巻物の外は何もしない（音のロックだけ外す）
@@ -52,9 +53,18 @@ export function mount(root, params = {}) {
   let ready = false;
   const done = () => { if (!ready) { ready = true; params.onReady?.(); } };
   img.decode?.().then(done, done) ?? done();
-  img.addEventListener('error', done);
+  // 絵が読めないときは、ふつうの巻物のボタン（字の見える）を出す
+  img.addEventListener('error', () => {
+    screen.classList.add('no-art');
+    const logo = el('img', 'fs-start-logo');
+    logo.src = 'logo.webp';
+    logo.alt = '鬼将鬼（おにしょうぎ）';
+    screen.append(logo);
+    done();
+  });
 
   return () => {
+    clearTimeout(timer); // 去る途中で別の画面（挑戦状のリンクなど）に替わったら、メニューへは行かない
     globalThis.removeEventListener?.('resize', layout);
     screen.remove();
   };
