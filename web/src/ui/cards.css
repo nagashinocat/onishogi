@@ -1,20 +1,22 @@
 /* ---- カード ---- */
 .kd-card {
+  /* 絵（cardArt.js）はそのまま。枠は種類の色に、こげ茶の細いふちと和紙の地（和の祭り風） */
   position: relative; display: flex; flex-direction: column; align-items: stretch;
-  background: #fff; border: 3px solid var(--frame); border-radius: 14px; box-shadow: 0 3px 0 var(--deep);
-  padding: 4px; color: #3a3550; font: inherit; text-align: center; min-width: 0;
+  background: linear-gradient(180deg, #fffdf6, #fbf0d8); border: 3px solid var(--frame); border-radius: 10px;
+  box-shadow: 0 0 0 1.5px var(--fs-brown, #4a2412), 0 3px 0 1.5px var(--fs-brown-deep, #2e140a);
+  padding: 4px; color: var(--fs-brown, #3a3550); font: inherit; text-align: center; min-width: 0;
 }
 .kd-tap { cursor: pointer; }
-.kd-tap:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--deep); }
+.kd-tap:active { transform: translateY(2px); box-shadow: 0 0 0 1.5px var(--fs-brown, #4a2412), 0 1px 0 1.5px var(--fs-brown-deep, #2e140a); }
 .kd-face, .kd-hint { flex-shrink: 0; }
 .kd-face { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
 .kd-art { width: 100%; }
 .kd-art svg { display: block; width: 100%; height: auto; aspect-ratio: 1; }
 .kd-name { font-weight: 900; font-size: 13px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.kd-back { background: var(--bg); border-style: dashed; box-shadow: 0 3px 0 #0001; }
+.kd-back { background: var(--bg); border-style: dashed; }
 .kd-back .kd-name { color: var(--deep); letter-spacing: 0.1em; }
-.kd-hint { font-size: 10px; font-weight: 700; line-height: 1.3; color: #6a6580; margin-top: 2px; }
-.kd-s { padding: 2px; border-width: 2px; border-radius: 10px; }
+.kd-hint { font-size: 10px; font-weight: 700; line-height: 1.3; color: #7a5a44; margin-top: 2px; }
+.kd-s { padding: 2px; border-width: 2px; border-radius: 8px; }
 .kd-s .kd-name { font-size: 10px; }
 .kd-l { width: 132px; flex: none; }
 .kd-l .kd-name { font-size: 17px; }
@@ -22,17 +24,17 @@
 /* ---- 詳しく ---- */
 .kd-detail { display: flex; gap: 14px; align-items: flex-start; margin-top: 6px; }
 .kd-detail-body { flex: 1; min-width: 0; }
-.kd-kind-label { display: inline-block; font-size: 12px; font-weight: 900; color: #fff; border-radius: 10px; padding: 2px 10px; background: #888; }
+.kd-kind-label { display: inline-block; font-size: 12px; font-weight: 900; color: #fff; border-radius: 4px; padding: 2px 10px; background: #888; box-shadow: 0 0 0 1.5px var(--fs-brown); text-shadow: 0 1px 0 #0005; }
 .kd-kind-label.kd-kind-scheme { background: #ff7a45; }
 .kd-kind-label.kd-kind-generalBonus { background: #e0a200; }
 .kd-kind-label.kd-kind-formationBonus { background: #3a9cff; }
 .kd-kind-label.kd-kind-ultimate { background: #b55cff; }
 .kd-kind-label.kd-kind-formation { background: #36b86a; }
 .kd-kind-label.kd-kind-autoSkill { background: #1fb0b8; }
-.kd-label { font-size: 12px; font-weight: 900; color: #8a85a0; margin-top: 8px; }
+.kd-label { font-size: 12px; font-weight: 900; color: var(--fs-wood); margin-top: 8px; }
 .kd-text { font-size: 14px; font-weight: 700; line-height: 1.55; }
-.kd-hint-text { font-size: 16px; color: #5a4a90; }
-.kd-note { font-size: 12px; line-height: 1.5; color: #6a6580; margin-top: 10px; }
+.kd-hint-text { font-size: 16px; color: #5e3a7e; }
+.kd-note { font-size: 12px; line-height: 1.5; color: #7a5a44; margin-top: 10px; }
 
 /* ---- 新発見！ ---- */
 .kd-pop {
@@ -44,7 +46,7 @@
   font-size: 38px; font-weight: 900; color: #ffd23f; letter-spacing: 0.04em;
   -webkit-text-stroke: 7px #e8455a; paint-order: stroke fill; text-shadow: 0 4px 0 #a82a3a;
 }
-.kd-pop-kind { margin-top: 6px; font-size: 13px; font-weight: 900; color: #fff; background: #3a3550cc; border-radius: 12px; padding: 2px 12px; }
+.kd-pop-kind { margin-top: 6px; font-size: 13px; font-weight: 900; color: var(--fs-washi, #fff); background: #2e140acc; border: 1.5px solid var(--fs-gold-deep, #b9781a); border-radius: 6px; padding: 2px 12px; }
 .kd-flip { width: 118px; perspective: 600px; margin-top: 6px; }
 .kd-flip-inner { position: relative; transform-style: preserve-3d; animation: kd-flip 0.9s 0.35s cubic-bezier(.4,1.6,.5,1) both; }
 .kd-flip-inner .kd-card { backface-visibility: hidden; box-shadow: 0 6px 18px #0004, 0 3px 0 var(--deep); }
@@ -55,28 +57,42 @@
 @keyframes kd-pop-life { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
 
 /* ---- 図鑑 ---- */
-.zk-screen { position: relative; display: flex; flex-direction: column; height: 100%; background: #fdf7ef; color: #3a3550; }
-.zk-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 12px 6px; }
-.zk-back { color: #3a3550; min-height: 44px; padding: 0 14px; border-radius: 14px; border: 2px solid #d9d3e6; background: #fff; font: inherit; font-weight: 900; }
-.zk-title { font-size: 24px; font-weight: 900; flex: 1; }
-.zk-count { font-size: 14px; font-weight: 900; color: #6a6580; }
-.zk-count b { font-size: 20px; color: #e8455a; }
-.zk-tabs { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 0 8px 6px; } /* 6種類を3つずつ2段に（横にはみ出さない） */
-.zk-tab {
-  min-width: 0; min-height: 44px; padding: 2px 4px; border-radius: 12px; border: 2px solid var(--frame); background: #fff;
-  font: inherit; font-size: 12px; font-weight: 900; color: var(--deep); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15;
+.zk-screen { position: relative; display: flex; flex-direction: column; height: 100%; }
+.zk-head { flex: none; display: flex; align-items: center; gap: 10px; padding: max(10px, env(safe-area-inset-top)) 12px 6px; }
+.zk-title { font-size: 26px; line-height: 1.2; flex: 1; -webkit-text-stroke-width: 4px; }
+.zk-count {
+  font-size: 13px; font-weight: 900; color: var(--fs-brown); white-space: nowrap; border-radius: 8px; padding: 3px 10px;
+  background: var(--fs-washi); border: 2px solid var(--fs-brown); box-shadow: inset 0 0 0 1.5px var(--fs-gold);
 }
-.zk-tab small { font-size: 11px; opacity: 0.8; }
-.zk-tab.on { background: var(--frame); color: #fff; box-shadow: 0 3px 0 var(--deep); }
-.zk-grid { flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 6px 10px 20px; align-content: start; }
+.zk-count b { font-size: 19px; color: var(--fs-red); }
+.zk-tabs { flex: none; display: grid; grid-template-columns: repeat(3, 1fr); gap: 5px; padding: 0 10px 8px; } /* 6種類を3つずつ2段に（横にはみ出さない） */
+.zk-tab {
+  /* 和紙の札。左の帯が種類の色 */
+  min-width: 0; min-height: 44px; padding: 2px 4px 2px 8px; border-radius: 6px; border: 2px solid var(--fs-brown);
+  background: linear-gradient(90deg, var(--frame) 0 5px, transparent 5px), linear-gradient(180deg, #fffaf0, var(--fs-washi) 55%, var(--fs-washi-deep));
+  box-shadow: 0 2px 0 var(--fs-brown-deep);
+  font: inherit; font-size: 12px; font-weight: 900; color: var(--fs-brown); display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.15;
+}
+.zk-tab small { font-size: 11px; color: var(--deep); }
+.zk-tab.on { background: linear-gradient(180deg, color-mix(in srgb, var(--frame) 80%, #fff), var(--frame) 60%, var(--deep)); color: #fff; text-shadow: 0 1px 0 #0006; box-shadow: inset 0 0 0 1.5px var(--fs-gold-light), 0 2px 0 var(--fs-brown-deep); }
+.zk-tab.on small { color: #fff; }
+.zk-grid {
+  /* 和紙の地に木の枠（一枚の大きなパネル） */
+  flex: 1; overflow-y: auto; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 10px 10px 20px; align-content: start;
+  margin: 0 8px max(8px, env(safe-area-inset-bottom)); border-radius: 10px;
+  background:
+    radial-gradient(circle at 20% 15%, #ffffff80 0 1px, transparent 2px) 0 0 / 23px 19px,
+    linear-gradient(180deg, #fffaf0, var(--fs-washi) 40%, var(--fs-washi-deep));
+  border: 5px solid var(--fs-wood); box-shadow: inset 0 0 0 1.5px var(--fs-gold-deep), 0 0 0 1.5px var(--fs-brown), 0 4px 0 1.5px var(--fs-brown-deep);
+}
 
 /* ---- 結果の画面：見つけたカード ---- */
 .rs-found { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px 6px; justify-content: center; flex-wrap: wrap; }
 .rs-found .kd-card { width: 64px; }
-.rs-reward { margin: 4px 0 2px; padding: 6px 8px 8px; border-radius: 16px; background: linear-gradient(#fff6d0, #ffe9a8); border: 2px solid #ffd23f; text-align: center; animation: kd-bounce 0.6s cubic-bezier(.3,1.8,.5,1) both; }
+.rs-reward { margin: 4px 0 2px; padding: 6px 8px 8px; border-radius: 8px; background: linear-gradient(#fff6d0, #ffe9a8); border: 2.5px solid var(--fs-gold-deep, #ffd23f); box-shadow: inset 0 0 0 2px #fffaf0, 0 0 0 1.5px var(--fs-brown, #4a2412); text-align: center; animation: kd-bounce 0.6s cubic-bezier(.3,1.8,.5,1) both; }
 .rs-reward-title { font-size: 22px; font-weight: 900; color: #ffd23f; -webkit-text-stroke: 5px #e8455a; paint-order: stroke fill; text-shadow: 0 3px 0 #a82a3a; }
 .rs-reward .kd-card { width: 76px; }
-.rs-reward-note { font-size: 12px; font-weight: 800; color: #7a5200; }
+.rs-reward-note { font-size: 12px; font-weight: 800; color: var(--fs-brown, #7a5200); }
 /* 一時停止中は「新発見！」も止める */
 /* 登場のはずみ（題の字）は止めない：止めると、まだ出ていない字が隠れたままになる */
 .kd-pop.paused, .kd-pop.paused *:not(.kd-pop-title):not(.kd-pop-title *) { animation-play-state: paused !important; }

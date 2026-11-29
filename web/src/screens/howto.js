@@ -2,10 +2,12 @@
 // 図つきの短いページで見せる。左右のスワイプか「まえへ」「つぎへ」でめくる。
 // params: { page?（はじめのページ。開発・撮影用）, onReady? }
 import '../ui/menu.css';
+import '../ui/festival.css';
 import '../ui/howto.css';
 import { showScreen } from '../router.js';
 import { el } from '../ui/dom.js';
-import { HOWTO_PAGES } from '../game/howtoPages.js';
+import { HOWTO_PAGES, HOWTO_CREDIT } from '../game/howtoPages.js';
+import { mountPetals } from '../ui/petals.js';
 import { ULTIMATE_RULES } from '../../../src/sim/constants.js';
 import { STANCE_ICONS, STANCE_COLORS } from '../ui/stanceIcons.js';
 import { cardIconSvg } from '../ui/cardArt.js';
@@ -303,17 +305,18 @@ function illustration(key) {
 }
 
 export function mount(root, params = {}) {
-  const screen = el('div', 'menu-screen ht-screen');
+  const screen = el('div', 'menu-screen ht-screen fs-screen');
+  mountPetals(screen, 5);
   const head = el('div', 'ss-head');
-  const back = el('button', 'ss-back ht-back', 'もどる');
+  const back = el('button', 'ss-back ht-back fs-back', 'もどる');
   back.type = 'button';
   back.addEventListener('click', () => showScreen('title'));
   const title = el('div', 'ss-title');
-  title.append(el('div', 'ss-title-main', '遊び方'));
+  title.append(el('div', 'ss-title-main fs-title', '遊び方'));
   const counter = el('div', 'ss-count ht-count');
   head.append(back, title, counter);
 
-  const card = el('div', 'ht-card');
+  const card = el('div', 'ht-card fs-panel');
   const tabs = el('div', 'ht-parts');
   const partTabs = ['作戦', '戦闘'].map((part) => {
     const b = el('button', 'ht-part', part);
@@ -336,7 +339,7 @@ export function mount(root, params = {}) {
   const nav = el('div', 'ht-nav');
   const prev = el('button', 'menu-btn ht-prev', 'まえへ');
   prev.type = 'button';
-  const next = el('button', 'menu-btn primary ht-next', 'つぎへ');
+  const next = el('button', 'menu-btn primary ht-next fs-btn red', 'つぎへ');
   next.type = 'button';
   nav.append(prev, next);
   screen.append(head, card, dots, nav);
@@ -347,7 +350,7 @@ export function mount(root, params = {}) {
     const page = HOWTO_PAGES[index];
     const content = el('div', `ht-page${dir ? (dir > 0 ? ' from-right' : ' from-left') : ''}`);
     content.append(illustration(page.art), el('h2', 'ht-title', page.title));
-    for (const line of page.lines) content.append(el('p', 'ht-line', line));
+    for (const line of page.lines) content.append(el('p', line === HOWTO_CREDIT ? 'ht-line ht-credit' : 'ht-line', line));
     body.replaceChildren(content);
     counter.textContent = `${index + 1} / ${HOWTO_PAGES.length}`;
     partTabs.forEach((b, k) => b.classList.toggle('on', b.textContent === page.part));

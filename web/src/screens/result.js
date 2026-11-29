@@ -4,6 +4,7 @@
 //   送る側   … 試し合戦の軍と指示から作戦リンク・作戦コードを作り、コピーと「Xで共有」
 // params: { result, myTeam, setup?, battle?, recordedOrders?, discovered?（この試合で見つけたカード）, cpu?, cpuScript?, stage?, challenge?, sender?, onReady? }
 import '../ui/menu.css';
+import '../ui/festival.css';
 import { showScreen } from '../router.js';
 import { state } from '../state.js';
 import { markCleared } from '../game/clears.js';
@@ -17,6 +18,7 @@ import { shareBaseUrl } from '../config.js';
 import { openStage } from './stageSelect.js';
 import { discoveriesFromStageClear, isStageReward, challengeArmyForSending } from '../game/discovery.js';
 import { cardEl, openCardDetail } from '../ui/cards.js';
+import { mountPetals } from '../ui/petals.js';
 import { openMakeChallenge, openChallengeStrategy, openSenderStrategy } from './challenge.js';
 
 const ROLE_GLYPH = { melee: '近', balance: '盾', ranged: '弓', healer: '薬' };
@@ -75,8 +77,9 @@ export function mount(root, params = {}) {
     } catch (e) { console.error(e); }
   }
 
-  const screen = el('div', `menu-screen rs-screen rs-${outcome}`);
-  const card = el('div', 'rs-card');
+  const screen = el('div', `menu-screen rs-screen fs-screen rs-${outcome}`);
+  mountPetals(screen, 5);
+  const card = el('div', 'rs-card fs-panel');
   if (stage) card.append(el('div', 'rs-stage', stage.name));
   else if (challenge) card.append(el('div', 'rs-stage', `${displayName(challenge.name)}からの挑戦状`));
   else if (sender) card.append(el('div', 'rs-stage', '挑戦状づくりの試し合戦'));
@@ -145,9 +148,9 @@ export function mount(root, params = {}) {
   const buttons = el('div', 'rs-buttons');
   const add = (text, cls, fn) => buttons.append(button(text, cls, fn));
   const next = stage && outcome === 'win' ? STAGES[STAGES.findIndex((s) => s.id === stage.id) + 1] : null;
-  if (next) add('次のステージ', 'menu-btn primary', () => openStage(next));
+  if (next) add('次のステージ', 'menu-btn primary fs-btn red', () => openStage(next));
   if (setup) {
-    add('もう一度', `menu-btn${next ? '' : ' primary'}`, () => {
+    add('もう一度', `menu-btn${next ? '' : ' primary fs-btn red'}`, () => {
       const { result: _r, battle: _b, recordedOrders: _o, onReady: _c, discovered: _d, ...rest } = params;
       showScreen('battle', { ...rest, setup: { ...setup, seed: Math.floor(Math.random() * 0x7fffffff) } });
     });

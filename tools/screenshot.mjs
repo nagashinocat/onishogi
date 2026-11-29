@@ -6,6 +6,7 @@
 //   node tools/screenshot.mjs --battle         # 戦闘画面（デモの軍）：battle-red / battle-blue / battle-start / battle-takadai-blue
 //   node tools/screenshot.mjs --strategy       # 作戦画面：strategy-default / -sheet / -assign / -error
 //   node tools/screenshot.mjs --festival       # 計画9 Task 1：festival-start-390 / -375 / -430（スタートの絵）、festival-menu(-375/-430)、festival-stages(-375/-430)（其の一・二、430 は其の五までクリア済み）
+//   node tools/screenshot.mjs --festival-screens # 計画9 Task 2：ほかの画面の祭り風 festival-{strategy,stance,place,battle,battle-shiro,result-win,result-lose,howto,howto-credit,zukan,zukan-detail,challenge,code-sheet}.png（390×844）と festival-strategy-375 / festival-battle-375（375×667）
 //   node tools/screenshot.mjs --menu           # タイトルとステージ選択：title / stages（其の一・二をクリア済みで）
 //   node tools/screenshot.mjs --result         # 結果と挑戦状：result-win / -lose / -challenge / -sender、challenge-intro / -broken / -code / -make
 //   node tools/screenshot.mjs --cards          # カード・図鑑・見つける楽しみ：cards-*.png
@@ -530,6 +531,81 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       for (const [q, name, v] of shots) await shoot(browser, url, q, resolve(outDir, `${name}.png`), { ...v, deviceScaleFactor: name.includes('start') ? 1 : 2 }); // 絵は元が 941px なので1倍で十分
     });
     await shrink(shots.map(([, name]) => resolve(outDir, `${name}.png`)));
+  } else if (mode === '--festival-screens') {
+    const { encodeChallenge } = await import('../web/src/game/share.js');
+    const { STAGES } = await import('../web/src/game/stages.js');
+    const payload = encodeChallenge({ army: STAGES[3].enemy, mapId: 'mori', name: 'ながしの猫', orders: [{ tick: 0, kind: 'move', x: 10, y: 20 }] });
+    const FOUND = 'scheme:kishuu,scheme:fukuhei,generalBonus:kyuso,generalBonus:senpuku,formationBonus:yarabusuma';
+    const PHONE = { width: 390, height: 844, deviceScaleFactor: 2 };
+    const SMALL = { width: 375, height: 667, deviceScaleFactor: 2 };
+    const made = [];
+    await withBrowser(async ({ url, browser }) => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const open = async (query, viewport = PHONE) => {
+        const page = await browser.newPage();
+        page.on('pageerror', (e) => console.error('pageerror:', e.message));
+        page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
+        await page.setViewport(viewport);
+        await page.goto(`${url}?${query}`, { waitUntil: 'load' });
+        await page.waitForFunction('window.__ready === true', { timeout: 60000 });
+        return page;
+      };
+      const tap = async (page, sel, text) => {
+        const h = await page.waitForFunction((s, t) => [...document.querySelectorAll(s)].find((e) => (!t || e.textContent.includes(t)) && e.getBoundingClientRect().width > 0), { timeout: 10000 }, sel, text ?? null);
+        await h.asElement().evaluate((e) => e.scrollIntoView({ block: 'nearest' }));
+        const box = await h.asElement().boundingBox();
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+        await sleep(350);
+      };
+      const save = async (page, name, delay = 400) => {
+        await sleep(delay);
+        const f = resolve(outDir, `festival-${name}.png`);
+        await page.screenshot({ path: f, type: 'png' });
+        made.push(f);
+        console.log('saved', `festival-${name}.png`);
+      };
+      const one = async (query, name, viewport, delay) => { const p = await open(query, viewport); await save(p, name, delay); await p.close(); };
+      // 作戦画面（そのまま・375×667）、動きの優先のシート、計略の場所の地図
+      await one('view=strategy&map=heigen', 'strategy');
+      await one('view=strategy&map=heigen', 'strategy-375', SMALL);
+      let page = await open('view=strategy&map=takadai');
+      await tap(page, '.st-piece[data-slot="8"]');
+      await tap(page, '.st-stance-btn', '味方守り');
+      await save(page, 'stance');
+      await tap(page, '.st-act', '軍師にする');
+      await tap(page, '.st-sheet-close');
+      await tap(page, '.st-scheme[data-scheme="rakuseki"]');
+      await tap(page, '.st-piece[data-slot="1"]');
+      await tap(page, '.st-piece[data-slot="2"]');
+      await page.waitForSelector('.st-place.open .st-place-map');
+      const m = await (await page.$('.st-place-map')).boundingBox();
+      await page.mouse.click(m.x + (m.width * 15.5) / 21, m.y + (m.height * 17.5) / 41);
+      await save(page, 'place');
+      await page.close();
+      // 戦闘：号令をかけて止め、一時停止の字は消して撮る（上下の帯の見え方）
+      for (const [q, name, vp] of [
+        ['view=battle&team=red&map=heigen&tick=120&auto=1&pause=1', 'battle', PHONE],
+        ['view=battle&team=red&map=heigen&tick=120&auto=1&pause=1', 'battle-375', SMALL],
+        ['view=battle&team=blue&map=shiro&tick=120&auto=1&pause=1', 'battle-shiro', PHONE],
+      ]) {
+        page = await open(q, vp);
+        await tap(page, '.bt-pause');
+        await tap(page, '.bt-rally-btn[data-stance="siege"]');
+        await tap(page, '.bt-pause');
+        await page.addStyleTag({ content: '.bt-paused { display: none !important; }' });
+        await save(page, name, 600);
+        await page.close();
+      }
+      await one('view=result&kind=win&stage=2&fresh=1', 'result-win', PHONE, 1200); // ほうびの箱がはずみ終わってから
+      await one('view=result&kind=lose', 'result-lose');
+      await one('view=howto&page=0', 'howto');
+      await one('view=howto&page=99', 'howto-credit');
+      await one(`view=zukan&fresh=1&found=${FOUND}`, 'zukan');
+      await one('view=zukan&tab=scheme&detail=scheme:kakei', 'zukan-detail');
+      await one(`c=1#c-${payload}`, 'challenge');
+      await one('view=title&sheet=code', 'code-sheet');
+    });
+    await shrink(made);
   } else if (mode === '--menu') {
     const shots = [['view=title', 'title'], ['view=stages&clear=s1,s2', 'stages']];
     await withBrowser(async ({ url, browser }) => {

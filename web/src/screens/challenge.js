@@ -3,10 +3,12 @@
 //   openMakeChallenge(container, { army?, mapId? }) … 名前と戦場を選んで、作戦（赤）→ 試し合戦へ
 //   openChallengeFromText(text) … 作戦コードかリンクの文章を読んで挑戦状の画面へ。壊れていれば { ok: false }
 import '../ui/menu.css';
+import '../ui/festival.css';
 import { showScreen } from '../router.js';
 import { state } from '../state.js';
 import { el, button, openSheet } from '../ui/sheet.js';
 import { miniMap } from '../ui/miniMap.js';
+import { mountPetals } from '../ui/petals.js';
 import { decodeChallenge, payloadFromText, displayName, sanitizeName, NAME_MAX, MAP_CODES } from '../game/share.js';
 import { defaultOpponent } from '../game/strategyModel.js';
 import { MAPS } from '../../../src/sim/maps.js';
@@ -77,13 +79,14 @@ export function openMakeChallenge(container, { army = state.army ?? undefined, m
 
 export function mount(root, params = {}) {
   const challenge = params.challenge ?? state.shared;
-  const screen = el('div', 'menu-screen ch-screen');
+  const screen = el('div', 'menu-screen ch-screen fs-screen');
+  mountPetals(screen, 5);
   if (!challenge) {
     showScreen('title', { notice: 'リンクが壊れています' });
     return () => screen.remove();
   }
   const map = MAPS[challenge.mapId];
-  const card = el('div', 'ch-card');
+  const card = el('div', 'ch-card fs-panel');
   const seal = el('div', 'ch-seal');
   seal.append(el('span', '', '挑'));
   card.append(
@@ -102,7 +105,7 @@ export function mount(root, params = {}) {
   );
   const buttons = el('div', 'rs-buttons');
   buttons.append(
-    button('作戦を立てる', 'menu-btn primary big', () => openChallengeStrategy(challenge)),
+    button('作戦を立てる', 'menu-btn primary big fs-btn red', () => openChallengeStrategy(challenge)),
     button('タイトルへ', 'menu-btn', () => showScreen('title')),
   );
   card.append(buttons);

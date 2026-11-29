@@ -7,6 +7,7 @@
 //   cpuScript … cpu がないときの台本（{ tick, ...order } の配列）
 //   fastForward / paused / autoOrders / onReady … 開発・撮影用（autoOrders は自分の指示の台本）
 import * as THREE from 'three';
+import '../ui/festival.css';
 import '../ui/battle.css';
 import { showScreen } from '../router.js';
 import { createBattleLoop, displayOrder, controlsState } from '../game/battleLoop.js';

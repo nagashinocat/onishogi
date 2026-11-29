@@ -32,7 +32,7 @@
 
 /* ボタン：丸く太い字。押すとぷにっと縮む */
 .menu-btn { letter-spacing: 0.05em; transition: transform 0.12s cubic-bezier(.3, 1.8, .5, 1); }
-.menu-btn.primary { -webkit-text-stroke: 4px #b93a4a; paint-order: stroke fill; text-shadow: 0 2px 0 #b93a4a; }
+.menu-btn.primary { -webkit-text-stroke: 4px var(--fs-brown, #b93a4a); paint-order: stroke fill; text-shadow: 0 2px 0 var(--fs-brown-deep, #b93a4a); }
 .menu-btn.primary .menu-btn-sub { -webkit-text-stroke: 0; text-shadow: none; }
 .menu-btn:active { transform: translateY(2px) scale(0.97); }
 .bt-ult.ready { -webkit-text-stroke: 4px #a82a3a; paint-order: stroke fill; letter-spacing: 0.04em; }

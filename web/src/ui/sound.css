@@ -11,6 +11,6 @@
 /* 作戦：右上の戦場カードの左 */
 .snd-btn.snd-strategy { top: max(13px, env(safe-area-inset-top)); right: 104px; }
 /* 戦闘：上の帯のすぐ下（帯の中の「敵軍」と重ならない） */
-.snd-btn.snd-battle { top: calc(var(--band-top) + 8px); background: #2a254099; border-color: #ffffff55; box-shadow: none; color: #fff; }
+.snd-btn.snd-battle { top: calc(var(--band-top) + 8px); background: #2e140a99; border-color: #f5b62399; box-shadow: none; color: #fff; }
 /* 見出しの右に数字があるメニュー画面は、音ボタンのぶん右をあける */
-.menu-screen .ss-head, .zk-screen .zk-head { padding-right: 46px; }
+.menu-screen .ss-head, .zk-screen .zk-head { padding-right: 56px; }

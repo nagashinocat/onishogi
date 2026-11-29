@@ -9,6 +9,7 @@
 // 計略はカード：見つけた計略だけ選べる。見つけていない計略は裏向き（？？？とヒント）で押せない。
 // 陣形ボーナスは見つけたものだけ名前を出す（見つけていなくても効果は出る）。
 // 「出陣」で showScreen('battle', { setup, myTeam, cpu, cpuScript, stage, challenge })。
+import '../ui/festival.css';
 import '../ui/strategy.css';
 import { showScreen } from '../router.js';
 import { state } from '../state.js';
@@ -29,6 +30,7 @@ import { MAPS } from '../../../src/sim/maps.js';
 import { SCHEMES } from '../../../src/sim/schemes.js';
 import { ROLES } from '../../../src/sim/constants.js';
 import { el } from '../ui/dom.js';
+import { mountPetals } from '../ui/petals.js';
 
 const ROLE_GLYPH = { melee: '近', balance: '盾', ranged: '弓', healer: '薬' };
 const POTION_IDS = ['heal', 'poison', 'bomb'];
@@ -66,7 +68,8 @@ export function mount(root, params = {}) {
   let assignId = null; // 計略の割り振り中の計略 id
   let placeId = null; // 場所を決めている計略 id（地図のシートが開く）
 
-  const screen = el('div', `strategy-screen team-${myTeam}`);
+  const screen = el('div', `strategy-screen fs-screen team-${myTeam}`);
+  mountPetals(screen, 4);
   root.appendChild(screen);
   const pop = createDiscoveryPop(screen);
   let gone = false;
@@ -78,7 +81,7 @@ export function mount(root, params = {}) {
 
   // ---- 上：もどる・題・戦場 ----
   const head = el('div', 'st-head');
-  const back = el('button', 'st-back', 'もどる');
+  const back = el('button', 'st-back fs-back', 'もどる');
   back.addEventListener('click', () => {
     if (params.challenge) showScreen('challenge', { challenge: params.challenge });
     else if (params.sender) showScreen('title');
@@ -86,7 +89,7 @@ export function mount(root, params = {}) {
   });
   const titleBox = el('div', 'st-title');
   const sub = params.sender ? '挑戦状にする軍を作ろう' : params.challenge ? '挑戦状に勝つ作戦を' : '陣形と計略を決めよう';
-  titleBox.append(el('div', 'st-title-main', '作戦'), el('div', 'st-title-sub', sub));
+  titleBox.append(el('div', 'st-title-main fs-title', '作戦'), el('div', 'st-title-sub', sub));
   const mapBox = el('div', 'st-map');
   const mapText = el('div', 'st-map-text');
   mapText.append(el('div', 'st-map-label', '戦場'), el('div', 'st-map-name', map.name));
@@ -159,7 +162,7 @@ export function mount(root, params = {}) {
 
   const foot = el('div', 'st-foot');
   const errorBox = el('div', 'st-errors');
-  const go = el('button', 'st-go', '出陣');
+  const go = el('button', 'st-go fs-btn red', '出陣');
   foot.append(errorBox, go);
 
   // ---- 鬼の設定（下から出る） ----
@@ -181,8 +184,8 @@ export function mount(root, params = {}) {
   let scale = 24;
   function layout() {
     const r = field.getBoundingClientRect();
-    const labels = 34;
-    scale = Math.max(8, Math.min((r.width - 12) / W_M, (r.height - labels) / H_M));
+    const labels = 48; // 上下の字（16px ずつ）と木の枠のすきま（strategy.css の .st-field の gap）
+    scale = Math.max(8, Math.min((r.width - 24) / W_M, (r.height - labels) / H_M));
     area.style.width = `${W_M * scale}px`;
     area.style.height = `${H_M * scale}px`;
     area.style.setProperty('--m', `${scale}px`);
