@@ -1,6 +1,7 @@
 // カードと「見つける楽しみ」（設計書14章）。画面なし。
 //   CARD_CATALOG … 全カード { kind, id, name, text（効果）, condition（条件）, hint（裏向きのときのヒント）, basic }
 //                 陣形ボーナスのカードは skill: { name, text }（その陣形ボーナスで使える陣形技）も持つ
+//   陣形ボーナスには陣形の型（id 'type:<型>'、5枚。基本）もふくむ
 //   基本のカードは最初から見える。ほかは見つけるまで裏向き：
 //     将ボーナス・陣形ボーナス … 隠れていても効果は出る。自軍で初めて発動した瞬間に見つかる
 //     計略 … 隠れているのは薬の組み合わせの5つ（爆弾投擲・毒煙・麻痺毒散布・毒落とし穴・爆ぜる柵）。見つけるまで作戦画面で選べない。作戦画面で必要な鬼（軍師を除く）がそろう／敵が使うのを見る／ステージをクリアする（その敵の計略）と見つかる
@@ -11,6 +12,7 @@ import { BONUSES } from '../../../src/sim/bonuses.js';
 import { FORMATION_BONUS_NAMES } from '../../../src/sim/formationBonuses.js';
 import { FORMATION_SKILL_NAMES } from '../../../src/sim/formationSkills.js';
 import { FORMATION_PRESETS } from '../../../src/sim/formations.js';
+import { FORMATION_TYPE_NAMES } from '../../../src/sim/formationTypes.js';
 import { ULTIMATES } from '../../../src/sim/ultimates.js';
 import { AUTO_SKILL_NAMES } from '../../../src/sim/autoSkills.js';
 import { AUTO_SKILLS, TICKS_PER_SEC } from '../../../src/sim/constants.js';
@@ -66,6 +68,15 @@ const FBONUS_ROWS = [
   ['teppeki', 'ヒーラーのすぐ前にバランスの鬼', 'そのヒーラーの回復が増える', '守られた背中から、いやしの手がよく届く…'],
   ['ittoppa', '近接の鬼3体が、縦一列に並ぶ', 'その近接の鬼の足が速くなる', 'まっすぐ、まっすぐ、縦につらなって…'],
   ['yuugeki', '近接の鬼が1体だけ、横の端に離れている', 'その鬼の足が速くなる', '群れから離れた、一匹おおかみ…'],
+];
+// 陣形の型（18章）：自分で並べた陣形のときだけ。はじめから見える基本のカード。id は 'type:<型>'
+const TYPE_NOTE = '（自分で並べた陣形のときだけ。将・軍師もふくめて数える。そろった型から作戦画面で1つ選ぶ）';
+const TYPE_ROWS = [
+  ['tekiheki', '動きの優先が「砦守り」か「味方守り」の鬼が4体以上（自動でうしろ＝守りになった鬼も）', '自軍の砦の体力が3割ふえる'],
+  ['mouko', '近接の鬼が4体以上', '自軍の鬼みんなの、与えるダメージが少し上がる'],
+  ['kongou', 'バランスの鬼が4体以上', '自軍の鬼みんなの、受けるダメージが少し減る'],
+  ['jiu', 'ヒーラーが4体以上', '自軍の鬼みんなの、受ける回復が3割ふえる'],
+  ['takanome', '弓の鬼が4体以上', '弓の鬼の射程が1m伸びる'],
 ];
 const PRESET_EFFECT = {
   gyorin: '近接の鬼の攻撃が少し上がる', kakuyoku: '遠距離の鬼の射程が少し伸びる', engetsu: '将が受けるダメージが少し減る',
@@ -137,6 +148,7 @@ function buildCatalog() {
   for (const p of Object.values(FORMATION_PRESETS)) {
     push('formationBonus', `preset:${p.id}`, `型どおりの${p.name}`, `「${p.name}」の型のまま並べる（戦闘中は6体以上生きているあいだ）`, PRESET_EFFECT[p.id], null);
   }
+  for (const [id, c, t] of TYPE_ROWS) push('formationBonus', `type:${id}`, FORMATION_TYPE_NAMES[id], c + TYPE_NOTE, t, null);
   for (const u of Object.values(ULTIMATES)) push('ultimate', u.id, u.name, ULT_ROWS[u.id][0] + ULT_NOTE, ULT_ROWS[u.id][1], null);
   for (const p of Object.values(FORMATION_PRESETS)) {
     push('formation', p.id, p.name, '作戦画面の型のボタンで、すぐに並べられる', `${PRESET_SHAPE[p.id]}。型どおりに並べると小さなボーナス（${PRESET_EFFECT[p.id]}）`, null);

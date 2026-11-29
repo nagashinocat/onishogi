@@ -155,6 +155,17 @@ export const FORMATION_BONUS_EFFECTS = deepFreeze({
   'preset:kouyaku': 1.1, // ヒーラー heal
 });
 
+// 自分で並べた陣形（決まった8つの陣形でないとき）の「型」（18章）。1つだけ、プレイヤーが選ぶ。
+// minCount：条件の鬼（将・軍師もふくむ10体から数える）がこの数以上。鉄壁の陣は解決後の優先（自動もふくむ）が砦守りか味方守り
+export const FORMATION_TYPE_RULES = deepFreeze({
+  minCount: 4,
+  tekiheki: { fortHpMul: 1.3 }, // 自軍の砦の体力
+  mouko: { atkMul: 1.15 }, // 自軍の与えるダメージ
+  kongou: { takenMul: 0.85 }, // 自軍の受けるダメージ
+  jiu: { healMul: 1.3 }, // 自軍の鬼が受ける回復
+  takanome: { rangeAdd: 1 }, // 弓（遠距離）の射程に足す m
+});
+
 // 編成の必殺技。minCount：同じ役職（将・軍師を除く）がこの数以上いる編成で使え、生きている数もこれ以上必要
 // durationTicks はどれも「発動した刻みから数えて」続く刻み数。倍率は effects の倍率
 export const ULTIMATE_RULES = deepFreeze({

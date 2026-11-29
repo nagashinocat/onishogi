@@ -24,6 +24,7 @@ test('遊び方：計画6のしくみ（動きの優先・計略の場所・号�
   const rally = pageText('号令');
   assert.ok(rally.includes(`${RALLY_DURATION / TICKS_PER_SEC}秒`) && rally.includes(`${RALLY_COOLDOWN / TICKS_PER_SEC}秒`));
   assert.ok(pageText('陣形技').includes('1回ずつ'));
+  assert.ok(pageText('陣形').includes('「陣形の型」を1つ選べます'));
   // 計略は場所をタップしない（仕掛けた場所で発動）
   assert.ok(!pageText('計略と必殺技').includes('場所をタップ'));
   assert.ok(HOWTO_PAGES.find((p) => p.title === '号令').part === '戦闘' && HOWTO_PAGES.find((p) => p.title === '計略の場所').part === '作戦');

@@ -3,12 +3,13 @@
 // 英数字だけ（0-9A-Za-z）の62進にする。リンクは '<ページ>#c-<コード>'、作戦コードは同じ文字列。
 // （置き場所の URL では '#' のあとに英数字とハイフンしか残らないため。'=' '_' '/' は使わない）
 //
-// ビット列（版 2。計画6：動きの優先・仕掛ける場所・号令・陣形技）：
+// ビット列（版 3。計画9：陣形の型。版 2 は計画6：動きの優先・仕掛ける場所・号令・陣形技）：
 //   版 4 | 戦場 3 | 名前 | 陣形の名前 | 役職 2×10 | 位置 (dx 12 + dy 12)×10 | 将 4 | 軍師 4（15 = なし）
-//   | 薬 2×10 | 優先 3×10 | 計略の数 4 ×（計略 5 | 鬼の数 4 | 鬼 4×n | 場所 dx 13 + dy 14） | 指示の数 12 ×（tick 12 | 種類 3 | 中身）
+//   | 薬 2×10 | 優先 3×10 | 陣形の型 3（0 = なし、1〜 = FORMATION_TYPE_CODES。版 3 だけ）| 計略の数 4 ×（計略 5 | 鬼の数 4 | 鬼 4×n | 場所 dx 13 + dy 14） | 指示の数 12 ×（tick 12 | 種類 3 | 中身）
 //   名前 = 文字数 4 ×（0 + 16ビット | 1 + 20ビット（U+10000 から））
 //   場所 = 自軍から見た (dx + 10, dy) を 1/256 m で
 //   指示の中身：移動 x 13 + y 14（1/256 m）、計略 番号 4（場所は軍の計略の場所）、必殺技 役職 2、号令 優先 2、陣形技 技 5
+// 版 2 のコード（計画6〜8）も読む：陣形の型の欄がなく、型なし（formationType: null）として読む。
 // 版 1 のコード（計画5まで）は読まない（'old-version'：「古い作戦コードです」）。
 // 読みこみは決して例外を投げない。壊れていれば { ok: false, error }。
 import { validateArmy } from '../../../src/sim/army.js';
@@ -19,7 +20,8 @@ import { FORMATION_AREA } from '../../../src/sim/formations.js';
 import { FORMATION_SKILL_NAMES } from '../../../src/sim/formationSkills.js';
 import { FIELD, snapOrder } from './coords.js';
 
-const VERSION = 2;
+const VERSION = 3;
+const READABLE_VERSIONS = [2, 3]; // 2 は陣形の型なし
 const OLD_VERSIONS = [1];
 export const NAME_MAX = 12;
 // 符号の表（並びを変えると古いリンクが読めなくなる。足すときは末尾へ）
@@ -34,6 +36,8 @@ export const SKILL_CODES = Object.freeze([
   'tatemusou', 'phalanx', 'twoman', 'yarabusuma', 'yumishu', 'teppeki', 'ittoppa', 'yuugeki',
   'preset:gyorin', 'preset:kakuyoku', 'preset:engetsu', 'preset:hoshi', 'preset:houen', 'preset:gankou', 'preset:chouda', 'preset:kouyaku',
 ]);
+// 陣形の型。足すときは末尾へ（0 は「なし」に使うので、符号は 1 から）
+export const FORMATION_TYPE_CODES = Object.freeze(['tekiheki', 'mouko', 'kongou', 'jiu', 'takanome']);
 const ROLE_CODES = ROLES; // melee, balance, ranged, healer
 const POTION_CODES = [null, ...Object.keys(POTIONS)]; // null, heal, poison, bomb
 const STANCE_CODES = STANCES; // auto, attack, siege, guardFort, guardAlly
@@ -186,6 +190,8 @@ export function encodeChallenge({ army, mapId, orders = [], name = '' }) {
   w.put(army.strategist === null ? NO_STRATEGIST : army.strategist, 4);
   for (let i = 0; i < 10; i++) w.put(indexIn(POTION_CODES, army.potions[i] ?? null), 2);
   for (let i = 0; i < 10; i++) w.put(indexIn(STANCE_CODES, army.stances?.[i] ?? 'auto'), 3);
+  const ft = typeof army.formationType === 'string' ? army.formationType : null;
+  w.put(ft === null ? 0 : indexIn(FORMATION_TYPE_CODES, ft) + 1, 3);
   w.put(army.schemes.length, 4);
   for (const s of army.schemes) {
     w.put(indexIn(SCHEME_CODES, s.id), 5);
@@ -220,7 +226,7 @@ export function encodeChallenge({ army, mapId, orders = [], name = '' }) {
 }
 
 // ---- 読む ----
-function readArmy(r) {
+function readArmy(r, version) {
   const formationName = getText(r);
   const slots = [];
   for (let i = 0; i < 10; i++) slots.push(ROLE_CODES[r.get(2)]);
@@ -240,6 +246,12 @@ function readArmy(r) {
     if (st === undefined) throw new Broken('stance');
     stances.push(st);
   }
+  let formationType = null;
+  if (version >= 3) {
+    const c = r.get(3);
+    if (c > FORMATION_TYPE_CODES.length) throw new Broken('formation-type');
+    formationType = c === 0 ? null : FORMATION_TYPE_CODES[c - 1]; // そろっているかは validateArmy が見る
+  }
   const schemes = [];
   const n = r.get(4);
   for (let k = 0; k < n; k++) {
@@ -254,7 +266,7 @@ function readArmy(r) {
   }
   return {
     slots, formation: { name: formationName, offsets }, general,
-    strategist: st === NO_STRATEGIST ? null : st, potions, schemes, stances,
+    strategist: st === NO_STRATEGIST ? null : st, potions, schemes, stances, formationType,
   };
 }
 
@@ -292,11 +304,11 @@ export function decodeChallenge(str) {
     const r = bitReader(body);
     const version = r.get(4);
     if (OLD_VERSIONS.includes(version)) return { ok: false, error: 'old-version' };
-    if (version !== VERSION) return { ok: false, error: 'version' };
+    if (!READABLE_VERSIONS.includes(version)) return { ok: false, error: 'version' };
     const mapId = MAP_CODES[r.get(3)];
     if (mapId === undefined || !Object.hasOwn(MAPS, mapId)) return { ok: false, error: 'bad-map' };
     const name = getText(r);
-    const army = readArmy(r);
+    const army = readArmy(r, version);
     if (!validateArmy(army).ok) return { ok: false, error: 'bad-army' };
     const count = r.get(12);
     const orders = [];

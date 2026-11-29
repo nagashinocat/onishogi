@@ -15,6 +15,9 @@ const ALPHABET = /^[A-Za-z0-9]+$/;
 // 計画5までの作戦コード（版 1）。読まずに「古い作戦コードです」
 const V1_CODE = '1NyvMS23R4fGVoXDkESBvW0AJYJhkyaS81iVEJ2CWQULCMnajUTwP0g06ZNBvxQYtc6rtBYxOa97O';
 
+// 計画6〜8の作戦コード（版 2）：自分で並べた陣形（バランス4・弓4）。陣形の型の欄がなく、型なしとして読む
+const V2_CODE = '2lfKNbLCUCABq8yQrLDDNV70ea4jhg6tE0FyOYA6fuz23QwGrDdLFI101KVgxvyPcVAzLBHrsV3IG2kKswRtEar908A';
+
 // 計略2つ・軍師・必殺技（近接5体）のある軍
 function richArmy() {
   const a = JSON.parse(JSON.stringify(STAGES[4].enemy)); // 川：水攻め・毒煙・バーサーカー
@@ -96,6 +99,44 @@ test('動きの優先と計略の場所も戻る（版 2）', () => {
   // 場所のない計略は作れない（自分のデータの誤り）
   const noPlace = toggleSchemeSlot(toggleSchemeSlot(setStrategist(newArmy(), 9), 'rakuseki', 0), 'rakuseki', 1);
   assert.throws(() => encodeChallenge({ army: noPlace, mapId: 'heigen', orders: [] }));
+});
+
+test('陣形の型も戻る（版 3）。選べる型ならどれでも', async () => {
+  const { setFormationType, setRole } = await import('../../web/src/game/strategyModel.js');
+  const { FORMATION_TYPE_CODES } = await import('../../web/src/game/share.js');
+  const { FORMATION_TYPE_IDS } = await import('../../src/sim/formationTypes.js');
+  assert.deepEqual([...FORMATION_TYPE_CODES].sort(), [...FORMATION_TYPE_IDS].sort());
+  assert.ok(FORMATION_TYPE_CODES.length <= 7); // 3ビット（0 はなし）
+  // 自分で並べた陣形：バランス4・弓4（と、自動のうしろの守り5体）
+  let army = moveSlot(newArmy(), 0, -6, 3.5);
+  for (const [i, r] of [[0, 'balance'], [1, 'balance'], [2, 'ranged'], [3, 'balance'], [6, 'ranged'], [7, 'ranged'], [8, 'ranged']]) army = setRole(army, i, r);
+  for (const t of ['kongou', 'takanome', 'tekiheki', null]) {
+    const a = setFormationType(army, t);
+    assert.equal(a.formationType, t);
+    const c = { army: a, mapId: 'heigen', name: '型', orders: [] };
+    const d = decodeChallenge(encodeChallenge(c));
+    assert.equal(d.ok, true, d.error);
+    assert.deepEqual(d.challenge, c);
+  }
+});
+
+test('計画6〜8の作戦コード（版 2）も読める：陣形の型はなし', () => {
+  const d = decodeChallenge(V2_CODE);
+  assert.equal(d.ok, true, d.error);
+  assert.equal(d.challenge.army.formationType, null);
+  assert.equal(d.challenge.name, 'v2');
+  assert.deepEqual(d.challenge.army.slots.slice(0, 4), ['balance', 'balance', 'balance', 'balance']);
+  assert.deepEqual(d.challenge.orders, [{ tick: 0, kind: 'move', x: 10, y: 20 }]);
+  // 作りなおすと版 3 になり、また読める
+  const again = decodeChallenge(encodeChallenge(d.challenge));
+  assert.deepEqual(again, d);
+  assert.notEqual(encodeChallenge(d.challenge)[0], V2_CODE[0]);
+});
+
+test('版 3 で、そろっていない型・決まった陣形の型・知らない符号は読まない', () => {
+  // 決まった陣形（魚鱗）で型をつけた軍は作れても、読むと 'bad-army'
+  const preset = { ...newArmy(), formationType: 'mouko' };
+  assert.deepEqual(decodeChallenge(encodeChallenge({ army: preset, mapId: 'heigen', orders: [] })), { ok: false, error: 'bad-army' });
 });
 
 test('計画5までの作戦コード（版 1）は「古い作戦コードです」で、読みこまない', async () => {

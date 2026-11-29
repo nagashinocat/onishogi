@@ -1,6 +1,7 @@
 // 遊び方のページ（文と図の種類）。数字はシミュレーションの決まりから作る。図は screens/howto.js が描く。
 import {
   MOVE_ORDER_COOLDOWN, TICKS_PER_SEC, TIME_LIMIT_TICKS, ULTIMATE_RULES, RALLY_DURATION, RALLY_COOLDOWN, TERRAIN_RULES, AUTO_SKILLS,
+  FORMATION_TYPE_RULES,
 } from '../../../src/sim/constants.js';
 
 const MOVE_SEC = MOVE_ORDER_COOLDOWN / TICKS_PER_SEC;
@@ -26,6 +27,8 @@ export const HOWTO_PAGES = Object.freeze([
     lines: [
       '鬼を指でドラッグして並べます。',
       '並べかたで陣形ボーナスが光ります。',
+      `自分で並べると、役職や守りを${FORMATION_TYPE_RULES.minCount}体で`,
+      '「陣形の型」を1つ選べます。',
     ],
   },
   {

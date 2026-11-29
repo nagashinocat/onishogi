@@ -92,7 +92,7 @@ test('つなぐ線：中心があれば中心から、なければ近い順の�
 
 test('色の表：陣形ボーナスすべてと将ボーナスにある', () => {
   for (const c of CARD_CATALOG.filter((x) => x.kind === 'formationBonus')) {
-    assert.match(OPENING_COLORS[c.id.startsWith('preset:') ? 'preset' : c.id], /^#[0-9a-f]{6}$/, c.id);
+    assert.match(OPENING_COLORS[c.id.startsWith('preset:') ? 'preset' : c.id.startsWith('type:') ? 'type' : c.id], /^#[0-9a-f]{6}$/, c.id);
   }
   assert.match(OPENING_COLORS.general, /^#[0-9a-f]{6}$/);
 });
@@ -113,4 +113,26 @@ test('7枚以上でも将ボーナスは落とさない（先頭に残し、陣�
   assert.deepEqual(out.map((i) => i.id), ['hitonowa', 'jintou', 'a', 'b', 'c', 'd']);
   assert.deepEqual(limitOpeningCards([fb('a')], 6).map((i) => i.id), ['a']);
   assert.deepEqual(limitOpeningCards([], 6), []);
+});
+
+test('陣形の型：自軍の型は陣形ボーナスの先頭に1枚（数えた鬼をつなぐ）。相手の型は出さない', () => {
+  // RICH は自分で並べた陣形。自動の優先でうしろの5体が味方守り → 鉄壁の陣を選べる
+  const red = { ...RICH, formationType: 'tekiheki' };
+  const blue = { ...RICH, formationType: 'tekiheki' };
+  const b = started(red, blue);
+  const items = openingBonuses({ battle: b, myTeam: 'red', known: all });
+  assert.equal(ids(items)[0], 'formationBonus:type:tekiheki');
+  assert.equal(items[0].name, '鉄壁の陣');
+  assert.equal(items[0].color, OPENING_COLORS.type);
+  const unitIds = items[0].groups[0].unitIds;
+  assert.equal(unitIds.length, 5);
+  assert.ok(unitIds.every((id) => b.units[id].team === 'red'));
+  // 青から見ても、出るのは青の型だけ（赤の鬼は入らない）
+  const blueView = openingBonuses({ battle: b, myTeam: 'blue', known: all });
+  assert.ok(blueView.filter((i) => i.id.startsWith('type:')).every((i) => i.groups[0].unitIds.every((id) => b.units[id].team === 'blue')));
+  // 青が型なしなら、青から見て型の札はない（赤の型は見えない）
+  const b2 = started(red, RICH);
+  assert.ok(!ids(openingBonuses({ battle: b2, myTeam: 'blue', known: all })).some((k) => k.includes('type:')));
+  // 型なしなら出さない
+  assert.ok(!ids(openingBonuses({ battle: started(RICH, RICH), myTeam: 'red', known: all })).some((k) => k.includes('type:')));
 });

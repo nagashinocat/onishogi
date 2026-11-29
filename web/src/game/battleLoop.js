@@ -122,7 +122,11 @@ export function controlsState(battle, myTeam) {
   return {
     timeLeftSec: Math.max(0, Math.ceil((TIME_LIMIT_TICKS - battle.tick) / TICKS_PER_SEC)),
     alive: { mine: alive(myTeam), enemy: alive(enemy) },
-    forts: { mine: Math.max(0, battle.forts[myTeam].hp), enemy: Math.max(0, battle.forts[enemy].hp), max: FORT_HP },
+    // 砦の体力の上限は軍ごと（鉄壁の陣で増える）。砦は戦場に見えている建物なので、相手の砦の体力も見せる
+    forts: {
+      mine: Math.max(0, battle.forts[myTeam].hp), enemy: Math.max(0, battle.forts[enemy].hp), max: FORT_HP,
+      maxes: { mine: battle.forts[myTeam].maxHp ?? FORT_HP, enemy: battle.forts[enemy].maxHp ?? FORT_HP },
+    },
     move: { ready: since >= MOVE_ORDER_COOLDOWN, fraction: Math.min(1, since / MOVE_ORDER_COOLDOWN) },
     schemes: army.schemes.map((entry, i) => schemeState(battle, myTeam, entry, i)),
     ultimate,

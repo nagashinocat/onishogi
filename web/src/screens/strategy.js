@@ -8,6 +8,7 @@
 //   opponent … 相手の軍（なければ defaultOpponent()。Task 8 でステージの軍が来る）
 // 計略はカード：見つけた計略だけ選べる。見つけていない計略は裏向き（？？？とヒント）で押せない。
 // 陣形ボーナスは見つけたものだけ名前を出す（見つけていなくても効果は出る）。
+// 陣形の型（18章）：自分で並べた陣形のとき、そろっている型をカードで出し、1つをタップで選ぶ（もう一度で外す）。あと1体の型は薄く
 // 「出陣」で showScreen('battle', { setup, myTeam, cpu, cpuScript, stage, challenge })。
 import '../ui/festival.css';
 import '../ui/strategy.css';
@@ -16,7 +17,7 @@ import { state } from '../state.js';
 import {
   newArmy, defaultOpponent, setRole, setPotion, moveSlot, applyPreset, setFormationName, setGeneral, setStrategist,
   toggleSchemeSlot, removeScheme, schemeMissing, summary, PRESET_IDS, NAME_MAX,
-  setStance, stanceOf, autoBoundaryDy, setSchemeAt, schemeHasPlace, STANCE_IDS,
+  setStance, stanceOf, autoBoundaryDy, setSchemeAt, schemeHasPlace, STANCE_IDS, setFormationType, formationTypeChoices,
 } from '../game/strategyModel.js';
 import { stanceIcon, STANCE_ICONS } from '../ui/stanceIcons.js';
 import { strategySchemeCards, isKnown, cardOf, withoutLockedSchemes, lockedNotice, discoveriesFromArmy } from '../game/discovery.js';
@@ -24,8 +25,11 @@ import { sfx } from '../audio/sfx.js';
 import { cardIconSvg, cardArtSvg, cardBackSvg, KIND_COLORS } from '../ui/cardArt.js';
 import { openCardDetail, createDiscoveryPop } from '../ui/cards.js';
 import { miniMap } from '../ui/miniMap.js';
-import { roleName, potionName, schemeName, formationName, reqKeyName, stanceShortName, stanceNote, schemePlaceNote } from '../game/text.js';
+import {
+  roleName, potionName, schemeName, formationName, reqKeyName, stanceShortName, stanceNote, schemePlaceNote, formationTypeShort,
+} from '../game/text.js';
 import { FORMATION_AREA } from '../../../src/sim/formations.js';
+import { qualifyingFormationTypes } from '../../../src/sim/formationTypes.js';
 import { MAPS } from '../../../src/sim/maps.js';
 import { SCHEMES } from '../../../src/sim/schemes.js';
 import { ROLES } from '../../../src/sim/constants.js';
@@ -64,6 +68,9 @@ export function mount(root, params = {}) {
   let army = unlocked.army;
   // 計画5までの軍（優先を持たない）は、すべて自動にする
   if (!Array.isArray(army.stances) || army.stances.length !== 10) army = { ...army, stances: Array(10).fill('auto') };
+  // 前の記録の軍で、選んでいた型がもうそろっていなければ外す（型を持たない軍は型なし）
+  const keptType = typeof army.formationType === 'string' && qualifyingFormationTypes(army).includes(army.formationType) ? army.formationType : null;
+  if (keptType !== army.formationType) army = { ...army, formationType: keptType };
   let sheetSlot = null; // 下から出る設定の対象
   let assignId = null; // 計略の割り振り中の計略 id
   let placeId = null; // 場所を決めている計略 id（地図のシートが開く）
@@ -152,8 +159,9 @@ export function mount(root, params = {}) {
   // ---- 下：ボーナス・必殺技・計略 ----
   const scroll = el('div', 'st-scroll');
   const bonusCard = el('section', 'st-card st-bonus');
+  const typeCard = el('section', 'st-card st-types');
   const schemeCard = el('section', 'st-card st-schemes');
-  scroll.append(bonusCard, schemeCard);
+  scroll.append(bonusCard, typeCard, schemeCard);
   if (unlocked.removed.length) {
     const notice = el('div', 'st-notice', lockedNotice(unlocked.removed));
     notice.setAttribute('role', 'status');
@@ -392,6 +400,38 @@ export function mount(root, params = {}) {
     bonusCard.append(ult);
   }
 
+  // 陣形の型：そろっている型のカード（選んだカードが光る）と、あと1体の手がかり
+  function renderTypes() {
+    typeCard.replaceChildren();
+    const t = formationTypeChoices(army);
+    const h = el('h2', 'st-h', '陣形の型');
+    if (!t.preset && t.choices.length > 1) h.append(el('span', 'st-h-note', '1つ選べます'));
+    typeCard.append(h);
+    if (t.preset) {
+      typeCard.append(el('div', 'st-none st-type-none', '決まった陣形には型はつきません（鬼を動かすと自分の陣形に）'));
+      return;
+    }
+    const row = el('div', 'st-type-row');
+    for (const c of t.choices) {
+      const on = t.selected === c.id;
+      const b = el('button', `st-type${on ? ' on' : ''}`);
+      b.type = 'button';
+      b.dataset.type = c.id;
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      const ic = el('span', 'st-type-icon');
+      ic.innerHTML = cardIconSvg('formationBonus', `type:${c.id}`);
+      const text = el('span', 'st-type-text');
+      text.append(el('span', 'st-type-name', c.name), el('span', 'st-type-effect', formationTypeShort(c.id).effect));
+      b.append(ic, text);
+      b.addEventListener('click', () => { army = setFormationType(army, c.id); sfx.play('tap'); render(); });
+      row.append(b);
+    }
+    for (const c of t.near) row.append(el('span', 'st-type-near', `あと1体で${c.name}`));
+    if (row.childElementCount === 0) row.append(el('span', 'st-none', '同じ役職か、守りの鬼を4体そろえると型がつきます'));
+    typeCard.append(row);
+    if (t.choices.length > 0 && t.selected === null) typeCard.append(el('div', 'st-type-tip', 'タップして型を選ぼう'));
+  }
+
   function renderSchemes() {
     schemeCard.replaceChildren();
     const h = el('h2', 'st-h', '計略');
@@ -560,6 +600,7 @@ export function mount(root, params = {}) {
     renderPieces(sum);
     renderTools(sum);
     renderBonus(sum);
+    renderTypes();
     renderSchemes();
     renderSheet();
     renderPlace();

@@ -135,7 +135,7 @@ test('controlsState：残り時間・人数・砦・移動の待ち時間', () =
   let c = controlsState(loop.battle, 'blue');
   assert.equal(c.timeLeftSec, TIME_LIMIT_TICKS / 20);
   assert.deepEqual(c.alive, { mine: 10, enemy: 10 });
-  assert.deepEqual(c.forts, { mine: FORT_HP, enemy: FORT_HP, max: FORT_HP });
+  assert.deepEqual(c.forts, { mine: FORT_HP, enemy: FORT_HP, max: FORT_HP, maxes: { mine: FORT_HP, enemy: FORT_HP } });
   assert.equal(c.move.ready, true);
   assert.equal(c.move.fraction, 1);
   loop.pushOrder({ kind: 'move', x: 10, y: 20 });

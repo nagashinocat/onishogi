@@ -517,7 +517,7 @@ export function mount(root, params = {}) {
     for (const side of ['mine', 'enemy']) {
       setText(`c${side}`, hud.count[side], `鬼 ${state.alive[side]}`);
       setText(`f${side}`, hud.fortHp[side], String(Math.ceil(state.forts[side])));
-      hud.fortFill[side].style.width = `${(100 * state.forts[side]) / state.forts.max}%`;
+      hud.fortFill[side].style.width = `${(100 * state.forts[side]) / (state.forts.maxes?.[side] ?? state.forts.max)}%`;
     }
     const ready = state.move.ready && !pendingMove;
     hud.gaugeFill.style.width = `${100 * (pendingMove ? 0 : state.move.fraction)}%`;

@@ -1,5 +1,6 @@
 // 作戦の中身の操作（画面に依存しない）。どの操作も元の軍を変えず、新しい軍を返す。
-// 軍の形は src/sim の Army：{ slots, formation: { name, offsets }, general, strategist, schemes, potions, stances }
+// 軍の形は src/sim の Army：{ slots, formation: { name, offsets }, general, strategist, schemes, potions, stances, formationType }
+//   formationType … 自分で並べた陣形の型（18章。型の id か null）。並べかえ・役職・優先を変えて条件を満たさなくなったら、ここで null に戻す
 //   schemes[i].at … 仕掛ける場所（自軍から見た座標 { dx, dy }）。作戦画面の地図で決めるまではない（出陣できない）
 import { validateArmy } from '../../../src/sim/army.js';
 import { FORMATION_AREA, FORMATION_PRESETS, presetFormation } from '../../../src/sim/formations.js';
@@ -8,6 +9,9 @@ import { SCHEMES } from '../../../src/sim/schemes.js';
 import { ULTIMATES, ultimateRole } from '../../../src/sim/ultimates.js';
 import { snapOffset } from '../../../src/sim/movement.js';
 import { autoStance } from '../../../src/sim/stances.js';
+import {
+  FORMATION_TYPE_NAMES, formationTypeCounts, isPresetFormation, nearFormationTypes, qualifyingFormationTypes,
+} from '../../../src/sim/formationTypes.js';
 import { ROLES, POTIONS, STANCES, SCHEME_POST } from '../../../src/sim/constants.js';
 import { armyErrorText, schemeName, reqKeyName } from './text.js';
 
@@ -33,7 +37,14 @@ const clone = (army) => ({
   schemes: army.schemes.map(copyScheme),
   potions: [...army.potions],
   stances: Array.isArray(army.stances) && army.stances.length === 10 ? [...army.stances] : Array(10).fill('auto'),
+  formationType: typeof army.formationType === 'string' ? army.formationType : null,
 });
+
+// 選んでいる型が、いまの軍で条件を満たさなくなっていたら外す（決まった陣形にしたときも）
+function keepType(a) {
+  if (a.formationType !== null && !qualifyingFormationTypes(a).includes(a.formationType)) a.formationType = null;
+  return a;
+}
 
 const isApothecary = (army, i) => army.slots[i] === 'healer' && army.strategist !== i;
 
@@ -57,6 +68,7 @@ export function newArmy() {
     schemes: [],
     potions: Array(10).fill(null),
     stances: Array(10).fill('auto'),
+    formationType: null,
   });
 }
 
@@ -71,6 +83,7 @@ export function defaultOpponent() {
     schemes: [{ id: 'kakei', slots: [0, 1, 2], at: { dx: 0, dy: 14 } }],
     potions: Array(10).fill(null),
     stances: Array(10).fill('auto'),
+    formationType: null,
   });
 }
 
@@ -78,7 +91,7 @@ export function setRole(army, slot, role) {
   if (!ROLES.includes(role)) return army;
   const a = clone(army);
   a.slots[slot] = role;
-  return fixPotions(a);
+  return keepType(fixPotions(a));
 }
 
 // 薬は軍師でないヒーラーだけ
@@ -104,14 +117,14 @@ export function moveSlot(army, slot, dx, dy) {
   }
   const a = clone(army);
   a.formation.offsets[slot] = { dx: x, dy: y };
-  return a;
+  return keepType(a);
 }
 
 export function applyPreset(army, presetId) {
   if (!Object.hasOwn(FORMATION_PRESETS, presetId)) return army;
   const a = clone(army);
   a.formation = presetFormation(presetId);
-  return a;
+  return keepType(a);
 }
 
 // 陣形の名前（12文字まで。空ならエラーとして出る）
@@ -209,7 +222,32 @@ export function setStance(army, slot, stance) {
   if (!STANCES.includes(stance) || !Number.isInteger(slot) || slot < 0 || slot > 9) return army;
   const a = clone(army);
   a.stances[slot] = stance;
+  return keepType(a);
+}
+
+// 陣形の型を選ぶ（同じ型・null なら外す）。いまそろっていない型は選べない（軍はそのまま）
+export function setFormationType(army, typeId) {
+  const cur = typeof army.formationType === 'string' ? army.formationType : null;
+  if (typeId === null || typeId === cur) {
+    if (cur === null) return army;
+    const a = clone(army);
+    a.formationType = null;
+    return a;
+  }
+  if (!qualifyingFormationTypes(army).includes(typeId)) return army;
+  const a = clone(army);
+  a.formationType = typeId;
   return a;
+}
+
+// 作戦画面の「陣形の型」の行：{ preset, selected, choices: [{ id, name, count }], near: [{ id, name, count }] }
+//   preset … 決まった陣形なら true（型はつかない）。choices … そろっている型。near … あと1体でそろう型
+export function formationTypeChoices(army) {
+  const preset = isPresetFormation(army.formation);
+  const counts = formationTypeCounts(army);
+  const item = (id) => ({ id, name: FORMATION_TYPE_NAMES[id], count: counts[id] });
+  const selected = typeof army.formationType === 'string' ? army.formationType : null;
+  return { preset, selected, choices: qualifyingFormationTypes(army).map(item), near: nearFormationTypes(army).map(item) };
 }
 
 // 'auto' の鬼が実際に従う優先（陣形の前半分は 'attack'、後ろ半分は 'guardAlly'。シミュレーションと同じ決め方）

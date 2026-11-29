@@ -266,3 +266,31 @@
 .strategy-screen button.st-place-done { background: linear-gradient(180deg, var(--fs-gold-light), var(--fs-gold) 55%, var(--fs-gold-deep)); min-width: 76px; }
 .st-place-backdrop { z-index: 0; }
 .mm-scheme.active { filter: drop-shadow(0 0 0.6px #fff); }
+
+/* ---- 陣形の型（18章）：そろっている型のカード。選んだカードが光る。あと1体の型は薄い札 ---- */
+.st-type-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.strategy-screen button.st-type {
+  min-height: 48px; display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px 3px 4px; border-radius: 10px;
+  background: linear-gradient(180deg, #fffaf0, var(--fs-washi-deep)); color: var(--fs-brown);
+  border: 2px solid var(--fs-wood); box-shadow: 0 2px 0 var(--fs-brown-deep); text-align: left;
+}
+.strategy-screen button.st-type.on {
+  background: linear-gradient(#fff3c0, var(--fs-gold-light) 50%, var(--fs-gold)); border-color: var(--fs-red-deep);
+  box-shadow: 0 0 0 2px var(--fs-red), 0 2px 0 var(--fs-brown-deep); animation: st-type-glow 1.4s ease-in-out infinite alternate;
+}
+@keyframes st-type-glow {
+  from { box-shadow: 0 0 0 2px var(--fs-red), 0 2px 0 var(--fs-brown-deep), 0 0 3px #ffd23f80; }
+  to { box-shadow: 0 0 0 2px var(--fs-red), 0 2px 0 var(--fs-brown-deep), 0 0 14px #ffd23fe0; }
+}
+.st-type-icon { width: 34px; height: 34px; flex: none; display: block; }
+.st-type-icon svg { width: 100%; height: 100%; display: block; }
+.st-type-text { display: flex; flex-direction: column; line-height: 1.15; }
+.st-type-name { font-family: var(--pop-font); font-size: 15px; color: var(--fs-red-deep); }
+.st-type.on .st-type-name { color: var(--fs-red); }
+.st-type-effect { font-size: 11px; font-weight: 800; color: #7a5a44; }
+.st-type-near {
+  font-size: 12px; font-weight: 800; color: #9a8a7a; padding: 4px 9px; border-radius: 999px;
+  border: 1.5px dashed #c9b49a; background: #f3e9d880;
+}
+.st-type-tip { margin-top: 4px; font-size: 11px; font-weight: 800; color: var(--fs-red); }
+@media (prefers-reduced-motion: reduce) { .strategy-screen button.st-type.on { animation: none; } }

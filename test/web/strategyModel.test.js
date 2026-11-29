@@ -325,3 +325,65 @@ test('相手が決まっていないときの CPU の軍は、計略の場所も
   assert.deepEqual(validateArmy(o), { ok: true, errors: [] });
   assert.ok(o.schemes.every((s) => s.at));
 });
+
+// ---- 陣形の型（18章） ----
+test('陣形の型：決まった陣形では選べない。鬼を動かすと自分の陣形になり、そろっている型を選べる', async () => {
+  const { setFormationType, formationTypeChoices } = await import('../../web/src/game/strategyModel.js');
+  const a = newArmy(); // 魚鱗
+  assert.equal(a.formationType, null);
+  const t0 = formationTypeChoices(a);
+  assert.equal(t0.preset, true);
+  assert.deepEqual(t0.choices, []);
+  assert.deepEqual(t0.near, []);
+  assert.equal(setFormationType(a, 'tekiheki'), a); // 選べない（軍はそのまま）
+  const b = moveSlot(a, 0, -6, 3.5);
+  const t1 = formationTypeChoices(b);
+  assert.equal(t1.preset, false);
+  // 自動でうしろの5体が味方守り → 鉄壁の陣。近接3・バランス3 は「あと1体」
+  assert.deepEqual(t1.choices.map((c) => c.id), ['tekiheki']);
+  assert.deepEqual(t1.near.map((c) => c.id), ['mouko', 'kongou']);
+  assert.equal(t1.choices[0].name, '鉄壁の陣');
+  const c = setFormationType(b, 'tekiheki');
+  assert.equal(c.formationType, 'tekiheki');
+  assert.equal(validateArmy(c).ok, true);
+  assert.equal(formationTypeChoices(c).selected, 'tekiheki');
+  // もう一度で外す
+  assert.equal(setFormationType(c, 'tekiheki').formationType, null);
+  assert.equal(setFormationType(c, null).formationType, null);
+  // そろっていない型は選べない
+  assert.equal(setFormationType(b, 'mouko'), b);
+});
+
+test('陣形の型：2つそろえば、どちらか1つをプレイヤーが選ぶ', async () => {
+  const { setFormationType, formationTypeChoices } = await import('../../web/src/game/strategyModel.js');
+  let a = moveSlot(newArmy(), 0, -6, 3.5);
+  a = setRole(a, 6, 'balance'); // バランス4
+  a = setRole(a, 7, 'melee'); // 近接4
+  for (let i = 0; i < 10; i++) a = setStance(a, i, 'attack'); // 守りは0
+  assert.deepEqual(formationTypeChoices(a).choices.map((c) => c.id), ['mouko', 'kongou']);
+  const m = setFormationType(a, 'mouko');
+  assert.equal(m.formationType, 'mouko');
+  const k = setFormationType(m, 'kongou'); // 選びなおし
+  assert.equal(k.formationType, 'kongou');
+  assert.equal(validateArmy(m).ok && validateArmy(k).ok, true);
+});
+
+test('陣形の型：条件を満たさなくなったら外れる（役職・優先・決まった陣形）', async () => {
+  const { setFormationType } = await import('../../web/src/game/strategyModel.js');
+  let a = moveSlot(newArmy(), 0, -6, 3.5);
+  a = setRole(a, 6, 'balance');
+  a = setFormationType(a, 'kongou');
+  assert.equal(a.formationType, 'kongou');
+  assert.equal(setRole(a, 6, 'ranged').formationType, null);
+  assert.equal(applyPreset(a, 'houen').formationType, null);
+  assert.equal(moveSlot(a, 1, -6, -3.5).formationType, 'kongou'); // 自分の陣形のまま
+  // 鉄壁の陣：守りの優先が4体より少なくなると外れる
+  let g = setFormationType(moveSlot(newArmy(), 0, -6, 3.5), 'tekiheki');
+  assert.equal(g.formationType, 'tekiheki');
+  g = setStance(g, 6, 'attack');
+  assert.equal(g.formationType, 'tekiheki'); // 守り4
+  g = setStance(g, 7, 'siege');
+  assert.equal(g.formationType, null); // 守り3
+  // 決まった陣形に戻すと、validateArmy は型なしで通る
+  assert.equal(validateArmy(applyPreset(a, 'gyorin')).ok, true);
+});

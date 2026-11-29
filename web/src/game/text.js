@@ -22,6 +22,7 @@ const ERRORS = {
   'schemes-without-strategist': '計略を使うには軍師が必要です',
   'bad-potions': '薬の割り当てが正しくありません',
   'bad-stances': '動きの優先の設定が正しくありません',
+  'bad-formation-type': '陣形の型が、いまの並べかたでは使えません',
   'scheme-no-place': '計略を仕掛ける場所が決まっていません',
   'scheme-bad-place': '計略を仕掛ける場所が戦場の外です',
   'too-many-poison': '毒は1体までです',
@@ -114,3 +115,13 @@ export function resultReasonText(reason, outcome) {
   if (outcome === 'draw') return reason === 'timeout' ? '時間切れ。残りの体力が同じだった' : '';
   return Object.hasOwn(RESULT_REASONS, reason) ? RESULT_REASONS[reason][outcome === 'win' ? 0 : 1] : '';
 }
+
+// 陣形の型（18章）の短い条件と効果（作戦画面のカード）
+const FORMATION_TYPE_SHORT = {
+  tekiheki: { cond: '守りの鬼4体', effect: '砦の体力+30%' },
+  mouko: { cond: '近接4体', effect: '与えるダメージ+15%' },
+  kongou: { cond: 'バランス4体', effect: '受けるダメージ−15%' },
+  jiu: { cond: 'ヒーラー4体', effect: '回復+30%' },
+  takanome: { cond: '弓4体', effect: '弓の射程+1m' },
+};
+export const formationTypeShort = (id) => FORMATION_TYPE_SHORT[id] ?? { cond: '', effect: '' };

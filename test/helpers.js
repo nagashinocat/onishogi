@@ -5,6 +5,7 @@ import { SCHEMES } from '../src/sim/schemes.js';
 import { ultimateRole } from '../src/sim/ultimates.js';
 import { validateArmy } from '../src/sim/army.js';
 import { initFormationBonuses } from '../src/sim/formationBonuses.js';
+import { qualifyingFormationTypes } from '../src/sim/formationTypes.js';
 
 // 仕掛ける場所：赤の向きの戦場の点 (x, y) を、自軍から見た at（{ dx, dy }）にする。青にも同じ軍を使えば点対称の場所になる
 export const atOf = (x, y) => ({ dx: x - 10, dy: y });
@@ -150,6 +151,12 @@ export function fuzzArmy(rng, opts = {}) {
     const st = rng.int(4);
     if (st === 1) army.stances = Array(10).fill(pick(rng, STANCES));
     else if (st > 1) army.stances = Array.from({ length: 10 }, () => pick(rng, STANCES));
+    if (!validateArmy(army).ok) continue;
+    // 陣形の型（自分で並べた陣形だけ）：そろっている型から、陣形の名前の数で選ぶ（乱数を引かないので、ほかの組は変わらない）。
+    // 数が型の数と同じなら型なし
+    const types = qualifyingFormationTypes(army);
+    const k = Number(formation.name.slice(2)) % (types.length + 1);
+    if (types.length > 0 && k < types.length) army.formationType = types[k];
     if (validateArmy(army).ok) return army;
   }
 }

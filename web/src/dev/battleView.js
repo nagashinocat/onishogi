@@ -80,6 +80,8 @@ export function mount(query) {
     return;
   }
   const setup = { seed: Number(query.get('seed') || 5), mapId: query.get('map') || 'heigen', [myTeam]: query.get('army') === 'rich' ? DEMO_RICH : DEMO_MINE, [enemy]: DEMO_ENEMY };
+  // &ftype=tekiheki … 自軍（rich の自分で並べた陣形）に陣形の型をつける（開戦の演出の確認用）
+  if (query.get('ftype')) setup[myTeam] = { ...setup[myTeam], formationType: query.get('ftype') };
   if (query.get('bad')) setup[enemy] = null; // 失敗したときの画面の確認用
   showScreen('battle', {
     setup,

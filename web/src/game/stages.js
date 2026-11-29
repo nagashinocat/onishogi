@@ -18,6 +18,8 @@ function army({ slots, formation, general, strategist = null, schemes = [], poti
     schemes,
     potions: slots.map((r, i) => (r === 'healer' && i !== strategist ? potions[i] ?? 'heal' : null)),
     stances: slots.map((_, i) => stances[i] ?? 'auto'),
+    // 陣形の型（18章）：自分で並べた陣形の軍だけ。いまのステージはどれも決まった陣形なので型なし
+    formationType: null,
   };
 }
 

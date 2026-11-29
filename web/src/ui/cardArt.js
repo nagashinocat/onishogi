@@ -112,6 +112,12 @@ const ART = {
     yumishu: () => [18, 32, 46].map((x) => g(x, 34, 1, P.bow())).join('') + g(32, 16, 0.8, P.arrow(), -90),
     teppeki: () => g(32, 26, 1.3, P.shield()) + g(32, 46, 1, P.bottle()),
     ittoppa: () => [16, 32, 48].map((y) => g(32, y, 0.8, P.arrow(), -90)).join('') + g(16, 32, 0.6, P.speed(), 90),
+    // 陣形の型（id 'type:<型>'）
+    'type:tekiheki': () => g(32, 38, 1.7, P.wall()) + g(46, 22, 1, P.shield()) + g(18, 20, 0.6, P.star()),
+    'type:mouko': () => g(24, 38, 1.4, P.oni(RED, 'angry')) + g(44, 34, 1.2, P.club(), 25) + g(44, 16, 0.8, P.flame()),
+    'type:kongou': () => g(32, 34, 1.9, P.shield('#9fb4d8')) + g(32, 34, 0.8, P.star('#fff4cc')),
+    'type:jiu': () => g(20, 22, 0.8, P.drop('#7fd4f0')) + g(44, 18, 0.7, P.drop('#7fd4f0')) + g(32, 42, 1.4, P.heart()),
+    'type:takanome': () => g(22, 40, 1.3, P.bow(), -45) + g(40, 28, 1.1, P.arrow(), -45) + g(46, 46, 0.9, P.eyes()),
     yuugeki: () => g(20, 36, 0.6, P.oni('#ff9a9a')) + g(28, 44, 0.6, P.oni('#ff9a9a')) + g(20, 50, 0.6, P.oni('#ff9a9a')) + g(46, 30, 1.2, P.oni(RED)) + g(54, 44, 0.5, P.speed(), 180),
   },
   autoSkill: {

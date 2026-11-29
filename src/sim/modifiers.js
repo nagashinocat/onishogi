@@ -1,7 +1,8 @@
-// 修正値フェーズ：将ボーナス → 陣形ボーナス → 効果 の順に、毎刻み倍率と状態を作りなおす。
+// 修正値フェーズ：将ボーナス → 陣形ボーナス → 陣形の型 → 効果 の順に、毎刻み倍率と状態を作りなおす。
 
 import { computeBonuses } from './bonuses.js';
 import { applyFormationBonuses } from './formationBonuses.js';
+import { applyFormationTypes } from './formationTypes.js';
 
 // 効果の種類 → 掛ける倍率の項目
 const MUL_FIELD = {
@@ -48,5 +49,7 @@ export function recomputeModifiers(battle) {
   }
   // 陣形ボーナス
   applyFormationBonuses(battle);
+  // 陣形の型（自分で並べた陣形だけ）
+  applyFormationTypes(battle);
   for (const u of units) applyEffects(u);
 }

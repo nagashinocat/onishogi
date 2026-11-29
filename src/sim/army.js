@@ -2,6 +2,7 @@
 import { ROLES, POTIONS, STANCES, SCHEME_POST } from './constants.js';
 import { FORMATION_AREA } from './formations.js';
 import { SCHEMES } from './schemes.js';
+import { FORMATION_TYPE_IDS, qualifyingFormationTypes } from './formationTypes.js';
 
 const isSlot = (n) => Number.isInteger(n) && n >= 0 && n < 10;
 const isNum = (n) => typeof n === 'number' && Number.isFinite(n);
@@ -138,6 +139,14 @@ function check(army) {
   if (army.stances !== undefined) {
     const st = army.stances;
     if (!Array.isArray(st) || st.length !== 10 || !st.every((x) => STANCES.includes(x))) add('bad-stances');
+  }
+
+  // 陣形の型：省略か null（型なし）、または今の編成でそろっている型。決まった陣形では付かない（18章）
+  // （役職・陣形・優先がこわれていれば数えられないので、そのときも型はエラー）
+  const ft = army.formationType;
+  if (ft !== undefined && ft !== null) {
+    const shapeOk = !['slots-not-10', 'unknown-role', 'bad-formation', 'bad-stances'].some((e) => errors.includes(e));
+    if (typeof ft !== 'string' || !FORMATION_TYPE_IDS.includes(ft) || !shapeOk || !qualifyingFormationTypes(army).includes(ft)) add('bad-formation-type');
   }
 
   return { ok: errors.length === 0, errors };

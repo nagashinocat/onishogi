@@ -287,6 +287,7 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       [`${RICH}${FOUND}&team=blue`, 'opening-blue', 1.25],
       [`${RICH}&team=red`, 'opening-hidden', 1.0],
       [`${RICH}${FOUND}&team=red&map=takadai`, 'opening-paused', 0.6, true],
+      [`${RICH}${FOUND}&team=red&ftype=tekiheki`, 'opening-type', 1.25], // 陣形の型（鉄壁の陣）が先頭に
     ];
     await withBrowser(async ({ url, browser }) => {
       for (const [q, name, at, keepVeil] of shots) {
@@ -375,8 +376,8 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       }
     });
   } else if (mode === '--strategy') {
-    // 作戦画面：strategy-default / strategy-sheet / strategy-assign / strategy-error
-    const names = ['default', 'sheet', 'assign', 'error'];
+    // 作戦画面：strategy-default / strategy-sheet / strategy-assign / strategy-error / strategy-types（陣形の型、390×844・375×667）
+    const names = ['default', 'sheet', 'assign', 'error', 'types', 'types-small', 'types-preset'];
     await withBrowser(async ({ url, browser }) => {
       const open = async (query) => {
         const page = await browser.newPage();
@@ -418,6 +419,31 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       await page.close();
       page = await open('view=strategy&map=kawa&team=blue&bad=1');
       await save(page, 'error');
+      await page.close();
+      // 陣形の型：鬼を1体動かして自分の陣形に。バランスを1体ふやして金剛の陣もそろえ、金剛の陣を選ぶ
+      for (const [name, vp] of [['types', { width: 390, height: 844 }], ['types-small', { width: 375, height: 667 }]]) {
+        page = await open('view=strategy&map=heigen');
+        await page.setViewport({ ...vp, deviceScaleFactor: 2 });
+        await new Promise((r) => setTimeout(r, 300));
+        const p0 = await (await page.$('.st-piece[data-slot="0"]')).boundingBox();
+        await page.mouse.move(p0.x + p0.width / 2, p0.y + p0.height / 2);
+        await page.mouse.down();
+        for (let k = 1; k <= 6; k++) await page.mouse.move(p0.x + p0.width / 2 - k * 10, p0.y + p0.height / 2);
+        await page.mouse.up();
+        await tap(page, '.st-piece[data-slot="6"]');
+        await page.evaluate(() => [...document.querySelectorAll('.st-role-btn')].find((x) => x.classList.contains('role-balance')).click());
+        await tap(page, '.st-sheet-close');
+        await page.$eval('.st-types', (e) => { document.scrollingElement.scrollTop = 0; const sc = e.closest('.st-scroll'); sc.scrollTop += e.getBoundingClientRect().top - sc.getBoundingClientRect().top - 8; });
+        await tap(page, '.st-type[data-type="kongou"]');
+        await page.evaluate(() => { document.scrollingElement.scrollTop = 0; });
+        const sel = await page.$$eval('.st-type', (bs) => bs.map((b) => `${b.dataset.type}:${b.classList.contains('on')}`));
+        console.log('types', name, sel.join(' '));
+        await save(page, name);
+        await page.close();
+      }
+      page = await open('view=strategy&map=heigen');
+      await page.$eval('.st-types', (e) => { document.scrollingElement.scrollTop = 0; const sc = e.closest('.st-scroll'); sc.scrollTop += e.getBoundingClientRect().top - sc.getBoundingClientRect().top - 8; });
+      await save(page, 'types-preset');
       await page.close();
     });
     for (const name of names) {
