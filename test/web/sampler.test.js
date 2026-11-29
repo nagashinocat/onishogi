@@ -232,6 +232,15 @@ test('書き出し用：録音で組める。ジングルのあとはタイト�
   scheduleTrack(ctx, null, 'win', 0, 12, { sampler });
   assert.ok(ctx.sources.some((n) => n.buffer.name.startsWith('shamisen')));
   assert.ok(ctx.sources.some((n) => (n.started?.[0] ?? 0) > 7), 'タイトルが続く');
+  // くり返しの曲は1周目のあとも同じように鳴りつづける（つなぎ目なし）
+  for (const name of ['title', 'strategy', 'battle']) {
+    const c2 = new FakeCtx();
+    const loop = TRACK_DATA[name].bars * 4 * 60 / TRACK_DATA[name].bpm;
+    scheduleTrack(c2, null, name, 0, loop * 2, { sampler });
+    const first = c2.sources.filter((n) => n.started[0] < loop - 1e-6).length;
+    const second = c2.sources.filter((n) => n.started[0] >= loop - 1e-6).length;
+    assert.equal(second, first, name);
+  }
 });
 
 test('法螺貝：録音が読めていればホルンで、読めていなければ false（合成のまま）', async () => {

@@ -48,7 +48,7 @@ const FLUTE = { attack: 0.06, release: 0.18, swell: 0.35 };
 
 function title() {
   const S = YO_D;
-  const b = builder(112, 8);
+  const b = builder(112, 8, { gain: 0.8 });
   const mel = parseLine([
     'a - b a 8 - 7 -', '8 a b - d - b -', 'a - 8 7 5 - 7 8', 'a - - - . . . .',
     'd - e d b - a -', 'b - a 8 7 - 8 -', 'a - 8 7 6 - 7 -', '5 - - - . . . .',
@@ -93,7 +93,7 @@ function strategy() {
 
 function battle() {
   const S = MIYAKO_D;
-  const b = builder(150, 16, { gain: 0.8 }); // 効果音が埋もれないように
+  const b = builder(150, 16, { gain: 0.68 }); // 効果音が埋もれないように
   const melA = parseLine([
     'a - 9 8 9 - 7 -', '8 - 7 6 5 - - .', '7 - 8 9 a - 9 a', 'c - b a 9 - . .',
     'a - c - b a 9 8', '9 - 8 7 8 - 5 -', '7 8 9 a 9 8 7 6', '5 - - - . . . .',

@@ -197,7 +197,7 @@ export function scheduleTrack(ctx, out, name, start, seconds, { sampler = null, 
       if (then && def.next && left > 0) scheduleTrack(ctx, out, def.next, start + i * sd + (def.nextDelay ?? 0), left, { sampler, then });
       break;
     }
-    def.step(ctx, out, i, start + i * sd, sd);
+    def.step(ctx, out, def.loop ? i % total : i, start + i * sd, sd);
   }
 }
 
