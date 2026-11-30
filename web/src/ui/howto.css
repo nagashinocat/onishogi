@@ -33,6 +33,9 @@
   .ht-art { margin: 2px 0; padding: 6px; }
   .ht-title { margin: 8px 0 2px; }
   .ht-line { line-height: 1.5; margin: 1px 0; }
+  /* 最後のページは「オープニングを見る」まで1画面に入るよう、絵を少し小さく */
+  .ht-page.last .ht-art { max-width: 250px; }
+  .ht-replay { margin: 6px auto 2px; }
 }
 .ht-dots { display: flex; justify-content: center; gap: 0; flex: none; }
 .ht-dot { width: 24px; height: 30px; display: flex; align-items: center; justify-content: center; }

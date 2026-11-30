@@ -348,10 +348,11 @@ export function mount(root, params = {}) {
   function go(i, dir = 0) {
     index = Math.min(HOWTO_PAGES.length - 1, Math.max(0, i));
     const page = HOWTO_PAGES[index];
-    const content = el('div', `ht-page${dir ? (dir > 0 ? ' from-right' : ' from-left') : ''}`);
+    const last = index === HOWTO_PAGES.length - 1;
+    const content = el('div', `ht-page${last ? ' last' : ''}${dir ? (dir > 0 ? ' from-right' : ' from-left') : ''}`);
     content.append(illustration(page.art), el('h2', 'ht-title', page.title));
     for (const line of page.lines) content.append(el('p', line === HOWTO_CREDIT ? 'ht-line ht-credit' : 'ht-line', line));
-    if (index === HOWTO_PAGES.length - 1) {
+    if (last) {
       // いちばん最後：オープニング動画をもう一度（押したタップでそのまま音つきで流す。終わるとスタートの絵へ）
       const replay = el('button', 'menu-btn ht-replay fs-btn plain', 'オープニングを見る');
       replay.type = 'button';

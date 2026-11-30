@@ -36,7 +36,9 @@ export async function runFinal({ url, browser, outDir }) {
       if (ignore(m.location()?.url)) return;
       errors.push(`${label} console: ${m.text()}`);
     });
-    page.on('requestfailed', (r) => { if (!ignore(r.url())) errors.push(`${label} requestfailed: ${r.url()} ${r.failure()?.errorText}`); });
+    // オープニング動画は、離れるときに読みこみをやめる（src を外して load()）ので、その中断は失敗にしない
+    const releasedVideo = (r) => /intro\/intro\.mp4/.test(r.url()) && r.failure()?.errorText === 'net::ERR_ABORTED';
+    page.on('requestfailed', (r) => { if (!ignore(r.url()) && !releasedVideo(r)) errors.push(`${label} requestfailed: ${r.url()} ${r.failure()?.errorText}`); });
     page.on('response', (r) => { if (r.status() >= 400 && !ignore(r.url())) errors.push(`${label} http ${r.status()}: ${r.url()}`); });
     page.on('request', (r) => { if (/intro\/intro\.mp4/.test(r.url())) videoRequests.add(label); });
     return page;
