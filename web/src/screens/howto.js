@@ -351,6 +351,13 @@ export function mount(root, params = {}) {
     const content = el('div', `ht-page${dir ? (dir > 0 ? ' from-right' : ' from-left') : ''}`);
     content.append(illustration(page.art), el('h2', 'ht-title', page.title));
     for (const line of page.lines) content.append(el('p', line === HOWTO_CREDIT ? 'ht-line ht-credit' : 'ht-line', line));
+    if (index === HOWTO_PAGES.length - 1) {
+      // いちばん最後：オープニング動画をもう一度（押したタップでそのまま音つきで流す。終わるとスタートの絵へ）
+      const replay = el('button', 'menu-btn ht-replay fs-btn plain', 'オープニングを見る');
+      replay.type = 'button';
+      replay.addEventListener('click', () => showScreen('intro', { autoplay: true }));
+      content.append(replay);
+    }
     body.replaceChildren(content);
     counter.textContent = `${index + 1} / ${HOWTO_PAGES.length}`;
     partTabs.forEach((b, k) => b.classList.toggle('on', b.textContent === page.part));

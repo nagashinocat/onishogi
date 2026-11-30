@@ -1,0 +1,42 @@
+/* オープニング動画（仕様 22章、screens/intro.js）。festival.css のあとに読む（--fs-* と .fs-btn / .fs-back を使う）。
+   動画は body の直下に重ねる（.op-screen、position: fixed）。終わったら下に本物のスタート画面を出してから消す。
+   #app の中は黒い入れもの（.op-holder）だけ。 */
+.op-holder { position: absolute; inset: 0; background: #000; }
+.op-holder .snd-btn { display: none; } /* 動画の音だけ。音のボタンはメニューから */
+
+.op-screen { position: fixed; inset: 0; z-index: 1000; overflow: hidden; background: #000; touch-action: manipulation; }
+/* 横長・タブレットの余白：最後の絵（スタートの絵）が出るころだけ、ぼかした同じ絵でうめる（スタート画面と同じ） */
+.op-blur { opacity: 0; transition: opacity 1.2s ease; }
+.op-screen.near-end .op-blur { opacity: 1; }
+.op-video {
+  position: absolute; display: block; max-width: none; object-fit: fill; background: transparent;
+  pointer-events: none; user-select: none; -webkit-user-select: none;
+}
+
+/* タップしてはじめる：画面ぜんたいが押せる。下のほうに巻物のボタン（見た目） */
+.op-tap {
+  position: absolute; inset: 0; z-index: 2; margin: 0; padding: 0 0 calc(13% + env(safe-area-inset-bottom)); border: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  background: linear-gradient(180deg, #0000 55%, #1b0a0499 100%); cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.op-prompt { pointer-events: none; font-family: var(--pop-font); animation: op-bob 1.6s ease-in-out infinite; }
+.op-prompt .fs-btn-sub { font-family: system-ui, sans-serif; font-weight: 800; letter-spacing: 0; }
+@keyframes op-bob { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(-5px) scale(1.04); } }
+.op-tap:active .op-prompt { transform: translateY(2px) scale(0.98); animation: none; }
+
+/* 右上のスキップ・左上の「音を出す」（木の札、44px 以上） */
+.op-skip, .op-unmute {
+  position: absolute; z-index: 3; top: max(10px, env(safe-area-inset-top)); min-height: 44px; font-size: 15px;
+  opacity: 0.92;
+}
+.op-skip { right: max(10px, env(safe-area-inset-right)); min-width: 88px; }
+.op-unmute { left: max(10px, env(safe-area-inset-left)); min-width: 64px; }
+.op-skip[hidden], .op-unmute[hidden], .op-tap[hidden] { display: none; }
+
+/* スタート画面へ替えるとき：下に本物のスタート画面ができてから、そっと消す */
+.op-screen.leaving { opacity: 0; transition: opacity 0.2s ease; pointer-events: none; }
+.op-screen.leaving .op-skip, .op-screen.leaving .op-unmute { display: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .op-prompt { animation: none; }
+}

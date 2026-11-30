@@ -8,6 +8,8 @@ import * as result from './screens/result.js';
 import * as challenge from './screens/challenge.js';
 import * as howto from './screens/howto.js';
 import * as zukan from './screens/zukan.js';
+import * as intro from './screens/intro.js';
+import { readSeen, shouldShowIntro, INTRO_MIME } from './game/introFlow.js';
 import { decodeChallenge, payloadFromHash, decodeErrorText } from './game/share.js';
 import { state } from './state.js';
 import './ui/pop.css'; // 他の css より後に読んで、文字だけポップに上書きする
@@ -18,7 +20,7 @@ import { installSound } from './ui/soundToggle.js';
 
 loadPopFont();
 installSound(); // 音は最初のタップのあとから（engine.js）
-registerScreens({ start, title, stageSelect, strategy, battle, result, challenge, howto, zukan });
+registerScreens({ intro, start, title, stageSelect, strategy, battle, result, challenge, howto, zukan });
 export { showScreen, currentScreen };
 
 const query = new URLSearchParams(globalThis.location?.search ?? '');
@@ -40,6 +42,9 @@ if (import.meta.env.DEV && query.get('view') === 'scene') {
 } else if (import.meta.env.DEV && query.get('view') === 'strategy') {
   // 開発用：作戦画面をすぐ開く（&map=...&team=blue&bad=1）
   import('./dev/strategyView.js').then((m) => m.mount(query));
+} else if (import.meta.env.DEV && query.get('view') === 'intro') {
+  // 開発用：オープニング動画（見たかどうかにかかわらず。&src=… で別の動画、&autoplay=1）
+  showScreen('intro', { src: query.get('src') ?? undefined, autoplay: query.has('autoplay'), ...devReady(), next: { ...devReady(), next: devReady() } });
 } else if (import.meta.env.DEV && query.get('view') === 'start') {
   // 開発用：スタートの絵
   showScreen('start', devReady());
@@ -59,8 +64,27 @@ if (import.meta.env.DEV && query.get('view') === 'scene') {
   // 開発用：結果の画面（&kind=win|lose|sender|challenge）。戦いは画面なしで最後まで進める
   import('./dev/resultView.js').then((m) => m.mount(query));
 } else {
-  // 最初はスタートの絵（巻物をタップでメニューへ）。挑戦状のリンクやお知らせがあるときは、絵をとばしてその画面へ
-  openFromHash() || showScreen('start', { ...devReady(), next: devReady() });
+  // 最初はスタートの絵（巻物をタップでメニューへ）。挑戦状のリンクやお知らせがあるときは、絵をとばしてその画面へ。
+  // はじめて開いたときだけ、その前にオープニング動画（仕様 22章。挑戦状のリンクでは流さない）
+  openFromHash() || openStart();
+}
+
+function openStart() {
+  const startParams = { ...devReady(), next: devReady() };
+  if (shouldShowIntro({ challenge: false, seen: readSeen(safeStorage()), canPlay: canPlayIntro() })) {
+    showScreen('intro', { ...devReady(), next: startParams });
+  } else {
+    showScreen('start', startParams);
+  }
+}
+
+function safeStorage() {
+  try { return globalThis.localStorage ?? null; } catch { return null; }
+}
+
+// この端末で H.264 + AAC の mp4 が再生できそうか（'' ならできない）
+function canPlayIntro() {
+  try { return document.createElement('video').canPlayType?.(INTRO_MIME) !== ''; } catch { return false; }
 }
 
 // 撮影用：画面ができたら window.__ready
@@ -93,7 +117,7 @@ function clearHash() {
 
 // 同じタブでリンクが変わったとき（貼りなおしなど）も開く。ただしメニューの画面にいるときだけ
 // （作戦・戦闘・結果の途中で画面を奪わない）
-const HASH_SCREENS = new Set(['start', 'title', 'stageSelect', 'challenge']);
+const HASH_SCREENS = new Set(['intro', 'start', 'title', 'stageSelect', 'challenge']);
 export function onHashChange() {
   if (!HASH_SCREENS.has(currentScreen())) return false;
   return openFromHash();

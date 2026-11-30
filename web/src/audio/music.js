@@ -176,6 +176,7 @@ function sampledDefs(sampler) {
 
 // 画面 → 曲
 export function screenTrack(screen, params = {}) {
+  if (screen === 'intro') return null; // オープニング動画は動画の音だけ
   if (screen === 'battle') return 'battle';
   if (screen === 'strategy') return 'strategy';
   if (screen === 'result') return params.result?.winner && params.result.winner === params.myTeam ? 'win' : 'lose';

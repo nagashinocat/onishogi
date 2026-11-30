@@ -49,7 +49,9 @@ export function installSound() {
   installed = true;
   onScreenChange((name, params, root) => {
     try {
-      music.play(screenTrack(name, params));
+      const track = screenTrack(name, params);
+      if (track) music.play(track);
+      else music.stop(); // オープニング動画：BGM は止めて動画の音だけ
       const screen = root?.firstElementChild;
       if (screen) mountSoundToggle(screen, name);
     } catch (e) { console.error(e); }

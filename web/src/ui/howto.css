@@ -24,6 +24,8 @@
 .ht-line { word-break: auto-phrase; margin: 2px 0; font-size: 15px; line-height: 1.65; font-weight: 700; text-align: center; color: var(--fs-brown); }
 /* 音色のクレジット（最後のページの最後の行）：小さく、折り返してよい（CC BY の表示のため全文を出す） */
 .ht-credit { margin-top: 6px; font-size: 10.5px; line-height: 1.35; font-weight: 700; color: #8a6a50; overflow-wrap: anywhere; }
+/* 最後のページの「オープニングを見る」（軸なしの巻物、44px 以上） */
+.ht-replay { flex: none; width: auto; min-height: 44px; margin: 10px auto 4px; padding: 4px 20px; font-size: 15px; }
 /* 背の低い画面（375×667）でも最後のクレジットが切れないように、すきまをつめる */
 @media (max-height: 700px) {
   .ht-card { padding: 8px 12px 8px; }

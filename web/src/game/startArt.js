@@ -38,6 +38,18 @@ export function startLayout(vw, vh) {
   return L;
 }
 
+// オープニング動画（web/public/intro/intro.mp4）の大きさ。最後のコマの絵は startLayout(720, 1280) の位置に描いてある
+export const VIDEO = { width: 720, height: 1280 };
+
+// 画面 w×h に動画の要素を置く位置と大きさ（{ x, y, w, h }）。動画の中の絵が、本物のスタート画面の絵
+// （startLayout(vw, vh)）とぴったり重なるように置く（つなぎ目なしでスタート画面へ替えるため）
+export function introVideoLayout(vw, vh) {
+  const inVideo = startLayout(VIDEO.width, VIDEO.height);
+  const L = startLayout(vw, vh);
+  const s = L.scale / inVideo.scale;
+  return { x: L.x - inVideo.x * s, y: L.y - inVideo.y * s, w: VIDEO.width * s, h: VIDEO.height * s };
+}
+
 // 絵の座標の長方形 → 画面の座標
 export function toScreen(L, r) {
   return { x: L.x + r.x * L.scale, y: L.y + r.y * L.scale, w: r.w * L.scale, h: r.h * L.scale };
