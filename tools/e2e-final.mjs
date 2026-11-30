@@ -1,7 +1,8 @@
 // 通しの確認（node tools/screenshot.mjs --final から呼ぶ）。
-// 本物の Chrome（390×844）で、スタートの絵（巻物をタップ）→ タイトル（メニュー）→ 遊び方 → ステージ選択 → 作戦（軍師・役職・動きの優先・計略と場所を指で決める）
+// 本物の Chrome（390×844）で、はじめての訪問のオープニング動画（タップ → 再生 → スキップ）→ スタートの絵（巻物をタップ）→ タイトル（メニュー）→ 遊び方 → ステージ選択 → 作戦（軍師・役職・動きの優先・計略と場所を指で決める）
 // → 戦闘（計略の発動・号令・陣形技・必殺技）を3回続けて最後まで
-// → 結果 → ステージ選択、作戦リンクを作る → 試し合戦 → 作戦コード → 受け手として開く → 戦闘 → 結果、壊れたリンク・古い版のリンク、を順に進める。
+// → 遊び方の最後の「オープニングを見る」（再生 → スキップ → スタートの絵）
+// → 結果 → ステージ選択、作戦リンクを作る（2回目の訪問：オープニングなしでスタートの絵、動画も読まない） → 試し合戦 → 作戦コード → 受け手として開く → 戦闘 → 結果、壊れたリンク・古い版のリンク、を順に進める。
 // 調べること：コンソールのエラー（favicon 以外は失敗）、戦闘の1秒あたりのコマ数、3回の戦闘のあとのメモリ、44px 未満のボタン。
 // 撮った画面は docs/screens/final-*.png（色数を減らして保存）。
 import { resolve } from 'node:path';
@@ -21,6 +22,7 @@ export async function runFinal({ url, browser, outDir }) {
   const smallTargets = new Map();
   const fps = {};
   const memory = [];
+  const videoRequests = new Set(); // オープニング動画を読みにいったページ（label）
   let battleStartMem = null;
   const log = (...a) => console.log('[final]', ...a);
 
@@ -36,6 +38,7 @@ export async function runFinal({ url, browser, outDir }) {
     });
     page.on('requestfailed', (r) => { if (!ignore(r.url())) errors.push(`${label} requestfailed: ${r.url()} ${r.failure()?.errorText}`); });
     page.on('response', (r) => { if (r.status() >= 400 && !ignore(r.url())) errors.push(`${label} http ${r.status()}: ${r.url()}`); });
+    page.on('request', (r) => { if (/intro\/intro\.mp4/.test(r.url())) videoRequests.add(label); });
     return page;
   }
 
@@ -78,6 +81,34 @@ export async function runFinal({ url, browser, outDir }) {
     return true;
   }
   const tapAt = async (page, x, y) => { await page.mouse.click(x, y); await sleep(120); };
+
+  // オープニング動画（はじめての訪問）：タップしてはじめる → 再生（右上にスキップ）→ スキップ → 本物のスタート画面。
+  // autoplay（遊び方から）ならタップの画面はとばす
+  async function passIntro(page, { autoplay = false } = {}) {
+    if (!autoplay) {
+      await page.waitForSelector('.op-tap', { visible: true, timeout: 30000 });
+      if (await page.$('.fs-start')) errors.push('intro: start art shown under the tap screen');
+      if (await page.$eval('.op-skip', (e) => !e.hidden)) errors.push('intro: skip shown before the tap');
+      await audit(page, 'intro-tap');
+      await tapAt(page, 195, 700);
+    }
+    const played = await page.waitForFunction(() => (document.querySelector('.op-video')?.currentTime ?? 0) > 1, { timeout: 20000, polling: 50 }).then(() => true, () => false);
+    if (!played) errors.push('intro: the video did not play');
+    const sk = await page.evaluate(() => {
+      const b = document.querySelector('.op-skip');
+      const r = b?.getBoundingClientRect();
+      return b && !b.hidden ? { x: r.x, y: r.y, w: r.width, h: r.height, right: innerWidth - r.right } : null;
+    });
+    if (!sk) errors.push('intro: no skip button while playing');
+    else if (sk.y > 80 || sk.right > 40) errors.push(`intro: skip is not top-right ${JSON.stringify(sk)}`);
+    await audit(page, 'intro-playing');
+    await click(page, '.op-skip');
+    await page.waitForFunction(() => !document.querySelector('.op-screen') && document.querySelector('.fs-start'), { timeout: 10000, polling: 50 })
+      .catch(() => errors.push('intro: skip did not lead to the start screen'));
+    const seen = await page.evaluate(() => { try { return localStorage.getItem('oni-intro-seen'); } catch { return null; } });
+    if (seen !== '1') errors.push(`intro: seen flag not stored (${seen})`);
+    if (await page.$('video')) errors.push('intro: video element left behind');
+  }
 
   // スタートの絵：巻物の当たりが画面の中にあり、まん中を押すと巻物のボタン。巻物の外を押しても何も起きない。巻物を押すとメニューへ
   async function passStart(page, shot = null) {
@@ -231,6 +262,7 @@ export async function runFinal({ url, browser, outDir }) {
   let page = await newPage('stage');
   await page.goto(url, { waitUntil: 'load' });
   await page.waitForFunction('window.__ready === true', { timeout: 30000 });
+  await passIntro(page); // はじめての訪問：オープニング動画
   await passStart(page, 'start');
   await page.waitForFunction(() => window.__title?.renderer, { timeout: 30000, polling: 100 });
   await sleep(500);
@@ -247,7 +279,10 @@ export async function runFinal({ url, browser, outDir }) {
   if (counter !== '2 / 15') errors.push(`howto swipe: counter ${counter}`);
   // 5 動きの優先・6 計略の場所・9 号令・11 陣形技・12 吹っ飛ばし技・13 地形・14 城攻め
   for (let i = 3; i <= 15; i++) { await click(page, '.ht-next'); if ([5, 6, 9, 11, 12, 13, 14].includes(i)) await save(page, `howto-${i}`); }
-  await click(page, '.ht-back');
+  // 最後のページの「オープニングを見る」：タップの画面なしで流れる → スキップ → スタートの絵 → メニュー
+  await click(page, '.ht-replay', 'オープニングを見る');
+  await passIntro(page, { autoplay: true });
+  await passStart(page);
   await click(page, '.menu-btn', 'ひとりで遊ぶ');
   await save(page, 'stages');
   await click(page, '.ss-card[data-stage="s1"]');
@@ -334,6 +369,10 @@ export async function runFinal({ url, browser, outDir }) {
   page = await newPage('sender');
   await page.goto(url, { waitUntil: 'load' });
   await page.waitForFunction('window.__ready === true', { timeout: 30000 });
+  // 2回目の訪問：オープニングは出ず、動画も読まない
+  if (await page.$('.op-screen')) errors.push('seen visit: intro shown again');
+  if (!(await page.$('.fs-start'))) errors.push('seen visit: start screen not shown directly');
+  if (videoRequests.has('sender')) errors.push('seen visit: intro video was requested');
   await passStart(page);
   await click(page, '.menu-btn', '作戦コードで対戦');
   await save(page, 'code-sheet');
@@ -412,6 +451,23 @@ export async function runFinal({ url, browser, outDir }) {
   if (oldNotice !== '古い作戦コードです') errors.push(`old link: notice ${oldNotice}`);
   if (await page.$('.fs-start')) errors.push('old link: start art shown instead of the menu with the notice');
   await page.close();
+
+  // ---------- 6) はじめての端末で挑戦状のリンク：オープニングは出さず、動画も読まない ----------
+  {
+    const ctx = await browser.createBrowserContext();
+    const p = await ctx.newPage();
+    await p.setViewport(VIEW);
+    let asked = false;
+    p.on('request', (r) => { if (/intro\/intro\.mp4/.test(r.url())) asked = true; });
+    p.on('pageerror', (e) => errors.push(`fresh-challenge pageerror: ${e.message}`));
+    await p.goto(`${url}#c-${code}`, { waitUntil: 'load' });
+    await p.waitForFunction('window.__ready === true', { timeout: 30000 });
+    if (await p.$('.op-screen')) errors.push('fresh challenge link: intro shown');
+    if (!(await p.$('.ch-screen'))) errors.push('fresh challenge link: challenge screen not shown');
+    await sleep(500);
+    if (asked) errors.push('fresh challenge link: intro video was requested');
+    await ctx.close();
+  }
 
   console.log('\n===== final e2e =====');
   console.log('screens:', shots.join(', '));

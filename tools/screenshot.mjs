@@ -13,6 +13,7 @@
 //   node tools/screenshot.mjs --pop            # ポップな文字：pop-glyphs / pop-title / pop-banner-scheme / pop-ultimate / pop-discovery
 //   node tools/screenshot.mjs --opening        # 開戦エフェクト：opening-red / -blue（陣形ボーナス3つ以上）/ -hidden（隠れたボーナスは出ない）/ -paused
 //   node tools/screenshot.mjs --stances        # 計画6：stance-sheet（動きの優先のシート）/ stance-place（計略の場所の地図）/ stance-battle（号令・陣形技）/ stance-battle-blue
+//   node tools/screenshot.mjs --intro          # 仕様 22章 オープニング動画：intro-tap / intro-playing / intro-skip（390×844）と、最後のコマとスタート画面のちがい（3種の画面）
 //   node tools/screenshot.mjs --final          # 通しの確認：本物の流れで遊んで final-*.png を撮り、エラー・コマ数・メモリ・小さいボタンを調べる
 //   node tools/screenshot.mjs --terrain        # 計画7 Task 3：terrain-<map>(-blue).png（地形・重ねの文字なし）と stage6-*.png（城攻め）
 //   node tools/screenshot.mjs --knock          # 計画8 Task 2：吹っ飛ばし技 knock-spin / knock-shove / knock-powershot（＋ -blue）。重ねの文字なし・技の途中で止めて撮る
@@ -675,6 +676,59 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
       renameSync(`${f}.tmp`, f);
     }
+  } else if (mode === '--intro') {
+    // オープニング動画（仕様 22章）：intro-tap（タップしてはじめる）/ intro-playing（再生中・右上にスキップ）/ intro-skip（スキップしたあとのスタート画面）。
+    // つなぎ目の確かめ：動画の最後のコマと本物のスタート画面を同じ大きさで撮りくらべて、ちがいの平均を出す（/tmp/intro-handoff-*.png）
+    const made = [];
+    await withBrowser(async ({ url, browser }) => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const page = await browser.newPage();
+      page.on('pageerror', (e) => console.error('pageerror:', e.message));
+      page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
+      await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
+      const save = async (name) => { const f = resolve(outDir, `${name}.png`); await page.screenshot({ path: f, type: 'png' }); made.push(f); console.log('saved', `${name}.png`); };
+      await page.goto(url, { waitUntil: 'load' }); // はじめての訪問：オープニングが出る
+      await page.waitForSelector('.op-tap', { timeout: 30000 });
+      await page.waitForFunction('window.__ready === true', { timeout: 30000 });
+      await sleep(400);
+      await save('intro-tap');
+      const t = await (await page.$('.op-tap')).boundingBox();
+      await page.mouse.click(t.x + t.width / 2, t.y + t.height * 0.8);
+      await page.waitForFunction(() => (document.querySelector('.op-video')?.currentTime ?? 0) > 4.5, { timeout: 30000, polling: 50 });
+      await save('intro-playing');
+      const s = await (await page.$('.op-skip')).boundingBox();
+      await page.mouse.click(s.x + s.width / 2, s.y + s.height / 2);
+      await page.waitForFunction(() => !document.querySelector('.op-screen') && document.querySelector('.fs-start'), { timeout: 10000 });
+      await sleep(400);
+      await save('intro-skip');
+      await page.close();
+      // つなぎ目：最後のコマ（花びら・ボタンなし）と、スタート画面（花びら・光なし）
+      for (const [w, h] of [[390, 844], [375, 667], [430, 932]]) {
+        const p = await browser.newPage();
+        await p.setViewport({ width: w, height: h, deviceScaleFactor: 1 });
+        await p.goto(`${url}?view=intro`, { waitUntil: 'load' });
+        await p.waitForFunction('window.__ready === true', { timeout: 30000 });
+        await p.evaluate(() => new Promise((done) => {
+          const v = document.querySelector('.op-video');
+          document.querySelector('.op-tap').hidden = true;
+          const go = () => { v.currentTime = v.duration - 0.02; v.addEventListener('seeked', () => setTimeout(done, 300), { once: true }); };
+          if (v.readyState >= 1) go(); else v.addEventListener('loadedmetadata', go, { once: true });
+        }));
+        const a = `/tmp/intro-handoff-${w}-video.png`, b = `/tmp/intro-handoff-${w}-start.png`;
+        await p.screenshot({ path: a, type: 'png' });
+        await p.goto(`${url}?view=start`, { waitUntil: 'load' });
+        await p.waitForFunction('window.__ready === true', { timeout: 30000 });
+        await p.addStyleTag({ content: '.fs-petals, .fs-start-scroll { display: none !important; }' });
+        await sleep(300);
+        await p.screenshot({ path: b, type: 'png' });
+        await p.close();
+        const [ra, rb] = await Promise.all([a, b].map((f) => sharp(f).removeAlpha().raw().toBuffer()));
+        let sum = 0;
+        for (let i = 0; i < ra.length; i++) sum += Math.abs(ra[i] - rb[i]);
+        console.log(`handoff ${w}x${h}: mean abs diff ${(sum / ra.length).toFixed(2)} / 255`);
+      }
+    });
+    await shrink(made);
   } else if (mode === '--final') {
     const { runFinal } = await import('./e2e-final.mjs');
     const ok = await withBrowser(({ url, browser }) => runFinal({ url, browser, outDir }));
