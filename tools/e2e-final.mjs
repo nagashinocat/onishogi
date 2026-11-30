@@ -88,7 +88,7 @@ export async function runFinal({ url, browser, outDir }) {
   // autoplay（遊び方から）ならタップの画面はとばす
   async function passIntro(page, { autoplay = false } = {}) {
     if (!autoplay) {
-      await page.waitForSelector('.op-tap', { visible: true, timeout: 30000 });
+      await (await page.waitForSelector('.op-tap', { visible: true, timeout: 30000 })).dispose(); // 手もとに要素を持ちつづけない（メモリの数えに入る）
       if (await page.$('.fs-start')) errors.push('intro: start art shown under the tap screen');
       if (await page.$eval('.op-skip', (e) => !e.hidden)) errors.push('intro: skip shown before the tap');
       await audit(page, 'intro-tap');
@@ -105,8 +105,8 @@ export async function runFinal({ url, browser, outDir }) {
     else if (sk.y > 80 || sk.right > 40) errors.push(`intro: skip is not top-right ${JSON.stringify(sk)}`);
     await audit(page, 'intro-playing');
     await click(page, '.op-skip');
-    await page.waitForFunction(() => !document.querySelector('.op-screen') && document.querySelector('.fs-start'), { timeout: 10000, polling: 50 })
-      .catch(() => errors.push('intro: skip did not lead to the start screen'));
+    await page.waitForFunction(() => !document.querySelector('.op-screen') && !!document.querySelector('.fs-start'), { timeout: 10000, polling: 50 })
+      .then((h) => h.dispose(), () => errors.push('intro: skip did not lead to the start screen'));
     const seen = await page.evaluate(() => { try { return localStorage.getItem('oni-intro-seen'); } catch { return null; } });
     if (seen !== '1') errors.push(`intro: seen flag not stored (${seen})`);
     if (await page.$('video')) errors.push('intro: video element left behind');
@@ -114,7 +114,7 @@ export async function runFinal({ url, browser, outDir }) {
 
   // スタートの絵：巻物の当たりが画面の中にあり、まん中を押すと巻物のボタン。巻物の外を押しても何も起きない。巻物を押すとメニューへ
   async function passStart(page, shot = null) {
-    await page.waitForSelector('.fs-start-scroll', { timeout: 30000 });
+    await (await page.waitForSelector('.fs-start-scroll', { timeout: 30000 })).dispose();
     const st = await page.evaluate(() => {
       const r = document.querySelector('.fs-start-scroll').getBoundingClientRect();
       const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
