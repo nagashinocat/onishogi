@@ -34,6 +34,8 @@
 .op-skip[hidden], .op-unmute[hidden], .op-tap[hidden] { display: none; }
 
 /* スタート画面へ替えるとき：下に本物のスタート画面ができてから、そっと消す */
+/* 替えはじめたら（スタートの絵を待つあいだも）タップは下のスタート画面へ通す */
+.op-screen.handoff, .op-screen.handoff * { pointer-events: none !important; }
 .op-screen.leaving { opacity: 0; transition: opacity 0.2s ease; pointer-events: none; }
 .op-screen.leaving .op-skip, .op-screen.leaving .op-unmute { display: none; }
 

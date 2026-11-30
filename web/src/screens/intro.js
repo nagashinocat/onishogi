@@ -2,7 +2,8 @@
 // 「タップしてはじめる」（動画の最初のコマ）→ タップで音のロックを外して音つきで再生（だめなら音なしで再生して「🔊 音を出す」）
 // → 終わり・スキップで本物のスタート画面へ。動画の最後のコマはスタートの絵と同じ置きかた（game/startArt.js の introVideoLayout）。
 // 動画は body の直下に重ねて出す。スタート画面へ替えるときは、下にスタート画面ができてから（絵が読めてから）消すので、
-// あいだに何も出ない。読めない・止まった（最初のコマまで STALL_MS）ときは、すぐスタート画面へ。流れの決まりは game/introFlow.js。
+// あいだに何も出ない。読めない・止まった（最初のコマまで FIRST_FRAME_MS、再生中は MID_STALL_MS 進まない。隠れているあいだは数えない）
+// ときは、すぐスタート画面へ。そのときは見たことにしない（次の訪問でまた流す）。流れの決まりは game/introFlow.js。
 // params: { next?（スタート画面に渡す params）, autoplay?（タップ待ちなしで再生。遊び方から）, src?, onReady? }
 import '../ui/menu.css';
 import '../ui/festival.css';
@@ -11,7 +12,7 @@ import { showScreen } from '../router.js';
 import { el } from '../ui/dom.js';
 import { engine } from '../audio/engine.js';
 import { introVideoLayout } from '../game/startArt.js';
-import { INTRO_SRC, INTRO_POSTER, STALL_MS, introStep, markSeen } from '../game/introFlow.js';
+import { INTRO_SRC, INTRO_POSTER, introStep, markSeen, createStallWatch, stallTick } from '../game/introFlow.js';
 
 const START_ART = 'start.webp';
 const REVEAL_WAIT_MS = 1500; // スタートの絵が読めるのを待つのはここまで
@@ -70,8 +71,7 @@ export function mount(root, params = {}) {
   globalThis.addEventListener?.('resize', layout);
 
   let state = 'tap';
-  let stallTimer = 0, watchTimer = 0, revealTimer = 0;
-  let lastTime = -1, lastMove = 0;
+  let watchTimer = 0, revealTimer = 0;
   let handoff = false, released = false, removed = false;
 
   function release() {
@@ -91,7 +91,6 @@ export function mount(root, params = {}) {
     screen.remove();
   }
   function stopTimers() {
-    clearTimeout(stallTimer);
     clearInterval(watchTimer);
   }
 
@@ -99,8 +98,7 @@ export function mount(root, params = {}) {
     const r = introStep(state, ev);
     state = r.state;
     if (r.action === 'play') play();
-    else if (r.action === 'start') toStart();
-    else if (state === 'playing' && ev === 'frame') clearTimeout(stallTimer);
+    else if (r.action === 'start') toStart(r.seen);
   }
 
   function play() {
@@ -117,22 +115,22 @@ export function mount(root, params = {}) {
     try {
       Promise.resolve(video.play()).catch((e) => (e?.name === 'NotAllowedError' ? tryMuted() : fail()));
     } catch { fail(); }
-    stallTimer = setTimeout(() => send('stall'), STALL_MS);
-    // 再生中に進まなくなったら（読みこみが止まったなど）、スタート画面へ。隠れているあいだは数えない
-    lastMove = performance.now();
-    watchTimer = setInterval(() => {
-      if (state !== 'playing') return;
-      if (document.hidden || video.paused) { lastMove = performance.now(); return; }
-      if (video.currentTime !== lastTime) { lastTime = video.currentTime; lastMove = performance.now(); }
-      else if (performance.now() - lastMove > STALL_MS) send('stall');
-    }, 500);
+    // 最初のコマが来ない・再生中に進まなくなったら、スタート画面へ（隠れているあいだは数えない）
+    const watch = createStallWatch();
+    const check = () => {
+      if (stallTick(watch, { now: performance.now(), hidden: document.hidden, state, currentTime: video.currentTime })) send('stall');
+    };
+    check();
+    watchTimer = setInterval(check, 500);
   }
 
-  function toStart() {
+  // seen：最後まで見た・スキップしたときだけ保存（読めない・止まったときは次もまた流す）
+  function toStart(seen) {
     stopTimers();
-    markSeen(safeStorage());
+    if (seen) markSeen(safeStorage());
     try { video.pause(); } catch { /* */ }
     handoff = true;
+    screen.classList.add('handoff');
     const next = params.next ?? {};
     showScreen('start', { ...next, onReady: () => { reveal(); next.onReady?.(); } });
     revealTimer = setTimeout(reveal, REVEAL_WAIT_MS);
