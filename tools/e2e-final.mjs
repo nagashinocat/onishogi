@@ -125,10 +125,12 @@ export async function runFinal({ url, browser, outDir }) {
     if (shot) await save(page, shot);
     await tapAt(page, 195, 420); // 絵のまん中（鬼のあたり）：何も起きない
     await sleep(400);
-    if (!(await page.$('.fs-start')) || (await page.$('.tt-screen'))) errors.push('start: tapping the art outside the scroll left the start screen');
+    // 要素は手もとに持たない（持つと離れた画面のキャンバスが残り、メモリの数えに入る。passStart は1ページで2回通る）
+    const has = (sel) => page.evaluate((s) => !!document.querySelector(s), sel);
+    if (!(await has('.fs-start')) || (await has('.tt-screen'))) errors.push('start: tapping the art outside the scroll left the start screen');
     await click(page, '.fs-start-scroll');
-    await page.waitForSelector('.tt-screen', { timeout: 10000 });
-    if (await page.$('.fs-start')) errors.push('start: still showing after the scroll was tapped');
+    await (await page.waitForSelector('.tt-screen', { timeout: 10000 })).dispose();
+    if (await has('.fs-start')) errors.push('start: still showing after the scroll was tapped');
   }
 
   async function rafRate(page, ms = 5000) {
