@@ -15,6 +15,7 @@ import {
   HIT_SECONDS, DEATH_SECONDS, SPECIAL_SECONDS, KNOCK_SECONDS, actionSeconds,
 } from './rig.js';
 import { POWER_IMPACT } from '../audio/sfx.js';
+import { applyDress, createDressCache, createNameTag, layoutTags, cloneShaded, TAG_ASPECT } from './dressup.js';
 
 // モデルの高さ 1.9 → 戦場で約 2.6 m（低めの視点で顔や武器が見えるよう大きめに描く）
 export const MODEL_SCALE = 1.35;
@@ -31,6 +32,8 @@ const IDLE_FACE_BLEND = 0.85; // 止まっているとき、カメラのほう�
 const FIGURE_H = 1.9 * MODEL_SCALE; // 大きさ1のときの頭のてっぺん（m）
 const BADGE = MODEL_SCALE / 0.72; // 体力バー・印・影の大きさ（もとの大きさ 0.72 との比、ゆるめに）
 const FEET = 0.95; // モデルの足の高さ（-0.95）を地面に合わせる
+const TAG_W = 1.0; // 戦場の名札の横の大きさ（m）。小さめ（大きいと重なって体力バーを隠す）
+const TAG_GAP = 0.08; // 名札と、その下の体力バー・冠・提灯とのすき間（m）
 
 // 瓶の色：回復は元の色、毒は緑、火薬は黒っぽく
 export const POTION_TINT = Object.freeze({ heal: null, poison: 0x39d353, bomb: 0x2a2630 });
@@ -187,9 +190,13 @@ function angleLerp(a, b, t) {
   return a + d * t;
 }
 
-// target が scene.js の createScene の戻り値でも THREE.Scene でもよい
-export function createUnitViews(target, models, battle, viewTeam = 'red') {
+// target が scene.js の createScene の戻り値でも THREE.Scene でもよい（名札のずらしは createScene のカメラで）。
+// dress：{ looks: [10]（slot ごとの { 置き場所: 景品の id }）, names: [10], tagsOn }。自軍（viewTeam）の鬼にだけ、
+// その鬼の slot 番目の着せかえと名札をつける。相手の鬼にはいつも何もつけない
+export function createUnitViews(target, models, battle, viewTeam = 'red', dress = null) {
   const parent = target.isObject3D ? target : target.scene;
+  const camera = target.isObject3D ? null : target.camera ?? null;
+  const dressCache = dress ? createDressCache() : null;
   const group = new THREE.Group();
   group.name = 'units';
   parent.add(group);
@@ -239,13 +246,16 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
     body.scale.setScalar(MODEL_SCALE);
     const tint = u.role === 'healer' ? POTION_TINT[u.potion] ?? null : null;
     if (u.role === 'healer' && tpl.potionMaterials[u.potion]) inst.mesh.material = tpl.potionMaterials[u.potion];
+    const own = u.team === ownTeam;
+    // 着せかえ（自軍だけ）。髪の色は薬の材質に差しかえたあとの材質にかける
+    const dressed = own && dress ? applyDress(inst, tpl, dress.looks?.[u.slot] ?? {}, { cache: dressCache }) : null;
+    const baseMat = inst.mesh.material;
     const shadow = new THREE.Mesh(blobGeo, blobMat);
     shadow.scale.set(0.95 * BADGE, 1, 0.8 * BADGE);
     shadow.position.y = 0.03;
     shadow.renderOrder = 1;
     holder.add(shadow);
     const top = FIGURE_H + 0.25; // 頭の上（ワールドの m、大きさ1のとき）
-    const own = u.team === ownTeam;
     let mark = null;
     // 自軍の将には冠、軍師には扇。相手の鬼には何もつけない
     if (own && (u.isGeneral || u.isStrategist)) {
@@ -267,12 +277,25 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
     bar.renderOrder = 11;
     holder.add(barBg, bar);
     barBg.visible = bar.visible = own;
+    // 名札（自軍で、名前があって tagsOn のとき）：体力バー・冠・提灯ざおの提灯より上
+    let tag = null;
+    const name = dressed ? dress.names?.[u.slot] : '';
+    if (dressed && dress.tagsOn && typeof name === 'string' && name.trim()) {
+      tag = createNameTag(name, dress.looks?.[u.slot]?.tag ?? null);
+      tag.sprite.scale.set(TAG_W, TAG_W * TAG_ASPECT, 1);
+      let below = top + (BAR_H + 0.06) / 2;
+      if (mark) below = Math.max(below, mark.position.y + mark.scale.y * 0.42);
+      if (dressed.top !== null) below = Math.max(below, (dressed.top + FEET) * MODEL_SCALE);
+      tag.baseY = below + TAG_GAP + (TAG_W * TAG_ASPECT) / 2;
+      tag.sprite.position.y = tag.baseY;
+      holder.add(tag.sprite);
+    }
     const w = worldOf(u.x, u.y);
     holder.position.set(w.x, 0, w.z);
     group.add(holder);
     views.set(u.id, {
       id: u.id, team: u.team, role: u.role, isStrategist: u.isStrategist, isGeneral: u.isGeneral, own,
-      tpl, inst, holder, tint, body, mark, bar, barBg,
+      tpl, inst, holder, tint, body, mark, bar, barBg, dress: dressed, tag, baseMat,
       phase: (u.id * 1.618) % (Math.PI * 2),
       heading: u.team === ownTeam ? Math.PI : 0, // 自軍は奥（-Z）、敵は手前（+Z）を向いて始まる
       baseHeading: u.team === ownTeam ? Math.PI : 0, // 最後に動いた・攻撃した向き（止まったときの振り向きの元）
@@ -288,6 +311,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
     });
   }
 
+  const tagged = [...views.values()].filter((v) => v.tag);
   let lastEventTick = -Infinity;
   const prevById = new Map();
   let lastNow = null;
@@ -378,18 +402,18 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
     lastEventTick = maxTick;
   }
 
-  // その鬼だけ半透明にできるマテリアルへ差し替える（倒れたとき・敵が見えなくなるとき）
+  // その鬼だけ半透明にできるマテリアルへ差し替える（倒れたとき・敵が見えなくなるとき）。
+  // もとは薬の材質・着せかえの材質（v.baseMat）。clone() では塗りかえ（onBeforeCompile）が写らないので、塗りかえごと写す
   function ensureFade(v) {
     if (v.fadeMat) return;
-    // clone() では瓶の塗りかえ（onBeforeCompile）が写らないので作り直す
-    v.fadeMat = v.tint ? makeBottleMaterial(v.tpl.material, v.tint) : v.tpl.material.clone();
+    v.fadeMat = cloneShaded(v.baseMat);
     v.fadeMat.transparent = true;
     v.fadeMat.depthWrite = false;
     v.inst.mesh.material = v.fadeMat;
   }
   function dropFade(v) {
     if (!v.fadeMat) return;
-    v.inst.mesh.material = v.tpl.material;
+    v.inst.mesh.material = v.baseMat;
     v.fadeMat.dispose();
     v.fadeMat = null;
   }
@@ -399,6 +423,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
     v.action = null;
     v.specialAt = null;
     if (v.mark) v.mark.visible = false;
+    if (v.tag) v.tag.sprite.visible = false;
     v.bar.visible = v.barBg.visible = false;
     ensureFade(v);
   }
@@ -508,6 +533,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
       const death = v.deathAt === null ? null : (now - v.deathAt) / DEATH_SECONDS;
       const pose = computePose({ t: now, phase: v.phase, move: v.move, action, hit, death, special, knock: kp });
       applyPose(v.inst, pose, v.tpl.cfg.side);
+      if (v.dress) v.dress.update(now);
       if (death !== null || v.vis < 1) ensureFade(v);
       else dropFade(v);
       if (v.fadeMat) v.fadeMat.opacity = pose.opacity * v.vis;
@@ -517,6 +543,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
         dropFade(v);
       }
     }
+    if (tagged.length) layoutTags(tagged, camera, dt === 0 ? 1 : 1 - Math.exp(-dt * 10));
   }
 
   // 試合が終わったら、相手の体力バーと将の冠も出してよい
@@ -535,11 +562,14 @@ export function createUnitViews(target, models, battle, viewTeam = 'red') {
 
   function dispose() {
     for (const v of views.values()) {
-      if (v.fadeMat) v.fadeMat.dispose();
+      dropFade(v);
+      if (v.tag) v.tag.dispose();
+      if (v.dress) v.dress.dispose(); // 着せかえの材質から、もとの（薬の）材質に戻す
       v.inst.mesh.skeleton.dispose(); // 鬼ごとの骨の行列テクスチャ
     }
     parent.remove(group);
     for (const d of shared) d.dispose();
+    if (dressCache) dressCache.dispose();
     views.clear();
   }
 
