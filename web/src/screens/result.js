@@ -7,7 +7,10 @@ import '../ui/menu.css';
 import '../ui/festival.css';
 import { showScreen } from '../router.js';
 import { state } from '../state.js';
-import { markCleared } from '../game/clears.js';
+import { markCleared, isCleared } from '../game/clears.js';
+import { loadWardrobe, saveWardrobe } from '../game/wardrobe.js';
+import { kobanFor } from '../game/fukubiki.js';
+import { heroLines, tookGeneral } from '../game/heroes.js';
 import { resultReasonText, roleName } from '../game/text.js';
 import { STAGES } from '../game/stages.js';
 import {
@@ -67,6 +70,18 @@ export function mount(root, params = {}) {
   const enemy = other(myTeam);
   const outcome = outcomeOf(result, myTeam);
   state.result = result;
+  // 小判：この結果ごとに1度だけ足す（同じ params でもう一度開いても二重に足さない）。初クリアは markCleared の前に見る
+  let koban = params.kobanGiven;
+  if (koban == null) {
+    const firstClear = !!stage && outcome === 'win' && !isCleared(stage.id);
+    const mode = stage ? 'stage' : challenge ? 'challenge' : 'sender';
+    koban = kobanFor({ mode, outcome, firstClear, tookGeneral: outcome === 'win' && tookGeneral(battle, myTeam) });
+    try {
+      const st = loadWardrobe();
+      saveWardrobe({ ...st, koban: st.koban + koban });
+    } catch (e) { console.error(e); }
+    params.kobanGiven = koban;
+  }
   if (stage && outcome === 'win') markCleared(stage.id);
   // この試合で見つけたカード＋ステージをクリアして覚えた敵の計略
   const found = [...(params.discovered ?? [])];
@@ -88,6 +103,18 @@ export function mount(root, params = {}) {
     el('div', 'rs-reason', resultReasonText(result?.reason, outcome)),
   );
   if (stage && outcome === 'win') card.append(el('div', 'rs-cleared', 'ステージクリア'));
+  const kobanRow = el('div', 'rs-koban');
+  kobanRow.append(el('span', 'rs-koban-coin'), el('span', 'rs-koban-text', `小判 +${koban}`));
+  card.append(kobanRow);
+
+  // ---- 名前での活躍（名前が1つもなければ出ない） ----
+  let lines = [];
+  try { lines = heroLines(battle, myTeam, loadWardrobe()); } catch (e) { console.error(e); }
+  if (lines.length) {
+    const box = el('div', 'rs-heroes');
+    for (const l of lines) box.append(el('div', 'rs-hero', l)); // textContent で入れる
+    card.append(box);
+  }
 
   // ---- 将の正体 ----
   const mineInfo = generalsOf(battle, setup, myTeam);

@@ -189,6 +189,15 @@
   align-self: center; font-size: 13px; font-weight: 900; color: var(--fs-washi); border-radius: 4px; padding: 2px 14px;
   background: linear-gradient(var(--fs-red), var(--fs-red-deep)); border: 1.5px solid var(--fs-gold); box-shadow: 0 0 0 1.5px var(--fs-brown);
 }
+/* 小判と名前での活躍 */
+.rs-koban { align-self: center; display: flex; align-items: center; gap: 7px; font-size: 18px; font-weight: 900; color: var(--fs-gold-deep); }
+.rs-koban-coin {
+  width: 22px; height: 28px; border-radius: 50%; border: 2px solid var(--fs-gold-deep);
+  background: radial-gradient(ellipse at 35% 30%, var(--fs-gold-light), var(--fs-gold) 55%, var(--fs-gold-deep));
+  box-shadow: inset 0 0 0 2px #fff4c8aa, 0 2px 0 var(--fs-brown);
+}
+.rs-heroes { display: flex; flex-direction: column; gap: 3px; margin-top: 2px; }
+.rs-hero { font-size: 14px; font-weight: 900; color: var(--fs-brown); overflow-wrap: anywhere; }
 .rs-sub { margin-top: 4px; font-size: 12px; font-weight: 900; color: var(--fs-wood); letter-spacing: 0.2em; }
 .rs-sub::before, .rs-sub::after { content: ''; display: inline-block; width: 13px; height: 13px; margin: 0 6px; vertical-align: -1px; background: var(--fs-plum-red) center / contain no-repeat; }
 .rs-gens { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

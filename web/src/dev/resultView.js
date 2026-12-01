@@ -10,6 +10,7 @@ import { createCpu } from '../game/cpu.js';
 import { STAGES } from '../game/stages.js';
 import { newArmy, defaultOpponent, applyPreset } from '../game/strategyModel.js';
 import { DEMO_MINE } from './battleView.js';
+import { loadWardrobe, saveWardrobe, setName } from '../game/wardrobe.js';
 import { discoveriesFromTick, forgetDiscovered } from '../game/discovery.js';
 
 function play({ setup, myTeam, cpuScript, own = [] }) {
@@ -58,5 +59,14 @@ export function mount(query) {
     if (loop.battle.result.winner === t.want) break;
   }
   const { t, loop } = shown;
+  // &names=1 … 自軍の鬼に名前をつけておく（結果画面の活躍の行を見る用）
+  if (query.get('names')) {
+    let st = loadWardrobe();
+    const mine = loop.battle.units.filter((u) => u.team === t.params.myTeam);
+    const best = [...mine].sort((a, b) => b.kills - a.kills)[0];
+    const gen = mine.find((u) => u.isGeneral);
+    st = setName(setName(st, best.slot, 'ごん太'), gen.slot, 'たま');
+    saveWardrobe(st);
+  }
   showScreen('result', { ...t.params, result: loop.battle.result, battle: loop.battle, recordedOrders: loop.recordedOrders, discovered: loop.discovered, onReady: ready });
 }
