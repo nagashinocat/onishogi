@@ -246,6 +246,39 @@ const SOUNDS = {
   click: [0.1, (c, o, t) => {
     tone(c, o, t, { wave: 'sine', f0: 430, f1: 800, glide: 0.04, attack: 0.001, decay: 0.065, vel: 0.22 });
   }],
+  // 福引のガラガラ：木の箱の中で玉がころがる「ガラガラ…」（約1.4秒。回すたびの山を3つ、ハンドルのきしみ）
+  garagara: [1.5, (c, o, t) => {
+    let s = 7;
+    const rnd = () => { s = (Math.imul(s, 1103515245) + 12345) | 0; return ((s >>> 8) & 0xffff) / 65536; }; // 毎回同じ並び
+    for (let i = 0; i < 34; i++) {
+      const u = i / 34;
+      const d = u * 1.32 + rnd() * 0.03;
+      const swell = 0.55 + 0.45 * Math.abs(Math.sin(u * Math.PI * 3)); // 1回転ごとに玉がまとまって落ちる
+      noise(c, o, t + d, { type: 'bandpass', freq: 1500 + rnd() * 1900, q: 4, attack: 0.001, decay: 0.022 + rnd() * 0.02, vel: 0.5 * swell });
+      if (i % 3 === 0) tone(c, o, t + d, { wave: 'triangle', f0: 380 + rnd() * 160, f1: 260, glide: 0.03, attack: 0.001, decay: 0.04, vel: 0.22 * swell });
+    }
+    noise(c, o, t, { type: 'lowpass', freq: 500, attack: 0.15, decay: 1.2, vel: 0.12 }); // 箱の中のごろごろ
+    tone(c, o, t + 0.05, { wave: 'sawtooth', f0: 170, f1: 150, glide: 1.2, attack: 0.1, decay: 1.1, vel: 0.025, lp: 900 }); // ハンドルのきしみ
+  }],
+  // 玉が受け皿に落ちる「ころん、ころころ」：はずみながら小さくなる木の音
+  ballDrop: [0.7, (c, o, t) => {
+    [[0, 1], [0.17, 0.55], [0.29, 0.32], [0.37, 0.18], [0.42, 0.1]].forEach(([d, v]) => {
+      tone(c, o, t + d, { wave: 'sine', f0: 1180, f1: 640, glide: 0.03, attack: 0.001, decay: 0.07, vel: 0.32 * v });
+      noise(c, o, t + d, { type: 'bandpass', freq: 2600, q: 3, decay: 0.02, vel: 0.12 * v });
+    });
+  }],
+  // 金の玉の鐘「カランカラーン」：手で振る鐘を何度も。高いきらきらを重ねる
+  goldBell: [1.9, (c, o, t) => {
+    for (let i = 0; i < 8; i++) {
+      const d = i * 0.13 + (i % 2) * 0.015;
+      const m = i % 2 ? 91 : 88;
+      const v = i < 6 ? 0.2 : 0.13;
+      bell(c, o, t + d, midiHz(m), { vel: v, decay: 0.9 });
+      tone(c, o, t + d, { wave: 'sine', f0: midiHz(m) * 2.76, decay: 0.25, vel: v * 0.3 });
+      noise(c, o, t + d, { type: 'highpass', freq: 5200, decay: 0.03, vel: 0.08 });
+    }
+    YO.slice(4, 10).forEach((m, i) => bell(c, o, t + 1.05 + i * 0.05, midiHz(m), { vel: 0.08, decay: 0.6 })); // しめのきらきら
+  }],
   // 勝ち：三味線の上りとドン
   win: [1.4, (c, o, t) => {
     [72, 74, 76, 79, 84].forEach((m, i) => shamisen(c, o, t + i * 0.08, midiHz(m), { vel: 0.3, decay: 0.3 }));

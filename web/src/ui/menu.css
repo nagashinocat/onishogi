@@ -66,6 +66,14 @@
 .tt-canvas.failed { display: none; }
 .tt-menu { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 13px; margin-bottom: 2dvh; }
 .tt-menu .fs-btn.red { min-height: 50px; font-size: 17px; }
+/* 図鑑と福引の横ならび。軸（左右 12px）のぶんだけあけて、2つを同じ幅に */
+.tt-row { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; margin: 0 20px; }
+.tt-row .fs-btn { margin: 0; padding: 6px 8px; }
+.tt-koban { display: inline-flex; align-items: center; gap: 4px; }
+.tt-koban-coin {
+  display: inline-block; width: 9px; height: 12px; border-radius: 50%; border: 1.5px solid var(--fs-gold-deep);
+  background: radial-gradient(ellipse at 35% 30%, var(--fs-gold-light), var(--fs-gold) 55%, var(--fs-gold-deep));
+}
 /* 背の低いスマホ（375×667 など）：鬼の絵と間を少しつめて、ボタンを画面に収める */
 @media (max-height: 700px) {
   .tt-logo { margin-top: 2dvh; }

@@ -14,6 +14,7 @@
 //   node tools/screenshot.mjs --opening        # 開戦エフェクト：opening-red / -blue（陣形ボーナス3つ以上）/ -hidden（隠れたボーナスは出ない）/ -paused
 //   node tools/screenshot.mjs --stances        # 計画6：stance-sheet（動きの優先のシート）/ stance-place（計略の場所の地図）/ stance-battle（号令・陣形技）/ stance-battle-blue
 //   node tools/screenshot.mjs --intro          # 仕様 22章 オープニング動画：intro-tap / intro-playing / intro-skip（390×844）と、最後のコマとスタート画面のちがい（3種の画面）
+//   node tools/screenshot.mjs --fukubiki       # 計画10 Task 6：福引の屋台 fukubiki-idle / -spin / -gold / -prize（390×844）と fukubiki-375（375×667）
 //   node tools/screenshot.mjs --final          # 通しの確認：本物の流れで遊んで final-*.png を撮り、エラー・コマ数・メモリ・小さいボタンを調べる
 //   node tools/screenshot.mjs --terrain        # 計画7 Task 3：terrain-<map>(-blue).png（地形・重ねの文字なし）と stage6-*.png（城攻め）
 //   node tools/screenshot.mjs --knock          # 計画8 Task 2：吹っ飛ばし技 knock-spin / knock-shove / knock-powershot（＋ -blue）。重ねの文字なし・技の途中で止めて撮る
@@ -727,6 +728,39 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
         for (let i = 0; i < ra.length; i++) sum += Math.abs(ra[i] - rb[i]);
         console.log(`handoff ${w}x${h}: mean abs diff ${(sum / ra.length).toFixed(2)} / 255`);
       }
+    });
+    await shrink(made);
+  } else if (mode === '--fukubiki') {
+    // 計画10 Task 6：福引の屋台。fukubiki-idle（待ち）/ -spin（回っている途中）/ -gold（金の玉が出た瞬間）/ -prize（当たりの3D）（390×844）と
+    // fukubiki-375（375×667・小判が足りない・かけら10こで交換できる）。玉の色は開発用の &ball= で決める（小判は本物どおり減る）
+    const V375 = { width: 375, height: 667, deviceScaleFactor: 2 };
+    const made = [];
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    await withBrowser(async ({ url, browser }) => {
+      const open = async (q, vp = { width: 390, height: 844, deviceScaleFactor: 2 }) => {
+        const p = await browser.newPage();
+        p.on('pageerror', (e) => console.error('pageerror:', e.message));
+        p.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
+        await p.setViewport(vp);
+        await p.goto(`${url}?${q}`, { waitUntil: 'load' });
+        await p.waitForFunction('window.__ready === true', { timeout: 30000 });
+        await wait(500);
+        return p;
+      };
+      const snap = async (p, name) => { const f = resolve(outDir, `${name}.png`); await p.screenshot({ path: f, type: 'png' }); made.push(f); console.log('saved', f); };
+      const base = 'view=fukubiki&koban=150&pity=7&shards=7&gift=0';
+      let p = await open(base);
+      await snap(p, 'fukubiki-idle'); await p.close();
+      p = await open(`${base}&ball=blue`);
+      await p.click('.fk-spin'); await wait(650);
+      await snap(p, 'fukubiki-spin'); await p.close();
+      p = await open(`${base}&ball=gold`);
+      await p.click('.fk-spin'); await wait(1400 + 820 + 420);
+      await snap(p, 'fukubiki-gold');
+      await p.waitForSelector('.fk-reveal.open'); await wait(2500); // 3D の鬼が描けるまで
+      await snap(p, 'fukubiki-prize'); await p.close();
+      p = await open('view=fukubiki&koban=20&pity=10&shards=12&gift=0', V375);
+      await snap(p, 'fukubiki-375'); await p.close();
     });
     await shrink(made);
   } else if (mode === '--final') {

@@ -55,6 +55,15 @@ test('引けなかった（pull の error）ときは spinning から idle に�
   assert.equal(b.notice, 'koban');
 });
 
+test('かけらで交換：idle からすぐ reveal（回さない）。回っている間・当たりの間は交換しない', () => {
+  const a = fukubikiStep(IDLE, { type: 'exchange' });
+  assert.equal(a.state.phase, 'reveal');
+  assert.equal(a.action, null);
+  const s = fukubikiStep(IDLE, { type: 'spin', koban: 99 }).state;
+  assert.equal(fukubikiStep(s, { type: 'exchange' }).state, s);
+  assert.equal(fukubikiStep(a.state, { type: 'exchange' }).state, a.state);
+});
+
 test('場ちがいのできごとは何もしない', () => {
   assert.equal(fukubikiStep(IDLE, { type: 'time' }).state, IDLE);
   assert.equal(fukubikiStep(IDLE, { type: 'close' }).state, IDLE);

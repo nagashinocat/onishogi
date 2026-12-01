@@ -1,0 +1,384 @@
+/* 福引の屋台（screens/fukubiki.js）。festival.css の変数を使う。赤い布の屋台・八角形のガラガラ・受け皿・鐘 */
+.fk-screen { gap: 8px; align-items: stretch; }
+
+/* ---- 上の段：もどる・小判 ---- */
+.fk-top { flex: none; display: flex; align-items: center; gap: 10px; padding-right: 56px; /* 右上の音ボタンのぶん */ }
+.fk-purse {
+  display: flex; align-items: center; gap: 6px; min-height: 40px; padding: 2px 14px 2px 8px; margin-left: auto;
+  background: linear-gradient(180deg, #fffaf0, var(--fs-washi-deep)); border: 2.5px solid var(--fs-brown); border-radius: 999px;
+  box-shadow: inset 0 0 0 2px var(--fs-gold-light), 0 3px 0 var(--fs-brown-deep); color: var(--fs-brown);
+}
+.fk-purse-label { font-size: 12px; font-weight: 900; color: var(--fs-wood); }
+.fk-purse-num { font-family: var(--pop-font); font-size: 21px; line-height: 1; color: var(--fs-gold-deep); min-width: 2ch; text-align: right; -webkit-text-stroke: 0.5px var(--fs-brown); }
+.fk-coin {
+  display: inline-block; flex: none; width: 18px; height: 24px; border-radius: 50%; border: 2px solid var(--fs-gold-deep);
+  background: radial-gradient(ellipse at 35% 30%, var(--fs-gold-light), var(--fs-gold) 55%, var(--fs-gold-deep));
+  box-shadow: inset 0 0 0 2px #fff4c8aa, 0 2px 0 var(--fs-brown);
+}
+.fk-coin.small { width: 13px; height: 17px; border-width: 1.5px; box-shadow: inset 0 0 0 1.5px #fff4c8aa, 0 1px 0 var(--fs-brown); }
+.fk-coin.big { width: 34px; height: 44px; border-width: 3px; box-shadow: inset 0 0 0 3px #fff4c8aa, 0 3px 0 var(--fs-brown); }
+
+/* ---- 屋台 ---- */
+.fk-stall {
+  position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column;
+  margin: 18px 6px 0; /* 上は看板のぶん */
+}
+/* 柱（左右の木） */
+.fk-stall::before, .fk-stall::after {
+  content: ''; position: absolute; top: 8px; bottom: 10px; width: 12px; z-index: 0;
+  background: linear-gradient(90deg, #5a2e12, var(--fs-wood-light) 45%, var(--fs-wood) 70%, #5a2e12);
+  border: 2px solid var(--fs-brown); border-radius: 3px;
+}
+.fk-stall::before { left: -4px; }
+.fk-stall::after { right: -4px; }
+/* 看板「福引所」 */
+.fk-sign {
+  position: absolute; z-index: 4; left: 50%; top: -20px; transform: translateX(-50%);
+  padding: 2px 22px 4px; border-radius: 8px;
+  background: linear-gradient(180deg, var(--fs-wood-light), var(--fs-wood) 60%, #6a3a18);
+  border: 3px solid var(--fs-brown); box-shadow: inset 0 0 0 2px var(--fs-gold), 0 3px 0 var(--fs-brown-deep), 0 6px 10px #2e140a55;
+}
+.fk-sign::before, .fk-sign::after { content: ''; position: absolute; top: 50%; width: 7px; height: 7px; margin-top: -3.5px; border-radius: 50%; background: var(--fs-gold-light); border: 1.5px solid var(--fs-brown); }
+.fk-sign::before { left: 7px; }
+.fk-sign::after { right: 7px; }
+.fk-sign-text {
+  display: block; font-family: var(--pop-font); font-size: 26px; line-height: 1.15; letter-spacing: 0.12em; padding-left: 0.12em;
+  color: var(--fs-gold-light); -webkit-text-stroke: 4px var(--fs-brown); paint-order: stroke fill; text-shadow: 0 2px 0 var(--fs-brown-deep);
+}
+/* 赤い布のひさし（下のふちは白いなみなみ） */
+.fk-awning {
+  position: relative; z-index: 2; flex: none; height: 46px; margin: 0 -10px;
+  background:
+    repeating-linear-gradient(90deg, #00000000 0 30px, #00000018 30px 31px),
+    linear-gradient(180deg, var(--fs-red-light), var(--fs-red) 45%, var(--fs-red-deep));
+  border: 3px solid var(--fs-brown); border-bottom: 0; border-radius: 10px 10px 0 0;
+  box-shadow: inset 0 3px 0 #ffffff40;
+}
+.fk-awning::after {
+  content: ''; position: absolute; left: -3px; right: -3px; bottom: -14px; height: 16px;
+  background:
+    radial-gradient(circle at 50% 0, #fff8ee 0 12px, var(--fs-brown) 12.5px 14.5px, transparent 15px) 0 0 / 30px 16px repeat-x;
+  filter: drop-shadow(0 3px 0 #2e140a55);
+}
+/* 提灯（左右にさがる） */
+.fk-lantern {
+  position: absolute; z-index: 5; top: 30px; width: 40px; height: 54px; border-radius: 45%;
+  display: flex; align-items: center; justify-content: center; transform-origin: 50% -14px;
+  background:
+    repeating-linear-gradient(180deg, #00000000 0 7px, #7a0f1544 7px 8.5px),
+    radial-gradient(ellipse at 40% 35%, #ffd08a, #ff6a5c 45%, var(--fs-red) 70%, var(--fs-red-deep));
+  border: 2.5px solid var(--fs-brown); box-shadow: 0 0 18px 4px #ffb04a66;
+  animation: fk-sway 3.2s ease-in-out infinite;
+}
+.fk-lantern::before, .fk-lantern::after { content: ''; position: absolute; left: 9px; right: 9px; height: 6px; background: #2e140a; border-radius: 2px; }
+.fk-lantern::before { top: -5px; }
+.fk-lantern::after { bottom: -5px; }
+.fk-lantern.l { left: -8px; }
+.fk-lantern.r { right: -8px; animation-delay: -1.4s; }
+.fk-lantern-text { font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; font-weight: 900; font-size: 20px; color: #2e140a; opacity: 0.85; }
+@keyframes fk-sway { 0%, 100% { transform: rotate(-4deg); } 50% { transform: rotate(4deg); } }
+
+/* 屋台の中（奥の板） */
+.fk-inside {
+  position: relative; z-index: 1; flex: 1 1 auto; min-height: 190px; overflow: hidden;
+  background:
+    radial-gradient(70% 60% at 50% 55%, #ffcf8a55, #ffcf8a00 70%),
+    repeating-linear-gradient(90deg, #00000000 0 38px, #00000022 38px 40px),
+    linear-gradient(180deg, #6a3a1c, #8a5228 40%, #7a4520);
+  border-left: 3px solid var(--fs-brown); border-right: 3px solid var(--fs-brown);
+}
+/* 景品表（玉の色と等） */
+.fk-board {
+  position: absolute; z-index: 2; left: 14px; top: 30px; width: 70px; padding: 5px 6px 6px;
+  background: linear-gradient(180deg, #fffaf0, var(--fs-washi) 50%, var(--fs-washi-deep));
+  border: 2px solid var(--fs-brown); border-radius: 4px; box-shadow: inset 0 0 0 2px var(--fs-gold-light), 0 3px 0 #2e140a88;
+  transform: rotate(-3deg);
+}
+.fk-board::before { content: ''; position: absolute; left: 50%; top: -6px; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--fs-red); border: 1.5px solid var(--fs-brown); }
+.fk-board-title { text-align: center; font-size: 12px; font-weight: 900; color: var(--fs-red-deep); letter-spacing: 0.3em; padding-left: 0.3em; border-bottom: 1.5px solid var(--fs-gold-deep); margin-bottom: 3px; }
+.fk-board-row { display: flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 900; line-height: 1.55; }
+.fk-board-rank { white-space: nowrap; }
+.fk-chip-ball {
+  --c1: #fff; --c2: #f3ede0; --c3: #c9bfa9;
+  display: inline-block; flex: none; width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid var(--fs-brown);
+  background: radial-gradient(circle at 35% 30%, var(--c1), var(--c2) 55%, var(--c3));
+}
+.fk-chip-ball.ball-blue { --c1: #bfe0ff; --c2: #3f86ef; --c3: #1d4fa0; }
+.fk-chip-ball.ball-red { --c1: #ffc2b8; --c2: #e8333b; --c3: #8f1219; }
+.fk-chip-ball.ball-gold { --c1: #fffbe0; --c2: #ffd23f; --c3: #b9781a; box-shadow: 0 0 6px #ffd23f; }
+
+/* 金の光の筋 */
+.fk-rays {
+  position: absolute; z-index: 0; left: 50%; top: 50%; width: 640px; height: 640px; margin: -320px 0 0 -320px; opacity: 0; pointer-events: none;
+  background: repeating-conic-gradient(from 0deg, #fff3b0cc 0 7deg, #fff3b000 7deg 20deg);
+  mask-image: radial-gradient(circle, #000 18%, #0000 62%); -webkit-mask-image: radial-gradient(circle, #000 18%, #0000 62%);
+}
+.fk-gold .fk-rays { animation: fk-rays-in 0.35s ease-out forwards, fk-turn 6s linear infinite; }
+.fk-red .fk-rays { background: repeating-conic-gradient(from 0deg, #ffd0c8aa 0 6deg, #ffd0c800 6deg 24deg); animation: fk-rays-in 0.3s ease-out forwards, fk-turn 9s linear infinite; }
+@keyframes fk-rays-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes fk-turn { to { transform: rotate(360deg); } }
+
+/* ガラガラ抽選機 */
+.fk-inside { container-type: size; }
+/* 抽選機は屋台の中の大きさに合わせる（幅と高さの小さいほう） */
+.fk-machine { position: absolute; z-index: 1; left: 50%; bottom: -2px; width: min(84cqw, 64cqh * 1.158, 330px); transform: translateX(-46%); }
+/* 奥の棚（飾った景品） */
+.fk-shelf { position: absolute; z-index: 1; right: 14px; top: 30px; width: min(58cqw, 220px); }
+.fk-shelf-svg { display: block; width: 100%; height: auto; filter: drop-shadow(0 3px 0 #2e140a66); }
+.fk-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.fk-drum { transform-origin: 110px 84px; }
+.fk-spinning .fk-drum { animation: fk-spin 1.4s cubic-bezier(.4, .02, .35, 1) both; }
+.fk-spinning .fk-machine { animation: fk-shake 0.14s linear 10; }
+@keyframes fk-spin { from { transform: rotate(0deg); } to { transform: rotate(-1080deg); } }
+@keyframes fk-shake { 0%, 100% { transform: translateX(-46%); } 25% { transform: translateX(-46%) translate(-1.5px, 1px); } 75% { transform: translateX(-46%) translate(1.5px, -1px); } }
+/* 玉：出口から転がり出て、受け皿ではずむ */
+.fk-ball { opacity: 0; transform: translate(146px, 130px); }
+.fk-ball-glow { opacity: 0; }
+.fk-ball[data-ball="white"] .fk-ball-body { fill: url(#fkBall-white); }
+.fk-ball[data-ball="blue"] .fk-ball-body { fill: url(#fkBall-blue); }
+.fk-ball[data-ball="red"] .fk-ball-body { fill: url(#fkBall-red); }
+.fk-ball[data-ball="gold"] .fk-ball-body { fill: url(#fkBall-gold); }
+.fk-dropping .fk-ball { animation: fk-drop 0.82s cubic-bezier(.3, .1, .4, 1) forwards; }
+.fk-landed .fk-ball { opacity: 1; transform: translate(178px, 166px); }
+.fk-landed .fk-ball-body { animation: fk-pop 0.5s ease-out; transform-box: fill-box; transform-origin: center; }
+.fk-gold .fk-ball-glow, .fk-red .fk-ball-glow { animation: fk-glow 0.9s ease-in-out infinite alternate; }
+@keyframes fk-drop {
+  0% { opacity: 0; transform: translate(146px, 130px) scale(0.4); }
+  10% { opacity: 1; transform: translate(150px, 134px) scale(1); }
+  34% { transform: translate(166px, 151px); }
+  52% { transform: translate(172px, 167px); }
+  64% { transform: translate(175px, 159px); }
+  76% { transform: translate(177px, 167px); }
+  86% { transform: translate(178px, 164px); }
+  100% { opacity: 1; transform: translate(178px, 166px); }
+}
+@keyframes fk-pop { 0% { transform: scale(1); } 40% { transform: scale(1.35); } 100% { transform: scale(1); } }
+@keyframes fk-glow { from { opacity: 0.35; transform: scale(0.8); } to { opacity: 0.95; transform: scale(1.25); } }
+
+/* 鐘 */
+.fk-bell { position: absolute; z-index: 2; left: 16px; bottom: 4px; width: 46px; }
+.fk-bell-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.fk-bell-swing { transform-origin: 30px 8px; transform: rotate(12deg); }
+.fk-gold .fk-bell-swing { animation: fk-ring 0.26s ease-in-out 6 alternate; }
+@keyframes fk-ring { from { transform: rotate(-30deg); } to { transform: rotate(30deg); } }
+
+/* 「金の玉！」の声 */
+.fk-cheer {
+  position: absolute; z-index: 3; left: 50%; bottom: calc(min(84cqw, 64cqh * 1.158, 330px) * 0.86 + 6px); transform: translateX(-50%) scale(0.6); opacity: 0; white-space: nowrap; pointer-events: none;
+  font-family: var(--pop-font); font-size: 22px; color: var(--fs-washi); -webkit-text-stroke: 4px var(--fs-brown); paint-order: stroke fill;
+  text-shadow: 0 2px 0 var(--fs-brown-deep);
+}
+.fk-cheer.show { animation: fk-cheer 0.45s cubic-bezier(.2, 1.6, .4, 1) forwards; }
+.fk-cheer.ball-gold { color: var(--fs-gold-light); font-size: 28px; filter: drop-shadow(0 0 8px #ffd23f); }
+.fk-cheer.ball-red { color: #ffb3a8; font-size: 25px; }
+.fk-cheer.ball-blue { color: #bfe0ff; }
+@keyframes fk-cheer { to { opacity: 1; transform: translateX(-50%) scale(1); } }
+
+/* カウンター（紅白の幕） */
+.fk-counter {
+  position: relative; z-index: 2; flex: none; height: 50px; margin: 0 -8px;
+  background:
+    linear-gradient(180deg, #00000033, #00000000 8px),
+    repeating-linear-gradient(90deg, var(--fs-red) 0 26px, #fff8ee 26px 52px);
+  border: 3px solid var(--fs-brown); border-top: 0; border-radius: 0 0 6px 6px; box-shadow: 0 4px 0 var(--fs-brown-deep), 0 8px 14px #2e140a55;
+  display: flex; align-items: center; justify-content: center;
+}
+.fk-counter::before {
+  content: ''; position: absolute; left: -6px; right: -6px; top: -8px; height: 12px; border-radius: 4px;
+  background: linear-gradient(180deg, var(--fs-wood-light), var(--fs-wood)); border: 2.5px solid var(--fs-brown);
+}
+.fk-price {
+  position: relative; display: flex; align-items: center; gap: 5px; padding: 3px 12px; margin-top: 4px;
+  background: linear-gradient(180deg, #fffaf0, var(--fs-washi-deep)); border: 2px solid var(--fs-brown); border-radius: 4px;
+  box-shadow: inset 0 0 0 1.5px var(--fs-gold-light), 0 2px 0 #2e140a88; font-weight: 900; color: var(--fs-brown);
+}
+.fk-price-small { font-size: 11px; color: var(--fs-wood); }
+.fk-price-num { font-size: 14px; }
+
+/* ---- 天井のめやす・かけら ---- */
+.fk-info { flex: none; display: flex; flex-direction: column; align-items: center; gap: 5px; margin-top: 4px; }
+.fk-pity {
+  font-size: 13px; font-weight: 900; color: var(--fs-washi); text-shadow: 0 1px 0 #2e140a, 0 0 6px #2e140a99; text-align: center;
+}
+.fk-pity::before { content: ''; display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; border-radius: 50%; border: 1.5px solid var(--fs-brown); background: radial-gradient(circle at 35% 30%, #ffc2b8, #e8333b 55%, #8f1219); }
+.fk-shards {
+  display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 2px 4px 2px 12px; width: 100%; max-width: 330px;
+  background: linear-gradient(180deg, #fffaf0, var(--fs-washi-deep)); border: 2.5px solid var(--fs-brown); border-radius: 999px;
+  box-shadow: inset 0 0 0 2px var(--fs-gold-light), 0 3px 0 var(--fs-brown-deep);
+}
+.fk-shard-icon {
+  display: inline-block; flex: none; width: 16px; height: 16px; vertical-align: -2px;
+  background: linear-gradient(135deg, #fff6d0, #ffd23f 50%, #b9781a); border: 1.5px solid var(--fs-brown);
+  clip-path: polygon(50% 0, 100% 38%, 78% 100%, 18% 88%, 0 30%); /* 欠けた玉のかけら */
+}
+.fk-shards-label { flex: none; font-size: 13px; font-weight: 900; color: var(--fs-brown); white-space: nowrap; }
+.fk-shards-bar { flex: 1; height: 10px; border-radius: 6px; background: #e6d6b4; border: 1.5px solid var(--fs-brown); overflow: hidden; }
+.fk-shards-fill { display: block; height: 100%; background: linear-gradient(90deg, var(--fs-gold), var(--fs-gold-light)); transition: width 0.3s; }
+.fk-ex {
+  flex: none; min-width: 64px; min-height: 44px; padding: 0 12px; border-radius: 999px; font-family: inherit; font-size: 14px; font-weight: 900;
+  color: #8a7a64; background: #e9dcc0; border: 2px solid #b8a888;
+}
+.fk-ex.ready {
+  color: var(--fs-washi); background: linear-gradient(180deg, var(--fs-red-light), var(--fs-red) 45%, var(--fs-red-deep));
+  border-color: var(--fs-brown); box-shadow: inset 0 0 0 1.5px var(--fs-gold), 0 2px 0 var(--fs-brown-deep); animation: fk-throb 1.2s ease-in-out infinite;
+}
+@keyframes fk-throb { 50% { transform: scale(1.07); } }
+
+/* ---- 回すボタン ---- */
+.fk-spin { flex: none; margin: 8px 30px 0; }
+.fk-spin-main { font-family: var(--pop-font); font-weight: 400; }
+.fk-spin:disabled { filter: none; opacity: 1; }
+.fk-spin:disabled .fk-spin-main { opacity: 0.55; }
+.fk-spin.poor { filter: grayscale(0.85) brightness(0.92); opacity: 0.75; }
+.fk-poor {
+  flex: none; min-height: 18px; text-align: center; font-size: 12.5px; font-weight: 900; color: var(--fs-red-deep);
+  visibility: hidden; margin-top: 2px;
+}
+.fk-poor.show { visibility: visible; }
+.fk-poor.nudge { animation: fk-nudge 0.4s ease-in-out; }
+@keyframes fk-nudge { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+
+/* ---- 紙ふぶき ---- */
+.fk-confetti { position: absolute; inset: 0; z-index: 40; pointer-events: none; overflow: hidden; }
+.fk-paper {
+  position: absolute; top: -16px; left: var(--x); width: 8px; height: 12px; border-radius: 1px; opacity: 0;
+  animation: fk-fall var(--dur) cubic-bezier(.25, .6, .5, 1) var(--delay) forwards;
+}
+.fk-paper.round { width: 9px; height: 9px; border-radius: 50%; }
+@keyframes fk-fall {
+  0% { opacity: 1; transform: translate3d(0, 0, 0) rotate(0deg); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate3d(var(--dx), 92vh, 0) rotate(var(--rot)); }
+}
+/* 金の玉の一瞬の光 */
+.fk-gold::after {
+  content: ''; position: absolute; inset: 0; z-index: 39; pointer-events: none;
+  background: radial-gradient(circle at 50% 45%, #fffbe0, #ffe08a99 40%, #ffe08a00 75%);
+  animation: fk-flash 0.7s ease-out forwards;
+}
+@keyframes fk-flash { 0% { opacity: 0; } 15% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---- 当たりのパネル ---- */
+.fk-veil { position: absolute; inset: 0; background: #2e140a99; }
+.fk-reveal { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 14px 12px; }
+.fk-reveal .fk-veil { opacity: 0; transition: opacity 0.25s; }
+.fk-reveal.open .fk-veil { opacity: 1; }
+.fk-panel {
+  position: relative; width: 100%; max-width: 400px; max-height: 100%; overflow: hidden;
+  display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 12px 12px 12px;
+  transform: scale(0.7); opacity: 0; transition: transform 0.32s cubic-bezier(.2, 1.5, .4, 1), opacity 0.2s;
+}
+.fk-reveal.open .fk-panel { transform: none; opacity: 1; }
+.fk-panel > * { position: relative; z-index: 1; }
+.fk-panel-rays { position: absolute; z-index: 0; left: 50%; top: 90px; width: 560px; height: 560px; margin: -280px 0 0 -280px; opacity: 0; pointer-events: none; }
+.fk-reveal.ball-gold .fk-panel-rays, .fk-reveal.ball-red .fk-panel-rays { opacity: 1; animation: fk-turn 10s linear infinite; mask-image: radial-gradient(circle, #000 10%, #0000 60%); -webkit-mask-image: radial-gradient(circle, #000 10%, #0000 60%); }
+.fk-reveal.ball-gold .fk-panel-rays { background: repeating-conic-gradient(from 0deg, #ffd23f88 0 8deg, #ffd23f00 8deg 22deg); }
+.fk-reveal.ball-red .fk-panel-rays { background: repeating-conic-gradient(from 0deg, #ff6a5c44 0 8deg, #ff6a5c00 8deg 22deg); }
+.fk-reveal.ball-gold .fk-panel { border-color: var(--fs-gold-deep); box-shadow: inset 0 0 0 2px var(--fs-gold-light), 0 0 0 2px var(--fs-brown), 0 0 26px 6px #ffd23faa, 0 8px 18px #2e140a55; }
+.fk-r-head { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 900; color: var(--fs-wood); }
+.fk-r-head .fk-chip-ball { width: 20px; height: 20px; border-width: 2px; }
+.fk-r-name { font-size: 36px; line-height: 1.1; text-align: center; overflow-wrap: anywhere; }
+.fk-r-slot { margin-top: -1px; }
+.fk-r-slot .fs-tag { font-size: 12px; padding: 1px 10px; }
+.fk-r-stage {
+  position: relative; width: 100%; height: clamp(180px, 38dvh, 330px); flex: none; border-radius: 14px; overflow: hidden; margin-top: 3px;
+  background: linear-gradient(180deg, #8a5aa8, #e391b8 70%, #ffd3e2); box-shadow: inset 0 0 0 2px var(--fs-brown), inset 0 0 0 4px var(--fs-gold-light);
+}
+.fk-r-caption { font-size: 13px; font-weight: 900; color: var(--fs-wood); text-align: center; overflow-wrap: anywhere; }
+.fk-r-caption.done { color: var(--fs-red-deep); }
+.fk-r-status { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; font-weight: 900; color: var(--fs-brown); text-align: center; }
+.fk-r-status.new { color: var(--fs-red); }
+.fk-r-status.new::before, .fk-r-status.new::after { content: ''; width: 13px; height: 13px; flex: none; background: var(--fs-plum-red) center / contain no-repeat; }
+.fk-picker { display: none; width: 100%; flex-direction: column; gap: 4px; }
+.fk-panel.picking .fk-picker { display: flex; }
+.fk-panel.picking .fk-r-status { display: none; }
+.fk-picker-note { text-align: center; font-size: 12px; font-weight: 900; color: var(--fs-wood); }
+.fk-pieces { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+.fk-piece {
+  min-height: 56px; padding: 3px 1px 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-family: inherit; color: var(--fs-brown); background: #fffdf6; border: 2px solid var(--fs-wood-light); border-radius: 8px; box-shadow: 0 2px 0 var(--fs-brown-deep);
+}
+.fk-piece-dot {
+  --role: #ff9a76; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: var(--role); border: 3px solid #e8333b; color: #fff; font-size: 14px; font-weight: 900; text-shadow: 0 1px 0 #0004;
+}
+.fk-piece.role-balance .fk-piece-dot { --role: #f0b93a; }
+.fk-piece.role-ranged .fk-piece-dot { --role: #4cc38a; }
+.fk-piece.role-healer .fk-piece-dot { --role: #b48cf2; }
+.fk-piece-name { max-width: 100%; font-size: 9.5px; font-weight: 800; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 1px; }
+.fk-piece.shown { border-color: var(--fs-red); }
+.fk-piece.wearing { background: linear-gradient(#fff6d0, #ffe9a0); border-color: var(--fs-gold-deep); box-shadow: 0 0 0 2px var(--fs-gold), 0 2px 0 var(--fs-brown-deep); }
+.fk-piece.wearing .fk-piece-dot::after { content: '✓'; position: absolute; }
+.fk-r-buttons { display: flex; gap: 8px; width: 100%; margin-top: 2px; }
+.fk-r-buttons .menu-btn { flex: 1; min-height: 48px; font-size: 16px; }
+
+/* ---- かけらで交換 ---- */
+.fk-ex-veil { z-index: 30; }
+.fk-ex-sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 31; max-height: 86%; display: flex; flex-direction: column; gap: 6px;
+  padding: 12px 12px max(12px, env(safe-area-inset-bottom)); color: var(--fs-brown);
+  background: linear-gradient(180deg, #fffaf0, var(--fs-washi) 30%, var(--fs-washi-deep));
+  border-top: 6px solid var(--fs-wood); border-radius: 14px 14px 0 0;
+  box-shadow: 0 -2px 0 var(--fs-brown), inset 0 2px 0 var(--fs-gold-deep), 0 -6px 20px #2e140a66; animation: menu-up 0.22s ease-out;
+}
+.fk-ex-title { font-family: var(--pop-font); font-size: 21px; color: var(--fs-red-deep); }
+.fk-ex-text { font-size: 13px; font-weight: 800; }
+.fk-ex-grid { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 3px 2px 6px; }
+.fk-ex-slot { font-size: 9.5px; font-weight: 800; color: var(--fs-wood); }
+.fk-ex-foot { flex: none; display: flex; gap: 8px; }
+.fk-ex-foot .menu-btn { min-height: 48px; font-size: 15px; }
+.fk-ex-ok { flex: 2; }
+.fk-ex-ok:disabled { filter: grayscale(0.7); opacity: 0.7; }
+.fk-ex-cancel { flex: 1; }
+
+/* ---- はじめてのおまけ ---- */
+.fk-gift { position: absolute; inset: 0; z-index: 35; display: flex; align-items: center; justify-content: center; padding: 20px; }
+.fk-gift-card { position: relative; width: 100%; max-width: 320px; padding: 18px 16px 16px; display: flex; flex-direction: column; align-items: center; gap: 8px; animation: fk-gift-in 0.4s cubic-bezier(.2, 1.5, .4, 1) both; }
+.fk-gift-title { font-size: 28px; }
+.fk-gift-coins { display: flex; gap: 4px; }
+.fk-gift-coins .fk-coin { animation: fk-hop 0.9s ease-in-out infinite; }
+.fk-gift-coins .fk-coin:nth-child(2) { animation-delay: 0.15s; transform: translateY(-6px); }
+.fk-gift-coins .fk-coin:nth-child(3) { animation-delay: 0.3s; }
+.fk-gift-amount { font-family: var(--pop-font); font-size: 30px; color: var(--fs-gold-deep); -webkit-text-stroke: 1px var(--fs-brown); }
+.fk-gift-text { font-size: 14px; font-weight: 800; text-align: center; }
+.fk-gift-ok { width: 100%; min-height: 50px; }
+@keyframes fk-gift-in { from { transform: scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fk-hop { 50% { transform: translateY(-8px); } }
+
+/* ---- 小さい画面（375×667 など） ---- */
+@media (max-height: 720px) {
+  .fk-screen { gap: 5px; }
+  .fk-stall { margin-top: 16px; }
+  .fk-sign-text { font-size: 22px; }
+  .fk-awning { height: 38px; }
+  .fk-lantern { top: 24px; width: 34px; height: 46px; }
+  .fk-lantern-text { font-size: 17px; }
+  .fk-inside { min-height: 150px; }
+  .fk-board { top: 22px; transform: rotate(-3deg) scale(0.85); transform-origin: top left; }
+  .fk-shelf { top: 24px; width: min(52cqw, 180px); }
+  .fk-counter { height: 42px; }
+  .fk-info { margin-top: 0; gap: 4px; }
+  .fk-spin { margin-top: 6px; }
+  .fk-spin.big { min-height: 62px; font-size: 22px; }
+  .fk-r-name { font-size: 30px; }
+  .fk-panel { gap: 3px; padding: 10px; }
+}
+
+/* ---- 動きを減らす設定：紙ふぶき・回る光・ゆれはなし。玉は静かに出る ---- */
+@media (prefers-reduced-motion: reduce) {
+  .fk-lantern, .fk-ex.ready, .fk-gift-coins .fk-coin { animation: none; }
+  .fk-spinning .fk-drum { animation: fk-spin-calm 1.4s ease-in-out both; }
+  .fk-spinning .fk-machine { animation: none; }
+  .fk-dropping .fk-ball { animation: fk-drop-calm 0.82s ease-out forwards; }
+  .fk-gold .fk-rays, .fk-red .fk-rays { animation: fk-rays-in 0.4s ease-out forwards; }
+  .fk-reveal.ball-gold .fk-panel-rays, .fk-reveal.ball-red .fk-panel-rays { animation: none; }
+  .fk-gold .fk-ball-glow, .fk-red .fk-ball-glow { animation: none; opacity: 0.7; }
+  .fk-landed .fk-ball-body { animation: none; }
+  .fk-gold .fk-bell-swing { animation: fk-ring 0.5s ease-in-out 2 alternate; }
+  .fk-gold::after { animation: fk-flash-calm 0.9s ease-out forwards; }
+  .fk-confetti { display: none; }
+  .fk-panel, .fk-gift-card { transition: opacity 0.2s; transform: none; animation: none; }
+}
+@keyframes fk-spin-calm { from { transform: rotate(0deg); } to { transform: rotate(-360deg); } }
+@keyframes fk-drop-calm { from { opacity: 0; transform: translate(166px, 151px); } to { opacity: 1; transform: translate(178px, 166px); } }
+@keyframes fk-flash-calm { 0% { opacity: 0; } 30% { opacity: 0.45; } 100% { opacity: 0; } }

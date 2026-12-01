@@ -1,5 +1,5 @@
 // 福引の画面（screens/fukubiki.js）の流れ。DOM なしの小さな状態機械（introFlow.js のならい）と、画面に出す字の計算。
-// 流れ：idle →（回す・小判あり）spinning →（時間）reveal →（とじる）idle
+// 流れ：idle →（回す・小判あり）spinning →（時間）reveal →（とじる）idle。かけらで交換は idle → reveal
 // - spinning・reveal のあいだの「回す」は無視（連打しても1回ずつ）
 // - 小判が足りない「回す」は idle のまま notice: 'koban'
 // - 'pull'（引く）の action は回しはじめに1度だけ。画面はそこで pull して、すぐ保存する（途中で離れても結果は残る）
@@ -13,13 +13,14 @@ const REVEAL = Object.freeze({ phase: 'reveal' });
 export const SPIN_MS = 1400;
 
 // state にできごと ev が来たら { state, action, notice? } を返す。
-// ev：{ type: 'spin', koban } | { type: 'time' }（回り終わって玉が出た）| { type: 'fail' }（引けなかった）| { type: 'close' }
+// ev：{ type: 'spin', koban } | { type: 'exchange' }（かけらで交換した）| { type: 'time' }（回り終わって玉が出た）| { type: 'fail' }（引けなかった）| { type: 'close' }
 // action：'pull' | null
 export function fukubikiStep(state, ev) {
   const stay = { state, action: null };
   const type = ev?.type;
   switch (state?.phase) {
     case 'idle':
+      if (type === 'exchange') return { state: REVEAL, action: null }; // かけらで交換：回さずにすぐ当たりを見せる
       if (type !== 'spin') return stay;
       if (!(Number.isFinite(ev.koban) && ev.koban >= PULL_COST)) return { state, action: null, notice: 'koban' };
       return { state: SPINNING, action: 'pull' };

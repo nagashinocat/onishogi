@@ -1,4 +1,4 @@
-// タイトル（メニュー）：小さめのロゴ、3Dの鬼たち、「ひとりで遊ぶ」「作戦コードで対戦」「遊び方」「図鑑」。夕焼けの地に舞う花びら（festival.css）。
+// タイトル（メニュー）：小さめのロゴ、3Dの鬼たち、「ひとりで遊ぶ」「作戦コードで対戦」「遊び方」「図鑑」「福引」。夕焼けの地に舞う花びら（festival.css）。
 // 最初に開いたときはスタートの絵（start.js）のあとにここへ来る。ほかの画面から戻るときはここ。
 // 作戦コードで対戦：作戦コード（またはリンク）を貼って挑戦状を開く／「作戦リンクを作る」。遊び方は howto の画面。
 // params: { onReady?（絵が描けたら、または描けなかったら呼ぶ）, notice?（上に出すお知らせ）, sheet?: 'code'（開発・撮影用） }
@@ -15,6 +15,7 @@ import { el, openSheet, button as plainButton } from '../ui/sheet.js';
 import { openChallengeFromText, openMakeChallenge } from './challenge.js';
 import { knownCount } from '../game/discovery.js';
 import { decodeErrorText } from '../game/share.js';
+import { loadWardrobe } from '../game/wardrobe.js';
 
 // 絵の鬼たち：[モデル, x, z, 向き(rad), 攻撃の動きをくり返す間隔(秒)|null, ずれ]
 const CAST = [
@@ -189,8 +190,16 @@ export function mount(root, params = {}) {
   const openCode = () => openCodeSheet(screen);
   button('作戦コードで対戦', '友だちの作戦と戦う', 'fs-btn red', openCode);
   button('遊び方', '作戦の立てかたと戦いかた', 'fs-btn red', () => showScreen('howto'));
+  // 図鑑と福引は横にならべる（小さい画面でも収まるように）。福引には持っている小判の数を小さく
   const n = knownCount();
-  button('図鑑', `見つけたカード ${n.known} / ${n.total}`, 'fs-btn red zukan', () => showScreen('zukan'));
+  const row = el('div', 'tt-row');
+  row.append(button('図鑑', `カード ${n.known} / ${n.total}`, 'fs-btn red zukan', () => showScreen('zukan')));
+  const fuku = button('福引', null, 'fs-btn red fukubiki', () => showScreen('fukubiki'));
+  const purse = el('span', 'menu-btn-sub tt-koban');
+  purse.append(el('span', 'tt-koban-coin'), el('span', null, `小判 ${loadWardrobe().koban}`));
+  fuku.append(purse);
+  row.append(fuku);
+  menu.append(row);
 
   // お知らせ（リンクが壊れていたときなど）はロゴの上に並べる（重ねない）
   if (params.notice) {

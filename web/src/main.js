@@ -9,6 +9,7 @@ import * as challenge from './screens/challenge.js';
 import * as howto from './screens/howto.js';
 import * as zukan from './screens/zukan.js';
 import * as intro from './screens/intro.js';
+import * as fukubiki from './screens/fukubiki.js';
 import { readSeen, shouldShowIntro, INTRO_MIME } from './game/introFlow.js';
 import { decodeChallenge, payloadFromHash, decodeErrorText } from './game/share.js';
 import { state } from './state.js';
@@ -20,7 +21,7 @@ import { installSound } from './ui/soundToggle.js';
 
 loadPopFont();
 installSound(); // 音は最初のタップのあとから（engine.js）
-registerScreens({ intro, start, title, stageSelect, strategy, battle, result, challenge, howto, zukan });
+registerScreens({ intro, start, title, stageSelect, strategy, battle, result, challenge, howto, zukan, fukubiki });
 export { showScreen, currentScreen };
 
 const query = new URLSearchParams(globalThis.location?.search ?? '');
@@ -66,6 +67,18 @@ if (import.meta.env.DEV && query.get('view') === 'scene') {
 } else if (import.meta.env.DEV && query.get('view') === 'zukan') {
   // 開発用：図鑑（&tab=scheme…&detail=kind:id&found=kind:id,…&fresh=1 で記録を消してから）
   import('./dev/zukanView.js').then((m) => m.mount(query));
+} else if (import.meta.env.DEV && query.get('view') === 'fukubiki') {
+  // 開発用：福引の屋台（&ball=gold で玉の色を決める。&koban=N&pity=N&shards=N&owned=all|id,… で小判などを決めてから。
+  // &fresh=1 は記録を消して「はじめてのおまけ」から。&gift=0 でおまけを出さない）
+  import('./game/wardrobe.js').then(({ loadWardrobe, saveWardrobe, initialWardrobe, PRIZES }) => {
+    let st = query.has('fresh') ? initialWardrobe() : loadWardrobe();
+    for (const k of ['koban', 'pity', 'shards']) if (query.has(k)) st[k] = Math.max(0, Number(query.get(k)) || 0);
+    if (query.get('owned') === 'all') st.owned = PRIZES.map((p) => p.id);
+    else if (query.get('owned')) st.owned = query.get('owned').split(',').filter((id) => PRIZES.some((p) => p.id === id));
+    if (query.get('gift') === '0') st.gift = true;
+    saveWardrobe(st);
+    showScreen('fukubiki', { forceBall: query.get('ball') || undefined, onReady: () => { window.__ready = true; } });
+  });
 } else if (import.meta.env.DEV && query.get('view') === 'result') {
   // 開発用：結果の画面（&kind=win|lose|sender|challenge）。戦いは画面なしで最後まで進める
   import('./dev/resultView.js').then((m) => m.mount(query));
