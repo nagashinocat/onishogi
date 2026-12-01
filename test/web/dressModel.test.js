@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { prizesOfPart, partCounts, tagStyleOf, typeName } from '../../web/src/game/dressModel.js';
+import { prizesOfPart, partCounts, collectedCount, tagStyleOf, typeName } from '../../web/src/game/dressModel.js';
 import { initialWardrobe, SLOTS, PRIZES, NAME_MAX } from '../../web/src/game/wardrobe.js';
 
 test('partCounts は10種で、持っている数を数える', () => {
@@ -39,4 +39,12 @@ test('typeName は6文字で切り、キャレットを文字の中に置く', (
 
 test('<b>x</b> は字のまま残る（タグにはしない。表示側は textContent）', () => {
   assert.equal(typeName('<b>x</b>', 8).value, '<b>x</b'.slice(0, 6));
+});
+
+test('collectedCount は持っている景品の数と全部の数（33）', () => {
+  assert.deepEqual(collectedCount(initialWardrobe()), { owned: 0, total: PRIZES.length });
+  assert.equal(PRIZES.length, 33);
+  const st = { ...initialWardrobe(), owned: ['hair-pink', 'tag-sakura', 'nanika-nai-id'] };
+  assert.deepEqual(collectedCount(st), { owned: 2, total: 33 });
+  assert.deepEqual(collectedCount({ ...initialWardrobe(), owned: PRIZES.map((p) => p.id) }), { owned: 33, total: 33 });
 });

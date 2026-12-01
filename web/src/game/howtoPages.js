@@ -3,6 +3,7 @@ import {
   MOVE_ORDER_COOLDOWN, TICKS_PER_SEC, TIME_LIMIT_TICKS, ULTIMATE_RULES, RALLY_DURATION, RALLY_COOLDOWN, TERRAIN_RULES, AUTO_SKILLS,
   FORMATION_TYPE_RULES,
 } from '../../../src/sim/constants.js';
+import { PULL_COST } from './fukubiki.js';
 
 const MOVE_SEC = MOVE_ORDER_COOLDOWN / TICKS_PER_SEC;
 const RALLY_SEC = RALLY_DURATION / TICKS_PER_SEC;
@@ -130,6 +131,15 @@ export const HOWTO_PAGES = Object.freeze([
       '自分の門は通れる。敵の門は叩いて壊す。',
       `門は体力${TERRAIN_RULES.gateHp}。壊れたらだれでも通れる。`,
       '守るなら：門の外の弓には剣で打って出よう。',
+    ],
+  },
+  {
+    part: '戦闘', title: '小判と福引', art: 'fukubiki',
+    lines: [
+      `勝つと小判がもらえる。${PULL_COST}で福引1回！`,
+      '景品は見た目だけ（強さは変わらない）',
+      '名前と着せかえは自分の画面だけ。',
+      '作戦コードには入りません。',
     ],
   },
   {

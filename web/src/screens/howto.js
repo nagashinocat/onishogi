@@ -277,6 +277,21 @@ const ART = {
     s += txt(62, 66, '城壁', 13) + txt(258, 66, '城壁', 13);
     return s;
   },
+  // 小判と福引：勝って小判 → 福引の玉 → 見た目だけの景品（リボンをつけた鬼）。強さは変わらない
+  fukubiki() {
+    const koban = (x, y, r = 1) => `<g transform="translate(${x} ${y}) scale(${r})"><ellipse rx="19" ry="25" fill="${GOLD}" stroke="${INK}" stroke-width="2.5"/><ellipse rx="12" ry="18" fill="none" stroke="#c98f1a" stroke-width="1.8"/><path d="M-5 -6 h10 M-5 2 h10 M-5 10 h10" stroke="#c98f1a" stroke-width="2.2" stroke-linecap="round"/></g>`;
+    let s = koban(48, 66) + koban(70, 78, 0.8) + txt(58, 122, '勝つと小判', 13);
+    s += arrow(94, 70, 128, 70, INK);
+    s += `<circle cx="168" cy="66" r="30" fill="#d9262e" stroke="${INK}" stroke-width="3"/><circle cx="168" cy="66" r="12" fill="${GOLD}" stroke="${INK}" stroke-width="2"/>`;
+    s += `<circle cx="226" cy="98" r="9" fill="#ff9aa8" stroke="${INK}" stroke-width="2"/><circle cx="223" cy="95" r="2.5" fill="#fff"/>`;
+    s += txt(168, 122, '福引', 13) + txt(168, 138, '小判30', 11, '#6d6488');
+    s += arrow(198, 70, 252, 70, INK);
+    s += token(278, 78, 'melee', { r: 19 });
+    s += `<path d="M262 56 l-12 -8 l2 14 z M262 56 l10 -9 l1 14 z" fill="#ff6fa5" stroke="${INK}" stroke-width="1.6" stroke-linejoin="round"/>`;
+    s += txt(278, 122, '着せかえ', 13);
+    s += `<rect x="40" y="152" width="240" height="44" rx="22" fill="#fff" stroke="${INK}" stroke-width="2"/>${txt(160, 171, '見た目だけ！', 14)}${txt(160, 188, '強さは変わらない', 11, '#6d6488')}`;
+    return s;
+  },
   win() {
     let s = '';
     // 将を討つ

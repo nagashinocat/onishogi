@@ -38,7 +38,7 @@ test('遊び方：数字はシミュレーションの決まりと同じ', () =>
 });
 
 test('遊び方：各ページは短く（4行まで・1行21字まで＝390pxの画面で1行に収まる）、図の種類がある', () => {
-  assert.ok(HOWTO_PAGES.length >= 6 && HOWTO_PAGES.length <= 15); // 15 個の点が 390px の画面に収まる（24px ずつ＝360px）
+  assert.ok(HOWTO_PAGES.length >= 6 && HOWTO_PAGES.length <= 16); // 16 個の点が 375px の画面に収まる（22px ずつ＝352px）
   for (const p of HOWTO_PAGES) {
     assert.ok(p.title && p.title.length <= 12, p.title);
     assert.ok(p.lines.length >= 1 && p.lines.length <= 4, p.title);
@@ -56,7 +56,7 @@ test('遊び方：吹っ飛ばし技（17章）の3つを1ページで。数字�
   for (const w of ['自動', '回転斬り', 'ブンッ！', '盾押し', 'ドンッ！', '強射', 'ドーン！']) assert.ok(t.includes(w), `「${w}」がない`);
   assert.ok(t.includes(`敵${AUTO_SKILLS.spin.triggerCount}体`));
   assert.ok(t.includes(`${AUTO_SKILLS.powerShot.cooldownTicks / TICKS_PER_SEC}秒に1回`));
-  assert.equal(HOWTO_PAGES.length, 15);
+  assert.equal(HOWTO_PAGES.length, 16);
 });
 
 const pageText = (title) => {
@@ -117,4 +117,15 @@ test('遊び方：いちばん最後の行は音色のクレジット', () => {
   assert.equal(HOWTO_CREDIT, '音色：FluidR3 GM（Frank Wen）CC BY 3.0（creativecommons.org/licenses/by/3.0/）・必要な音だけ切り出して使用');
   assert.equal(HOWTO_PAGES.at(-1).lines.at(-1), HOWTO_CREDIT);
   assert.equal(HOWTO_PAGES.flatMap((p) => p.lines).filter((l) => l === HOWTO_CREDIT).length, 1);
+});
+
+test('遊び方：小判・福引・着せかえのページ（計画10）。景品は見た目だけ・名前は自分の画面だけ。最後のページは勝ち方のまま', async () => {
+  const { PULL_COST } = await import('../../web/src/game/fukubiki.js');
+  const p = HOWTO_PAGES.find((x) => x.title === '小判と福引');
+  assert.ok(p, '「小判と福引」のページがない');
+  assert.equal(p.part, '戦闘');
+  const t = p.lines.join('');
+  for (const w of ['小判', '福引', '景品', '見た目だけ', '強さは変わらない', '名前と着せかえは自分の画面だけ', '作戦コードには入りません', `${PULL_COST}`]) assert.ok(t.includes(w), `「${w}」がない`);
+  assert.equal(HOWTO_PAGES.at(-1).title, '勝ち方');
+  assert.equal(HOWTO_PAGES.indexOf(p), HOWTO_PAGES.length - 2);
 });

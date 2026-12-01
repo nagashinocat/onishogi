@@ -14,6 +14,7 @@
 //   node tools/screenshot.mjs --opening        # 開戦エフェクト：opening-red / -blue（陣形ボーナス3つ以上）/ -hidden（隠れたボーナスは出ない）/ -paused
 //   node tools/screenshot.mjs --stances        # 計画6：stance-sheet（動きの優先のシート）/ stance-place（計略の場所の地図）/ stance-battle（号令・陣形技）/ stance-battle-blue
 //   node tools/screenshot.mjs --intro          # 仕様 22章 オープニング動画：intro-tap / intro-playing / intro-skip（390×844）と、最後のコマとスタート画面のちがい（3種の画面）
+//   node tools/screenshot.mjs --zukan-dress    # 計画10 Task 7：図鑑の着せかえタブ zukan-dress / zukan-dress-375 / zukan-dress-stage、遊び方の新ページ howto-fukubiki
 //   node tools/screenshot.mjs --fukubiki       # 計画10 Task 6：福引の屋台 fukubiki-idle / -spin / -gold / -prize（390×844）と fukubiki-375（375×667）
 //   node tools/screenshot.mjs --final          # 通しの確認：本物の流れで遊んで final-*.png を撮り、エラー・コマ数・メモリ・小さいボタンを調べる
 //   node tools/screenshot.mjs --terrain        # 計画7 Task 3：terrain-<map>(-blue).png（地形・重ねの文字なし）と stage6-*.png（城攻め）
@@ -728,6 +729,41 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
         for (let i = 0; i < ra.length; i++) sum += Math.abs(ra[i] - rb[i]);
         console.log(`handoff ${w}x${h}: mean abs diff ${(sum / ra.length).toFixed(2)} / 255`);
       }
+    });
+    await shrink(made);
+  } else if (mode === '--zukan-dress') {
+    // 計画10 Task 7：図鑑の着せかえタブ（景品をいくつか持たせて）・景品の3D表示・遊び方の「小判と福引」ページ
+    const V375 = { width: 375, height: 667, deviceScaleFactor: 2 };
+    const made = [];
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const OWNED = 'hair-pink,hair-gold,pole-red-oni,top-flower,top-kasa,tag-urushi,tag-sakura,hachi-red,happi-blue,happi-purple,mask-fox,horn-bell,hip-oni,weapon-gold';
+    await withBrowser(async ({ url, browser }) => {
+      const open = async (q, vp = { width: 390, height: 844, deviceScaleFactor: 2 }) => {
+        const p = await browser.newPage();
+        p.on('pageerror', (e) => console.error('pageerror:', e.message));
+        p.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
+        await p.setViewport(vp);
+        await p.goto(`${url}?${q}`, { waitUntil: 'load' });
+        await p.waitForFunction('window.__ready === true', { timeout: 30000 });
+        await wait(600);
+        return p;
+      };
+      const snap = async (p, name) => { const f = resolve(outDir, `${name}.png`); await p.screenshot({ path: f, type: 'png' }); made.push(f); console.log('saved', f); };
+      const base = `view=zukan&fresh=1&tab=dress&owned=${OWNED}`;
+      let p = await open(base);
+      await snap(p, 'zukan-dress'); await p.close();
+      p = await open(`${base}&prize=top-kasa`);
+      await wait(2500);
+      await snap(p, 'zukan-dress-stage'); await p.close();
+      p = await open(base, V375);
+      await snap(p, 'zukan-dress-375'); await p.close();
+      p = await open(`${base}&prize=tag-sakura`, V375);
+      await wait(2500);
+      await snap(p, 'zukan-dress-stage-375'); await p.close();
+      p = await open('view=howto&page=14');
+      await snap(p, 'howto-fukubiki'); await p.close();
+      p = await open('view=howto&page=14', V375);
+      await snap(p, 'howto-fukubiki-375'); await p.close();
     });
     await shrink(made);
   } else if (mode === '--fukubiki') {

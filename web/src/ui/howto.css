@@ -38,9 +38,9 @@
   .ht-replay { margin: 6px auto 2px; }
 }
 .ht-dots { display: flex; justify-content: center; gap: 0; flex: none; }
-.ht-dot { width: 24px; height: 30px; display: flex; align-items: center; justify-content: center; }
+.ht-dot { width: 22px; height: 30px; display: flex; align-items: center; justify-content: center; }
 .ht-dot::after { content: ''; width: 9px; height: 9px; border-radius: 50%; background: var(--fs-washi); box-shadow: 0 0 0 1.5px var(--fs-brown); opacity: 0.85; }
-.ht-dot.on::after { background: var(--fs-red); width: 22px; border-radius: 5px; box-shadow: 0 0 0 1.5px var(--fs-brown), inset 0 0 0 1.5px var(--fs-gold); opacity: 1; }
+.ht-dot.on::after { background: var(--fs-red); width: 20px; border-radius: 5px; box-shadow: 0 0 0 1.5px var(--fs-brown), inset 0 0 0 1.5px var(--fs-gold); opacity: 1; }
 .ht-nav { display: flex; gap: 10px; flex: none; }
 .ht-nav .menu-btn { flex: 1; min-height: 52px; }
 .ht-nav .fs-btn.red { flex: 1; margin: 0 12px 0 14px; font-size: 18px; }

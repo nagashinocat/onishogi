@@ -280,9 +280,9 @@ export async function runFinal({ url, browser, outDir }) {
   for (let k = 1; k <= 8; k++) await page.mouse.move(320 - k * 25, 402);
   await page.mouse.up(); await sleep(400);
   const counter = await page.$eval('.ht-count', (e) => e.textContent);
-  if (counter !== '2 / 15') errors.push(`howto swipe: counter ${counter}`);
+  if (counter !== '2 / 16') errors.push(`howto swipe: counter ${counter}`);
   // 5 動きの優先・6 計略の場所・9 号令・11 陣形技・12 吹っ飛ばし技・13 地形・14 城攻め
-  for (let i = 3; i <= 15; i++) { await click(page, '.ht-next'); if ([5, 6, 9, 11, 12, 13, 14].includes(i)) await save(page, `howto-${i}`); }
+  for (let i = 3; i <= 16; i++) { await click(page, '.ht-next'); if ([5, 6, 9, 11, 12, 13, 14].includes(i)) await save(page, `howto-${i}`); }
   // 最後のページの「オープニングを見る」：タップの画面なしで流れる → スキップ → スタートの絵 → メニュー
   await click(page, '.ht-replay', 'オープニングを見る');
   await passIntro(page, { autoplay: true });

@@ -14,6 +14,11 @@ export function partCounts(st) {
   });
 }
 
+// 図鑑「着せかえ」タブの「集めた N / 33」（景品の一覧にある id だけ数える）
+export function collectedCount(st) {
+  return { owned: PRIZES.filter((p) => st.owned.includes(p.id)).length, total: PRIZES.length };
+}
+
 // 小窓の名札の絵柄。木の名札（景品なし）は null
 export function tagStyleOf(looks) {
   return prizeOf(looks?.tag)?.look?.style ?? null;
