@@ -8,7 +8,7 @@
 // 盾の紋の塗りかえはしない（盾はもとの紋のまま）。強さには一切関わらない
 import * as THREE from 'three';
 import { prizeOf } from '../game/wardrobe.js';
-import { createBin } from './dress/common.js';
+import { createBin, bake } from './dress/common.js';
 import { dressFit } from './dress/fit.js';
 import { happiShell, hachimakiShell, hachimakiKnot } from './dress/shells.js';
 import { sideMask, hornDeco, topDeco, plumStuds } from './dress/props.js';
@@ -54,10 +54,14 @@ function buildProto(tpl, prize) {
   }
 }
 
+// 動かない小物は材質ごとに1つの形にまとめる（描く回数を減らす）。
 // つるす物は「つるす点」を原点にした入れ物（pivot）に入れる。pivot の向きを毎フレーム直す
 function wrapHangers(proto) {
   for (const part of proto.parts) {
-    if (!part.hang) continue;
+    if (!part.hang) {
+      if (!part.shell && !part.baked) part.obj = bake(part.obj);
+      continue;
+    }
     const pivot = new THREE.Group();
     pivot.position.copy(part.obj.position);
     part.obj.position.set(0, 0, 0);

@@ -6,7 +6,7 @@ import { toon, goldMat } from './common.js';
 // 花（桜・梅）。mat を渡すと花びらをその材質で（金の大輪）
 export function flowerMesh(color = 0xffb7d0, center = 0xffe066, mat = null) {
   const g = new THREE.Group();
-  const petal = new THREE.SphereGeometry(0.05, 12, 8);
+  const petal = new THREE.SphereGeometry(0.05, 9, 6);
   const m = mat ?? toon(color);
   for (let i = 0; i < 5; i++) {
     const p = new THREE.Mesh(petal, m);
@@ -188,7 +188,7 @@ function bigFlower(look) {
   const petalMat = look.gold ? goldMat() : toon(look.color);
   const inner = look.gold ? toon(0xfff1c0) : toon(0xffd0e0);
   const center = toon(look.gold ? 0xe8384f : 0xffd23f);
-  const petal = new THREE.SphereGeometry(0.1, 14, 10);
+  const petal = new THREE.SphereGeometry(0.1, 10, 7);
   for (let ring = 0; ring < 2; ring++) {
     const n = ring ? 5 : 7, r = ring ? 0.08 : 0.15, m = ring ? inner : petalMat;
     for (let i = 0; i < n; i++) {

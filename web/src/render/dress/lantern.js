@@ -8,7 +8,7 @@ const lumOf = (hex) => { const c = new THREE.Color(hex); return 0.3 * c.r + 0.59
 // 紙の画像：地の色 paper、紋（oni｜sakura）は前と後ろ（u=0, 0.5）に刷る。横の線は竹ひごの影。
 // R・H は提灯の半径と高さ（紋が丸く見えるよう、画像の上で横をちぢめる）。glow は灯り（emissiveMap）用の明暗
 export function lanternPaper(paper, crest, R, H, glow = false) {
-  const W = 1024, Hp = 512;
+  const W = 512, Hp = 256; // 戦場では10画素ほどなので小さめ（10体ぶんでも GPU を食わない）
   const body = soften(paper, 0.12);
   const white = soften('#fbf3e2', 0.04), red = soften('#d8283c', 0.12), ink = '#2a2026';
   const light = lumOf(paper) > 0.75; // 白い紙
@@ -48,7 +48,7 @@ export function lanternPaper(paper, crest, R, H, glow = false) {
     };
     for (const u of [0, 0.5, 1]) draw(u);
     c.fillStyle = 'rgba(40,10,10,0.13)';
-    for (let k = 1; k < 14; k++) c.fillRect(0, (k / 14) * Hp - 1.5, W, 3);
+    for (let k = 1; k < 14; k++) c.fillRect(0, (k / 14) * Hp - 1, W, 2);
     if (glow) {
       // 中の灯り：まん中が明るく、口に近いほど暗い
       const gr = c.createLinearGradient(0, 0, 0, Hp);
@@ -81,7 +81,7 @@ export function lantern(paper, crest, R = 0.12, H = 0.3, cord = 0.08) {
   const bodyH = H - 2 * rimH;
   const y0 = top - rimH;
   const pts = [];
-  const N = 84, RIBS = 14;
+  const N = 56, RIBS = 14; // 竹ひご1本に4つ（戦場で10個描いても軽いように）
   for (let j = 0; j <= N; j++) {
     const v = j / N;
     const base = R * (0.58 + 0.42 * Math.pow(Math.sin(Math.PI * v), 0.7));
@@ -93,7 +93,7 @@ export function lantern(paper, crest, R = 0.12, H = 0.3, cord = 0.08) {
     map: lanternPaper(paper, crest, R, bodyH), roughness: 0.95, metalness: 0,
     emissive: 0xffa050, emissiveMap: lanternPaper(paper, crest, R, bodyH, true), emissiveIntensity: gold ? 0.4 : 0.32,
   });
-  g.add(new THREE.Mesh(new THREE.LatheGeometry(pts, 40), paperMat));
+  g.add(new THREE.Mesh(new THREE.LatheGeometry(pts, 28), paperMat));
   const rimBot = new THREE.Mesh(new THREE.CylinderGeometry(rimR, rimR * 0.92, rimH, 24), black);
   rimBot.position.y = y0 - bodyH - rimH / 2;
   g.add(rimBot);
@@ -148,7 +148,7 @@ export function hipLantern(tpl, fit, look) {
   knot.position.copy(at);
   knot.lookAt(at.clone().add(out));
   const bone = belt.bone === 0 ? 'root' : 'spine';
-  return [{ bone, obj: bake(knot) }, { bone, obj: lan, hang: { dir, amp: 0.07, phase: a * 3 } }];
+  return [{ bone, obj: bake(knot), baked: true }, { bone, obj: lan, hang: { dir, amp: 0.07, phase: a * 3 } }];
 }
 
 // (b) 背中の提灯ざお：縄の帯の後ろに差した竹ざお。背中に沿って立ち、先は釣りざおのように頭の上へ曲がって提灯を下げる。
@@ -216,5 +216,5 @@ export function backPoleLantern(tpl, fit, look) {
   if (pts.length > 2) g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.012, 6), ropeMat));
   const lan = lantern(look.paper, look.crest, LR, LH, LC);
   lan.position.copy(tip);
-  return { parts: [{ bone: 'spine', obj: bake(g) }, { bone: 'spine', obj: lan, hang: { dir: new THREE.Vector3(0, -1, 0), amp: 0.05, phase: side, size: { r: LR, len: lan.userData.length } } }], top: tip.y };
+  return { parts: [{ bone: 'spine', obj: bake(g), baked: true }, { bone: 'spine', obj: lan, hang: { dir: new THREE.Vector3(0, -1, 0), amp: 0.05, phase: side, size: { r: LR, len: lan.userData.length } } }], top: tip.y };
 }
