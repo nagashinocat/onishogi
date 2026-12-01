@@ -7,10 +7,10 @@ import '../ui/menu.css';
 import '../ui/festival.css';
 import { showScreen } from '../router.js';
 import { state } from '../state.js';
-import { markCleared, isCleared } from '../game/clears.js';
-import { loadWardrobe, saveWardrobe } from '../game/wardrobe.js';
-import { kobanFor } from '../game/fukubiki.js';
-import { heroLines, tookGeneral } from '../game/heroes.js';
+import { markCleared } from '../game/clears.js';
+import { loadWardrobe } from '../game/wardrobe.js';
+import { heroLines } from '../game/heroes.js';
+import { grantKoban } from '../game/kobanGrant.js';
 import { resultReasonText, roleName } from '../game/text.js';
 import { STAGES } from '../game/stages.js';
 import {
@@ -70,18 +70,8 @@ export function mount(root, params = {}) {
   const enemy = other(myTeam);
   const outcome = outcomeOf(result, myTeam);
   state.result = result;
-  // 小判：この結果ごとに1度だけ足す（同じ params でもう一度開いても二重に足さない）。初クリアは markCleared の前に見る
-  let koban = params.kobanGiven;
-  if (koban == null) {
-    const firstClear = !!stage && outcome === 'win' && !isCleared(stage.id);
-    const mode = stage ? 'stage' : challenge ? 'challenge' : 'sender';
-    koban = kobanFor({ mode, outcome, firstClear, tookGeneral: outcome === 'win' && tookGeneral(battle, myTeam) });
-    try {
-      const st = loadWardrobe();
-      saveWardrobe({ ...st, koban: st.koban + koban });
-    } catch (e) { console.error(e); }
-    params.kobanGiven = koban;
-  }
+  // 小判：この結果ごとに1度だけ足す（初クリアは markCleared の前に見る）
+  const koban = grantKoban(params, outcome);
   if (stage && outcome === 'win') markCleared(stage.id);
   // この試合で見つけたカード＋ステージをクリアして覚えた敵の計略
   const found = [...(params.discovered ?? [])];
@@ -178,7 +168,7 @@ export function mount(root, params = {}) {
   if (next) add('次のステージ', 'menu-btn primary fs-btn red', () => openStage(next));
   if (setup) {
     add('もう一度', `menu-btn${next ? '' : ' primary fs-btn red'}`, () => {
-      const { result: _r, battle: _b, recordedOrders: _o, onReady: _c, discovered: _d, ...rest } = params;
+      const { result: _r, battle: _b, recordedOrders: _o, onReady: _c, discovered: _d, kobanGiven: _k, ...rest } = params;
       showScreen('battle', { ...rest, setup: { ...setup, seed: Math.floor(Math.random() * 0x7fffffff) } });
     });
   }

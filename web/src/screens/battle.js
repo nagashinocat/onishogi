@@ -665,7 +665,7 @@ export function mount(root, params = {}) {
     sfx.play(battle.result?.winner === myTeam ? 'win' : 'lose');
     resultTimer = setTimeout(() => {
       if (disposed) return;
-      const { fastForward, paused: _p, autoOrders: _a, onReady, ...rest } = params;
+      const { fastForward, paused: _p, autoOrders: _a, onReady, kobanGiven: _k, ...rest } = params;
       showScreen('result', { ...rest, result: battle.result, battle, recordedOrders: loop.recordedOrders, setup, myTeam, discovered: [...discovered] });
     }, RESULT_DELAY_MS);
   }
