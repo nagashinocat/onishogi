@@ -34,6 +34,8 @@ const el = (tag, cls, text) => {
 function createPiece(key) {
   const [team, role] = String(key).split('-');
   const p = el('div', `os-piece os-team-${team === 'blue' ? 'blue' : 'red'} os-role-${role}`);
+  p.setAttribute('role', 'img');
+  p.setAttribute('aria-label', `${team === 'blue' ? '青' : '赤'}の${ROLE_GLYPH[role] ?? ''}の鬼`);
   p.append(el('span', 'os-piece-glyph', ROLE_GLYPH[role] ?? '?'));
   return p;
 }
@@ -77,6 +79,7 @@ export function mountOniStage(container, opts = {}) {
     if (!figure) return;
     figure.tag?.dispose();
     figure.dress?.dispose();
+    figure.inst.mesh.skeleton?.dispose(); // 骨の画像（boneTexture）は鬼ごとに作られるので、ここで捨てる
     figure.inst.object.removeFromParent();
     figure = null;
   }
@@ -253,11 +256,17 @@ export function mountOniStage(container, opts = {}) {
       if (fallback) { if (rebuild) refreshFallback(); return; }
       if (!gl) return; // 読みこみ中：状態だけ更新（できあがりで反映される）
       try {
+        if (rebuild) buildFigure(); // 古い鬼・着せかえ・名札は buildFigure の先頭で捨てる（置き場 cache は使い回す）
+        else if (tag && figure) { buildTag(); frame(); }
       } catch (e) {
         console.warn('oni stage: set failed', e);
         teardownGl();
         showFallback();
       }
+    },
+    // 開発・確認用：いまの GPU の物の数と、場面の中の数
+    debug() {
+      return gl ? { geometries: gl.renderer.info.memory.geometries, textures: gl.renderer.info.memory.textures, children: gl.holder.children.length, fallback: false } : { fallback: !!fallback };
     },
     dispose() {
       if (disposed) return;
