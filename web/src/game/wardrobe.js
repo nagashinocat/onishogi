@@ -54,10 +54,11 @@ export const PRIZES = Object.freeze([
 const BY_ID = new Map(PRIZES.map((p) => [p.id, p]));
 export const prizeOf = (id) => (typeof id === 'string' ? BY_ID.get(id) ?? null : null);
 
-// 前後の空白を取り、改行・制御文字を消して、6文字（絵文字1つ＝1文字）まで
+// 前後の空白を取り、改行・制御文字を消して、6文字（絵文字1つ＝1文字）まで。
+// 6文字で切ったあとにもう一度 trim する（'abcde fgh' → 'abcde'。末尾に空白を残さない）
 export function cleanName(s) {
   const t = String(s ?? '').replace(/[\p{Cc}\u2028\u2029]/gu, '').trim();
-  return Array.from(t).slice(0, NAME_MAX).join('');
+  return Array.from(t).slice(0, NAME_MAX).join('').trim();
 }
 
 export function initialWardrobe() {
@@ -123,6 +124,15 @@ export function saveWardrobe(state, storage = defaultStorage()) {
   } catch {
     // 保存できなくても遊べる
   }
+}
+
+// 保存の直前に読みなおして、変えたい所だけ fn で変える（別の画面・別のタブの変更を上書きしない）。
+// fn(st) は新しい state を返す（返さなければ st のまま）。保存して、新しい state を返す
+export function updateWardrobe(fn, storage = defaultStorage()) {
+  const st = loadWardrobe(storage);
+  const next = fn(st) ?? st;
+  saveWardrobe(next, storage);
+  return next;
 }
 
 // ---- 純粋な操作（元を変えず、新しい state を返す） ----

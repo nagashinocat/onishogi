@@ -60,3 +60,13 @@
   background: linear-gradient(#fff7e0, var(--fs-washi-deep)); border: 2.5px solid var(--fs-brown); border-radius: 10px; box-shadow: 0 2px 0 var(--fs-brown-deep);
 }
 .ds-off:disabled { opacity: 0.5; box-shadow: none; }
+
+/* 玉の色の丸（prizeChip.js の rarityBall。福引の景品表・当たり・図鑑の見出し） */
+.fk-chip-ball {
+  --c1: #fff; --c2: #f3ede0; --c3: #c9bfa9;
+  display: inline-block; flex: none; width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid var(--fs-brown);
+  background: radial-gradient(circle at 35% 30%, var(--c1), var(--c2) 55%, var(--c3));
+}
+.fk-chip-ball.ball-blue { --c1: #bfe0ff; --c2: #3f86ef; --c3: #1d4fa0; }
+.fk-chip-ball.ball-red { --c1: #ffc2b8; --c2: #e8333b; --c3: #8f1219; }
+.fk-chip-ball.ball-gold { --c1: #fffbe0; --c2: #ffd23f; --c3: #b9781a; box-shadow: 0 0 6px #ffd23f; }

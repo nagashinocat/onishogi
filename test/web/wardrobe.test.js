@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  SLOTS, SLOT_NAMES, PRIZES, prizeOf, NAME_MAX, cleanName, loadWardrobe, saveWardrobe,
+  SLOTS, SLOT_NAMES, PRIZES, prizeOf, NAME_MAX, cleanName, loadWardrobe, saveWardrobe, updateWardrobe,
   setName, setLook, setTagsOn, nameOf, initialWardrobe,
 } from '../../web/src/game/wardrobe.js';
 import { createMemoryStorage } from '../../web/src/game/clears.js';
@@ -68,6 +68,7 @@ test('cleanName は6文字・制御文字なし・絵文字は1文字', () => {
   assert.equal(Array.from(cleanName('🐱🐱🐱🐱🐱🐱🐱')).length, 6);
   assert.equal(cleanName(' a\nb '), 'ab');
   assert.equal(cleanName(null), '');
+  assert.equal(cleanName('abcde fgh'), 'abcde'); // 6文字で切ったあとの空白も取る
   assert.equal(cleanName('<b>太字</b>'), '<b>太字<');
 });
 
@@ -97,4 +98,16 @@ test('名前・着せかえを保存しても作戦コードは変わらない',
   saveWardrobe(st, s);
   loadWardrobe(s);
   assert.equal(encodeChallenge({ army, mapId: 'mori', name: 'ねこ', orders: [] }), before);
+});
+
+test('updateWardrobe は保存の直前に読みなおして、変えた所だけ書く', () => {
+  const s = createMemoryStorage();
+  saveWardrobe({ ...initialWardrobe(), koban: 5 }, s);
+  const mine = loadWardrobe(s); // 古い写し
+  saveWardrobe({ ...loadWardrobe(s), koban: 9 }, s); // 別の所が更新
+  const next = updateWardrobe((st) => setName(st, 0, 'ごん'), s);
+  assert.equal(mine.koban, 5);
+  assert.equal(next.koban, 9);
+  assert.equal(loadWardrobe(s).names[0], 'ごん');
+  assert.equal(loadWardrobe(s).koban, 9);
 });

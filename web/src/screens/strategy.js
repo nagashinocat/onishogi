@@ -28,7 +28,7 @@ import { cardIconSvg, cardArtSvg, cardBackSvg, KIND_COLORS } from '../ui/cardArt
 import { openCardDetail, createDiscoveryPop } from '../ui/cards.js';
 import { miniMap } from '../ui/miniMap.js';
 import {
-  roleName, potionName, schemeName, formationName, reqKeyName, stanceShortName, stanceNote, schemePlaceNote, formationTypeShort,
+  ROLE_GLYPH, roleName, potionName, schemeName, formationName, reqKeyName, stanceShortName, stanceNote, schemePlaceNote, formationTypeShort,
 } from '../game/text.js';
 import { FORMATION_AREA } from '../../../src/sim/formations.js';
 import { qualifyingFormationTypes, FORMATION_TYPE_NAMES } from '../../../src/sim/formationTypes.js';
@@ -37,11 +37,10 @@ import { SCHEMES } from '../../../src/sim/schemes.js';
 import { ROLES } from '../../../src/sim/constants.js';
 import { el } from '../ui/dom.js';
 import { mountPetals } from '../ui/petals.js';
-import { loadWardrobe, saveWardrobe, setName } from '../game/wardrobe.js';
+import { loadWardrobe, updateWardrobe, setName } from '../game/wardrobe.js';
 import { typeName } from '../game/dressModel.js';
 import { openDressSheet } from '../ui/dressSheet.js';
 
-const ROLE_GLYPH = { melee: '近', balance: '盾', ranged: '弓', healer: '薬' };
 const POTION_IDS = ['heal', 'poison', 'bomb'];
 const DRAG_SLOP_PX = 6;
 const MARGIN_M = 0.7; // 配置エリアのまわりの余白（駒がはみ出さないように）
@@ -78,9 +77,16 @@ export function mount(root, params = {}) {
   if (keptType !== army.formationType) army = { ...army, formationType: keptType };
   let sheetSlot = null; // 下から出る設定の対象
   let ward = loadWardrobe(); // 名前・着せかえ（端末の中だけ）
-  let wardDirty = false; // 名前を打っている途中の変更が、まだ保存されていないか
+  const wardDirty = new Set(); // 名前を打っている途中の変更で、まだ保存されていない鬼の番号
   let dress = null; // 開いている着せかえの画面
-  const flushWard = () => { if (wardDirty) { wardDirty = false; saveWardrobe(ward); } };
+  // 保存の直前に読みなおして、打った名前だけを書く（着せかえ・小判などは上書きしない）
+  const flushWard = () => {
+    if (!wardDirty.size) return;
+    const slots = [...wardDirty];
+    wardDirty.clear();
+    const names = ward.names;
+    ward = updateWardrobe((st) => slots.reduce((s, k) => setName(s, k, names[k]), st));
+  };
   let assignId = null; // 計略の割り振り中の計略 id
   let placeId = null; // 場所を決めている計略 id（地図のシートが開く）
   let shownType = army.formationType ?? null; // 前に描いたときの型（並べかえで外れたことを知らせる）
@@ -537,7 +543,7 @@ export function mount(root, params = {}) {
         nameIn.setSelectionRange(r.caret, r.caret);
       }
       ward = setName(ward, i, r.value);
-      wardDirty = true;
+      wardDirty.add(i);
       pieces.forEach(({ p, pname }, k) => { pname.textContent = ward.names[k] ?? ''; p.classList.toggle('named', !!ward.names[k]); p.style.zIndex = ward.names[k] ? String(30 - k) : ''; });
     };
     let composing = false;

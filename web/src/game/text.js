@@ -42,6 +42,8 @@ const POTION_NAMES = { heal: '回復薬', poison: '毒', bomb: '火薬' };
 
 const lookup = (table, key) => (Object.hasOwn(table, key) ? table[key] : String(key));
 
+// 役職の字（駒・結果・福引の駒の丸に入れる1文字）
+export const ROLE_GLYPH = Object.freeze({ melee: '近', balance: '盾', ranged: '弓', healer: '薬' });
 export const roleName = (r) => lookup(ROLE_NAMES, r);
 export const potionName = (p) => lookup(POTION_NAMES, p);
 // 計略の必要な鬼の鍵（役職・薬・any）の名前。short は計略ボタンの小さな字用

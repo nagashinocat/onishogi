@@ -15,21 +15,21 @@ import { mountOniStage } from '../ui/oniStage.js';
 import { showScreen } from '../router.js';
 import { state as appState } from '../state.js';
 import { newArmy } from '../game/strategyModel.js';
-import { loadWardrobe, saveWardrobe, setLook, nameOf, PRIZES, SLOT_NAMES } from '../game/wardrobe.js';
+import { loadWardrobe, updateWardrobe, setLook, nameOf, PRIZES, SLOT_NAMES } from '../game/wardrobe.js';
 import { pull, exchange, claimGift, PULL_COST, SHARDS_PER_EXCHANGE, FIRST_GIFT } from '../game/fukubiki.js';
 import { fukubikiStep, IDLE, SPIN_MS, pityText, shardText, forcedRng } from '../game/fukubikiFlow.js';
 import { tagStyleOf } from '../game/dressModel.js';
+import { ROLE_GLYPH } from '../game/text.js';
+import { prizeBall, rarityBall, RARITY_NAME, RARITY_RANK } from '../ui/prizeChip.js';
 import { sfx } from '../audio/sfx.js';
 
-const BALL_NAME = { white: '白', blue: '青', red: '赤', gold: '金' };
-const BALL_RANK = { white: '三等', blue: '二等', red: '一等', gold: '特賞' }; // 景品表と同じ
+const BALL_NAME = RARITY_NAME;
+const BALL_RANK = RARITY_RANK;
 const BALL_CHEER = { white: 'あたり〜', blue: 'あたり！', red: '大あたり！', gold: '特賞〜！！' };
-const ROLE_GLYPH = { melee: '近', balance: '盾', ranged: '弓', healer: '薬' };
 // 玉が出て受け皿に落ちるまで（ms）と、色ごとの「間」（金はいちばん長く、派手に）
 const DROP_MS = 820;
 const HOLD_MS = { white: 380, blue: 480, red: 800, gold: 1500 };
 
-const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
 const reducedMotion = () => {
   try { return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true; } catch { return false; }
 };
@@ -150,11 +150,6 @@ function coin(cls = 'fk-coin') {
   return el('span', cls);
 }
 
-// 玉の色の小さな丸（景品表・当たりの見出し）
-function ballChip(rarity) {
-  return el('span', `fk-chip-ball ball-${rarity}`);
-}
-
 function getArmy() {
   return appState.army && Array.isArray(appState.army.slots) ? appState.army : newArmy();
 }
@@ -200,7 +195,7 @@ export function mount(root, params = {}) {
   board.append(el('div', 'fk-board-title', '景品'));
   for (const r of ['gold', 'red', 'blue', 'white']) {
     const row = el('div', 'fk-board-row');
-    row.append(ballChip(r), el('span', 'fk-board-rank', BALL_RANK[r]));
+    row.append(rarityBall(r), el('span', 'fk-board-rank', BALL_RANK[r]));
     board.append(row);
   }
   const shelf = el('div', 'fk-shelf');
@@ -278,14 +273,17 @@ export function mount(root, params = {}) {
     if (r.action !== 'pull') return;
     flow = r.state;
     const force = import.meta.env.DEV && params.forceBall ? params.forceBall : null; // 開発・撮影用だけ
-    const res = pull(ward, force ? forcedRng(force, ward) : Math.random);
+    // 保存の直前に読みなおして引く（すぐ保存：途中で離れても結果は残る）
+    let res;
+    ward = updateWardrobe((st) => {
+      res = pull(st, force ? forcedRng(force, st) : Math.random);
+      return res.error ? st : res.st;
+    });
     if (res.error) {
       flow = fukubikiStep(flow, { type: 'fail' }).state;
       paint();
       return;
     }
-    ward = res.st;
-    saveWardrobe(ward); // すぐ保存（途中で離れても結果は残る）
     last = { ball: res.ball, prize: res.prize, duplicate: res.duplicate, via: 'pull' };
     paint();
     playSpin(last);
@@ -345,7 +343,7 @@ export function mount(root, params = {}) {
     panel.setAttribute('aria-label', `当たり：${prize.name}`);
     const glow = el('div', 'fk-panel-rays');
     const head = el('div', 'fk-r-head');
-    head.append(ballChip(hit.ball), el('span', 'fk-r-ball', hit.via === 'exchange' ? 'かけらで交換！' : `${BALL_NAME[hit.ball]}の玉・${BALL_RANK[hit.ball]}`));
+    head.append(rarityBall(hit.ball), el('span', 'fk-r-ball', hit.via === 'exchange' ? 'かけらで交換！' : `${BALL_NAME[hit.ball]}の玉・${BALL_RANK[hit.ball]}`));
     const name = el('div', `fk-r-name fs-title${hit.ball === 'gold' ? ' gold' : ''}`, prize.name);
     const slot = el('div', 'fk-r-slot');
     slot.append(el('span', 'fs-tag', SLOT_NAMES[prize.slot]));
@@ -393,8 +391,7 @@ export function mount(root, params = {}) {
         b.setAttribute('aria-label', `${nameOf(ward, i, role)}${wearing ? '（付けている）' : ''}`);
         b.setAttribute('aria-pressed', wearing ? 'true' : 'false');
         b.addEventListener('click', () => {
-          ward = setLook(ward, i, prize.slot, prize.id);
-          saveWardrobe(ward);
+          ward = updateWardrobe((st) => setLook(st, i, prize.slot, prize.id));
           shown = i;
           sfx.play('tap');
           stage?.set(stageOpts(i, { ...ward.looks[i] }));
@@ -446,11 +443,7 @@ export function mount(root, params = {}) {
     for (const p of list) {
       const b = el('button', `ds-prize rare-${p.rarity} fk-ex-item`);
       b.type = 'button';
-      const ball = el('span', 'ds-ball');
-      const c = p.look.color ?? p.look.paper;
-      if (c !== undefined) ball.style.setProperty('--ball', hex(c));
-      if (p.look.gold) ball.classList.add('gold');
-      b.append(ball, el('span', 'ds-prize-name', p.name), el('span', 'fk-ex-slot', SLOT_NAMES[p.slot]));
+      b.append(prizeBall(p), el('span', 'ds-prize-name', p.name), el('span', 'fk-ex-slot', SLOT_NAMES[p.slot]));
       b.setAttribute('aria-label', `${SLOT_NAMES[p.slot]}の${p.name}（${BALL_NAME[p.rarity]}の玉）`);
       b.addEventListener('click', () => {
         pick = p;
@@ -464,10 +457,13 @@ export function mount(root, params = {}) {
     const shut = () => { veil.remove(); sheet.remove(); };
     ok.addEventListener('click', () => {
       if (!pick) return;
-      const next = exchange(ward, pick.id);
-      if (!next) return;
-      ward = next;
-      saveWardrobe(ward);
+      let done = false;
+      ward = updateWardrobe((st) => {
+        const next = exchange(st, pick.id);
+        done = !!next;
+        return next ?? st;
+      });
+      if (!done) return;
       shut();
       // 交換は回さずにすぐ当たりのパネルへ
       flow = fukubikiStep(flow, { type: 'exchange' }).state;
@@ -486,10 +482,13 @@ export function mount(root, params = {}) {
 
   // ---- はじめてのおまけ ----
   function maybeGift() {
-    const g = claimGift(ward);
-    if (!g.amount) return;
-    ward = g.st;
-    saveWardrobe(ward);
+    let amount = 0;
+    ward = updateWardrobe((st) => {
+      const g = claimGift(st);
+      amount = g.amount;
+      return g.st;
+    });
+    if (!amount) return;
     paint();
     const wrap = el('div', 'fk-gift');
     const card = el('div', 'fk-gift-card fs-panel');

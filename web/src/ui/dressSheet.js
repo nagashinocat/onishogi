@@ -5,14 +5,11 @@
 import './dressSheet.css';
 import { el } from './dom.js';
 import { mountOniStage } from './oniStage.js';
-import { loadWardrobe, saveWardrobe, setLook, SLOTS, SLOT_NAMES } from '../game/wardrobe.js';
+import { loadWardrobe, updateWardrobe, setLook, SLOTS, SLOT_NAMES } from '../game/wardrobe.js';
 import { prizesOfPart, partCounts, tagStyleOf } from '../game/dressModel.js';
 import { roleName } from '../game/text.js';
+import { prizeBall, RARITY_NAME, UNOWNED_NAME } from './prizeChip.js';
 import { sfx } from '../audio/sfx.js';
-
-const RARITY_NAME = { white: '白', blue: '青', red: '赤', gold: '金' };
-
-const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
 
 export function openDressSheet(screen, { slotIndex, role, team = 'red', potion = null, onClose } = {}) {
   let ward = loadWardrobe();
@@ -79,25 +76,20 @@ export function openDressSheet(screen, { slotIndex, role, team = 'red', potion =
       const b = el('button', `ds-prize ${owned ? `rare-${prize.rarity}` : 'locked'}${wornId === prize.id ? ' worn' : ''}`);
       b.type = 'button';
       b.dataset.prize = prize.id;
-      const ball = el('span', 'ds-ball');
+      const ball = prizeBall(prize, owned);
       if (owned) {
-        const c = prize.look.color ?? prize.look.paper;
-        if (c !== undefined) ball.style.setProperty('--ball', hex(c));
-        if (prize.look.gold) ball.classList.add('gold');
         b.append(ball, el('span', 'ds-prize-name', prize.name));
         b.setAttribute('aria-label', `${prize.name}（${RARITY_NAME[prize.rarity]}の玉）${wornId === prize.id ? '・付けている' : ''}`);
         b.setAttribute('aria-pressed', wornId === prize.id ? 'true' : 'false');
         b.addEventListener('click', () => {
           if (wornId === prize.id) return;
-          ward = setLook(ward, slotIndex, part, prize.id);
-          saveWardrobe(ward);
+          ward = updateWardrobe((st) => setLook(st, slotIndex, part, prize.id));
           sfx.play('tap');
           refreshStage();
           render();
         });
       } else {
-        ball.append(el('span', 'ds-q', '？'));
-        b.append(ball, el('span', 'ds-prize-name', '？？？'));
+        b.append(ball, el('span', 'ds-prize-name', UNOWNED_NAME));
         b.disabled = true;
         b.setAttribute('aria-label', 'まだ持っていない景品');
       }
@@ -112,8 +104,7 @@ export function openDressSheet(screen, { slotIndex, role, team = 'red', potion =
   }
 
   off.addEventListener('click', () => {
-    ward = setLook(ward, slotIndex, part, null);
-    saveWardrobe(ward);
+    ward = updateWardrobe((st) => setLook(st, slotIndex, part, null));
     sfx.play('tap');
     refreshStage();
     render();
@@ -121,8 +112,7 @@ export function openDressSheet(screen, { slotIndex, role, team = 'red', potion =
 
   function close() {
     if (closed) return;
-    closed = true;
-    saveWardrobe(ward);
+    closed = true; // 変えるたびに保存しているので、閉じるときは保存しない
     stage.dispose();
     sheet.remove();
     backdrop.remove();

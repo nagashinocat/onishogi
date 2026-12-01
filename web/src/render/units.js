@@ -193,6 +193,7 @@ function angleLerp(a, b, t) {
 // target が scene.js の createScene の戻り値でも THREE.Scene でもよい（名札のずらしは createScene のカメラで）。
 // dress：{ looks: [10]（slot ごとの { 置き場所: 景品の id }）, names: [10], tagsOn }。自軍（viewTeam）の鬼にだけ、
 // その鬼の slot 番目の着せかえと名札をつける。相手の鬼にはいつも何もつけない
+const BATTLE_DRESS = ['hair', 'pole', 'top', 'weapon']; // 戦場で見える物だけ（髪・提灯ざお・頭の飾り・金の武器の色）。ほかは近くの小窓だけ
 export function createUnitViews(target, models, battle, viewTeam = 'red', dress = null) {
   const parent = target.isObject3D ? target : target.scene;
   const camera = target.isObject3D ? null : target.camera ?? null;
@@ -248,7 +249,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red', dress 
     if (u.role === 'healer' && tpl.potionMaterials[u.potion]) inst.mesh.material = tpl.potionMaterials[u.potion];
     const own = u.team === ownTeam;
     // 着せかえ（自軍だけ）。髪の色は薬の材質に差しかえたあとの材質にかける
-    const dressed = own && dress ? applyDress(inst, tpl, dress.looks?.[u.slot] ?? {}, { cache: dressCache }) : null;
+    const dressed = own && dress ? applyDress(inst, tpl, dress.looks?.[u.slot] ?? {}, { cache: dressCache, only: BATTLE_DRESS }) : null;
     const baseMat = inst.mesh.material;
     const shadow = new THREE.Mesh(blobGeo, blobMat);
     shadow.scale.set(0.95 * BADGE, 1, 0.8 * BADGE);

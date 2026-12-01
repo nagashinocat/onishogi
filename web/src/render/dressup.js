@@ -108,6 +108,8 @@ const _q = new THREE.Quaternion(), _sway = new THREE.Quaternion(), _e = new THRE
 
 // looks：{ hair?, pole?, top?, hachimaki?, happi?, mask?, horn?, hip?, weapon? }（景品の id）。知らない id は無視。
 // opts.cache：createDressCache() の置き場（何体かで形・画像を使い回す。そのときは置き場の dispose で捨てる）
+// opts.only：着せる置き場所の一覧（例 ['hair','pole','top','weapon']）。省くと全部。戦場は見える物だけ描くのに使う。
+//   only のとき 'weapon' は材質の塗りかえ（金）だけで、梅の紋の鋲（小物）は付けない
 export function applyDress(inst, tpl, looks, opts = {}) {
   const own = opts.cache ? null : createDressCache();
   const cache = opts.cache ?? own;
@@ -121,8 +123,11 @@ export function applyDress(inst, tpl, looks, opts = {}) {
     const p = prizeOf(looks?.[slot]);
     return p && p.slot === slot ? p : null;
   };
+  const only = opts.only ? new Set(opts.only) : null;
+  const want = (slot) => !only || only.has(slot);
   const rest = boneRest(inst);
   for (const slot of ORDER) {
+    if (!want(slot) || (only && slot === 'weapon')) continue;
     const prize = pick(slot);
     if (!prize) continue;
     const proto = cache.proto(tpl, prize);
@@ -142,9 +147,9 @@ export function applyDress(inst, tpl, looks, opts = {}) {
     if (proto.top !== null) top = Math.max(top ?? -Infinity, proto.top);
   }
   const fit = dressFit(tpl);
-  const hair = pick('hair');
+  const hair = want('hair') ? pick('hair') : null;
   if (hair) inst.mesh.material = bin.material(hairMaterial(inst.mesh.material, hair.look.color, fit.hairColor, tpl.cfg.hairMinY ?? 0));
-  if (pick('weapon')?.look.gold) inst.mesh.material = bin.material(goldWeaponMaterial(inst.mesh.material));
+  if (want('weapon') && pick('weapon')?.look.gold) inst.mesh.material = bin.material(goldWeaponMaterial(inst.mesh.material));
   const dressed = inst.mesh.material;
 
   // 提灯をモデルの下向きに向けなおして、少し揺らす（骨が回っても下にぶら下がる）

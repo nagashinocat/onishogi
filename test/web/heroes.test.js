@@ -13,7 +13,7 @@ function make(extra = {}) {
       u('b0', 'blue', 0, 'melee'),
       u('b1', 'blue', 1, 'balance', { isGeneral: true, alive: false }),
     ],
-    events: [{ tick: 5, type: 'kill', from: 'r0', to: 'b1' }],
+    events: [{ tick: 5, type: 'kill', from: 'r0', to: 'b1' }, ...[1, 2, 3].map((i) => ({ tick: 6 + i, type: 'kill', from: 'r0', to: `x${i}` }))],
     ...extra,
   };
 }
@@ -48,7 +48,14 @@ test('相手の軍の鬼の名前は出ない・青で遊んでも自軍の slot
 });
 
 test('負けたときは生きのこったの行なし・1体だけなら倒した行なし', () => {
-  const b = make({ result: { winner: 'blue' } });
+  const b = make({ result: { winner: 'blue' }, events: [{ tick: 5, type: 'kill', from: 'r0', to: 'b1' }] });
   b.units[0].kills = 1;
   assert.deepEqual(heroLines(b, 'red', named), ['ごん太が将を討ち取った！']);
+});
+
+test('撃破数は kills ではなく出来事から数える（sim の kills は5で止まる）', () => {
+  const ev = Array.from({ length: 6 }, (_, i) => ({ tick: i, type: 'kill', from: 'r0', to: `x${i}` }));
+  const b = make({ events: ev });
+  b.units[0].kills = 5;
+  assert.ok(heroLines(b, 'red', named).includes('ごん太が6体たおした！'));
 });

@@ -87,6 +87,40 @@ for (const key of ['red-melee', 'blue-balance', 'red-ranged', 'blue-healer']) {
   });
 }
 
+test('applyDress（only）：戦場の4つだけ着せる。weapon は色だけで梅の鋲は付けず、dispose は釣り合う', () => {
+  const tpl = riggedTemplate(models, 'red-melee');
+  const inst = instantiate(tpl);
+  const base = inst.mesh.material;
+  const childCount = inst.object.children.length;
+  const boneKids = () => Object.values(inst.bones).reduce((n, b) => n + b.children.filter((c) => !c.isBone).length, 0);
+  const looks = { ...ALL, weapon: 'weapon-plum' };
+  const before = new Set(gpuThings(inst.object));
+  const h = applyDress(inst, tpl, looks, { only: ['hair', 'pole', 'top', 'weapon'] });
+  assert.equal(inst.object.children.length, childCount, '法被・はちまきの殻は付けない');
+  // 付いた物は頭の飾り・提灯ざおだけ（お面・角飾り・腰提灯・梅の鋲は付けない）
+  const full = applyDress(instantiate(tpl), tpl, looks);
+  assert.ok(h.top !== null && h.top === full.top, '頭の上の高さは同じ');
+  assert.equal(h.lanterns.length, 1, '背中の提灯ざおはある');
+  assert.notEqual(inst.mesh.material, base, '髪・武器の材質は差しかえる');
+  const only = boneKids();
+  assert.ok(only > 0);
+  const gold = applyDress(inst, tpl, { ...looks, weapon: 'weapon-gold' }, { only: ['hair', 'pole', 'top', 'weapon'] });
+  assert.equal(boneKids(), only * 2, '梅の鋲は付けない（金の武器と同じ数の小物）');
+  gold.dispose();
+  const made = [...gpuThings(inst.object, [inst.mesh.material])].filter((x) => !before.has(x));
+  const done = spyDispose(made);
+  h.dispose();
+  assert.equal(made.filter((x) => !done.has(x)).length, 0);
+  assert.equal(inst.mesh.material, base);
+  assert.equal(boneKids(), 0);
+  // 何も選ばないと何も付かない
+  const none = applyDress(inst, tpl, looks, { only: [] });
+  assert.equal(inst.mesh.material, base);
+  assert.equal(none.top, null);
+  none.dispose();
+  full.dispose();
+});
+
 test('applyDress：知らない id・置き場所ちがいの id・空は無視する', () => {
   const tpl = riggedTemplate(models, 'red-ranged');
   const inst = instantiate(tpl);

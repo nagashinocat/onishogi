@@ -9,10 +9,10 @@ import { getOniModels, releaseOniModelsGpu } from '../render/modelCache.js';
 import { riggedTemplate, instantiate } from '../render/units.js';
 import { applyPose, computePose } from '../render/rig.js';
 import { applyDress, createDressCache, createNameTag, TAG_ASPECT } from '../render/dressup.js';
+import { ROLE_GLYPH } from '../game/text.js';
 import { stageFraming, STAGE_FOV } from './stageFraming.js';
 export { stageFraming };
 
-const ROLE_GLYPH = { melee: '近', balance: '盾', ranged: '弓', healer: '薬' };
 const FIGURE_H = 1.9; // モデルの背の高さ（m）。足は -0.95、頭のてっぺんは +0.95
 const FEET = 0.95;
 const TAG_W = 1.1; // 近くの名札の横（m）。戦場（背の高さの約4割）より大きく、約6割

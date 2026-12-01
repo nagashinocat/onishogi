@@ -7,11 +7,10 @@ import '../ui/menu.css';
 import '../ui/festival.css';
 import { showScreen } from '../router.js';
 import { state } from '../state.js';
-import { markCleared } from '../game/clears.js';
 import { loadWardrobe } from '../game/wardrobe.js';
 import { heroLines } from '../game/heroes.js';
 import { grantKoban } from '../game/kobanGrant.js';
-import { resultReasonText, roleName } from '../game/text.js';
+import { resultReasonText, roleName, ROLE_GLYPH } from '../game/text.js';
 import { STAGES } from '../game/stages.js';
 import {
   encodeChallenge, challengeLink, tweetUrl, challengeTweet, senderTweet, displayName,
@@ -24,7 +23,6 @@ import { cardEl, openCardDetail } from '../ui/cards.js';
 import { mountPetals } from '../ui/petals.js';
 import { openMakeChallenge, openChallengeStrategy, openSenderStrategy } from './challenge.js';
 
-const ROLE_GLYPH = { melee: '近', balance: '盾', ranged: '弓', healer: '薬' };
 const CROWN_SVG = '<svg viewBox="0 0 24 16" aria-hidden="true"><path d="M2 14 L4 4 L9 9 L12 2 L15 9 L20 4 L22 14 Z" fill="#ffd23f" stroke="#a8741a" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 const other = (team) => (team === 'red' ? 'blue' : 'red');
 
@@ -71,8 +69,8 @@ export function mount(root, params = {}) {
   const outcome = outcomeOf(result, myTeam);
   state.result = result;
   // 小判：この結果ごとに1度だけ足す（初クリアは markCleared の前に見る）
+  // クリアの記録も grantKoban が（初クリアの判定のあとで）つける
   const koban = grantKoban(params, outcome);
-  if (stage && outcome === 'win') markCleared(stage.id);
   // この試合で見つけたカード＋ステージをクリアして覚えた敵の計略
   const found = [...(params.discovered ?? [])];
   const rewards = [];

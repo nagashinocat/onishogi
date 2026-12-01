@@ -39,6 +39,7 @@
 .st-dir { font-size: 11px; font-weight: 800; color: var(--fs-washi); text-shadow: 0 1px 0 var(--fs-brown-deep), 0 0 4px #2e140acc; line-height: 16px; }
 .st-area {
   position: relative; border-radius: 16px; touch-action: none;
+  isolation: isolate; /* 名前つきの駒の z-index（21〜30）を草地の中に閉じ込め、下から出るシートより前に出さない */
   background:
     repeating-linear-gradient(0deg, transparent 0 calc(var(--m) - 1px), #ffffff40 calc(var(--m) - 1px) var(--m)),
     repeating-linear-gradient(90deg, transparent 0 calc(var(--m) - 1px), #ffffff40 calc(var(--m) - 1px) var(--m)),
@@ -76,10 +77,10 @@
 .st-tag:empty { display: none; }
 .st-tag.on { background: #ffd23f; color: #3a2a00; }
 .st-piece.lit { box-shadow: 0 0 0 2px #fff, 0 0 10px 2px #fff7b0; }
-.st-piece.selected { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--team); z-index: 2; }
-.st-piece.dragging { cursor: grabbing; z-index: 3; box-shadow: 0 6px 12px #0004, 0 0 0 3px #fff; }
+.st-piece.selected { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--team); z-index: 40; }
+.st-piece.dragging { cursor: grabbing; z-index: 41; box-shadow: 0 6px 12px #0004, 0 0 0 3px #fff; }
 .st-piece.dragging.blocked { opacity: 0.6; box-shadow: 0 6px 12px #0004, 0 0 0 3px #ff4d6d; }
-.st-piece.member { box-shadow: 0 0 0 3px #ffd23f, 0 0 14px 4px #ffd23f; z-index: 2; }
+.st-piece.member { box-shadow: 0 0 0 3px #ffd23f, 0 0 14px 4px #ffd23f; z-index: 35; }
 .st-piece.can { animation: st-pulse 1s ease-in-out infinite alternate; }
 .st-piece.dim { opacity: 0.35; }
 @keyframes st-pulse { from { box-shadow: 0 0 0 1px #fff; } to { box-shadow: 0 0 0 3px #fff, 0 0 10px #fff; } }

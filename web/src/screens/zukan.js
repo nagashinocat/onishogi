@@ -9,18 +9,16 @@ import { el } from '../ui/dom.js';
 import { cardEl, openCardDetail } from '../ui/cards.js';
 import { KIND_COLORS } from '../ui/cardArt.js';
 import { CARD_KINDS, KIND_NAMES, cardsOfKind, cardOf, isKnown, knownCount } from '../game/discovery.js';
-import { PRIZES, SLOTS, SLOT_NAMES, loadWardrobe, saveWardrobe, setTagsOn, nameOf, prizeOf } from '../game/wardrobe.js';
+import { PRIZES, SLOTS, SLOT_NAMES, loadWardrobe, updateWardrobe, setTagsOn, nameOf, prizeOf } from '../game/wardrobe.js';
 import { prizesOfPart, collectedCount, tagStyleOf } from '../game/dressModel.js';
 import { mountOniStage } from '../ui/oniStage.js';
 import { state as appState } from '../state.js';
 import { newArmy } from '../game/strategyModel.js';
 import { roleName } from '../game/text.js';
+import { prizeBall, rarityBall, RARITY_NAME, RARITY_RANK, UNOWNED_NAME } from '../ui/prizeChip.js';
 import { sfx } from '../audio/sfx.js';
 
 const DRESS = 'dress'; // 「着せかえ」タブ。CARD_KINDS（カードの数）には入れない
-const RARITY_NAME = { white: '白', blue: '青', red: '赤', gold: '金' };
-const RARITY_RANK = { white: '三等', blue: '二等', red: '一等', gold: '特賞' }; // 福引の景品表と同じ
-const hex = (n) => `#${n.toString(16).padStart(6, '0')}`;
 
 // いまの作戦の1体目（なければ初期の軍）の役職
 const firstRole = () => {
@@ -81,11 +79,8 @@ export function mount(root, params = {}) {
     panel.setAttribute('role', 'dialog');
     panel.setAttribute('aria-label', prize.name);
     const head = el('div', 'zk-pz-head');
-    const chip = el('span', `ds-ball rare-${prize.rarity}`);
-    const chipColor = prize.look.color ?? prize.look.paper;
-    if (chipColor !== undefined) chip.style.setProperty('--ball', hex(chipColor));
-    if (prize.look.gold) chip.classList.add('gold');
-    head.append(chip, el('span', 'zk-pz-rank', `${RARITY_NAME[prize.rarity]}の玉・${RARITY_RANK[prize.rarity]}`), el('span', 'fs-tag', SLOT_NAMES[prize.slot]));
+    head.append(rarityBall(prize.rarity), // 玉の色（福引の当たりの見出しと同じ意味）
+      el('span', 'zk-pz-rank', `${RARITY_NAME[prize.rarity]}の玉・${RARITY_RANK[prize.rarity]}`), el('span', 'fs-tag', SLOT_NAMES[prize.slot]));
     const stageBox = el('div', 'zk-pz-stage');
     const close = el('button', 'menu-btn fs-btn plain zk-pz-close', '閉じる');
     close.type = 'button';
@@ -111,8 +106,8 @@ export function mount(root, params = {}) {
     };
     paint();
     tagBtn.addEventListener('click', () => {
-      ward = setTagsOn(ward, !ward.tagsOn);
-      saveWardrobe(ward);
+      const on = !ward.tagsOn;
+      ward = updateWardrobe((st) => setTagsOn(st, on));
       sfx.play('tap');
       paint();
     });
@@ -134,18 +129,14 @@ export function mount(root, params = {}) {
         const b = el('button', `ds-prize ${owned ? `rare-${prize.rarity}` : 'locked'}`);
         b.type = 'button';
         b.dataset.prize = prize.id;
-        const ball = el('span', 'ds-ball');
+        const ball = prizeBall(prize, owned);
         if (owned) {
-          const col = prize.look.color ?? prize.look.paper;
-          if (col !== undefined) ball.style.setProperty('--ball', hex(col));
-          if (prize.look.gold) ball.classList.add('gold');
           b.append(ball, el('span', 'ds-prize-name', prize.name));
           b.setAttribute('aria-label', `${prize.name}（${RARITY_NAME[prize.rarity]}の玉）`);
           b.addEventListener('click', () => { sfx.play('tap'); openPrize(prize); });
         } else {
           // 持っていない景品は「？」だけ（名前も出さない）
-          ball.append(el('span', 'ds-q', '？'));
-          b.append(ball, el('span', 'ds-prize-name', '？'));
+          b.append(ball, el('span', 'ds-prize-name', UNOWNED_NAME));
           b.disabled = true;
           b.setAttribute('aria-label', 'まだ持っていない景品');
         }

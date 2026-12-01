@@ -41,8 +41,8 @@ const boneWeight = (k) => `((skinIndex.x == ${k}.0 ? skinWeight.x : 0.0) + (skin
 export function hairMaterial(base, tint, ref, minY = 0.0) {
   const color = new THREE.Color(tint);
   const uRef = new THREE.Vector3(...ref);
-  const key = `oni-hair-${color.getHexString()}-${ref.map((v) => v.toFixed(3)).join(',')}-${minY}`;
-  return extendMaterial(base, key, (shader) => {
+  // 色・基準色・高さは uniform で渡すので、キーは一定（色ごとにプログラムを作らない）
+  return extendMaterial(base, 'oni-hair', (shader) => {
     shader.uniforms.uHair = { value: color };
     shader.uniforms.uHairRef = { value: uRef };
     shader.uniforms.uHairMinY = { value: minY };
