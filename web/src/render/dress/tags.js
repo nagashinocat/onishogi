@@ -75,59 +75,108 @@ export function createNameTag(name, tagStyle = null) {
 
 // ---- 名札が画面の上で重ならないようにずらす ----
 const _c = new THREE.Vector3(), _p = new THREE.Vector3(), _right = new THREE.Vector3(), _up = new THREE.Vector3(), _s = new THREE.Vector3();
-const scratch = [];
+const tags = [];
+const blocks = [];
 
-// views：{ tag, holder? } か名札そのもの（createNameTag の戻り値）の並び。camera：いまのカメラ。
+// 物の画面の矩形（NDC）{ cx, cy, hw, hh }。world：中心のワールド位置、wx・wy：ワールドの半分の幅・高さ
+function rectOf(world, wx, wy, camera) {
+  const ctr = _p.copy(world).project(camera);
+  if (ctr.z > 1 || ctr.z < -1) return null;
+  const cx = ctr.x, cy = ctr.y;
+  const hw = Math.abs(_p.copy(world).addScaledVector(_right, wx).project(camera).x - cx);
+  const hh = Math.abs(_p.copy(world).addScaledVector(_up, wy).project(camera).y - cy);
+  return { cx, cy, hw, hh };
+}
+// スプライト（体力バー・冠）の画面の矩形。center（つり下げの点）も見る
+function spriteRect(s, camera) {
+  if (!s || !s.visible || !s.parent) return null;
+  s.updateWorldMatrix(true, false);
+  _s.setFromMatrixScale(s.matrixWorld);
+  _c.setFromMatrixPosition(s.matrixWorld)
+    .addScaledVector(_right, (0.5 - s.center.x) * _s.x)
+    .addScaledVector(_up, (0.5 - s.center.y) * _s.y);
+  return rectOf(_c, _s.x / 2, _s.y / 2, camera);
+}
+// 背中の提灯ざおの提灯：つるす点から下へ len、半径 r（親の大きさをかける）
+function lanternRect(l, camera) {
+  const pv = l.pivot;
+  if (!pv.parent) return null;
+  pv.updateWorldMatrix(true, false);
+  _s.setFromMatrixScale(pv.matrixWorld);
+  _c.setFromMatrixPosition(pv.matrixWorld);
+  _c.y -= (l.len * _s.y) / 2;
+  return rectOf(_c, l.r * _s.x, (l.len * _s.y) / 2, camera);
+}
+
+// views：{ tag, holder?, barBg?, mark?, dress? } か名札そのもの（createNameTag の戻り値）の並び。camera：いまのカメラ。
 // smooth：0..1 で、前のフレームのずらしから近づける割合（1 ですぐ）。
-// 下（手前）の名札から順に置き、すでに置いた名札と画面の矩形が重なれば、その上へずらす（上にだけ：体力バーにはかからない）
+// 体力バー・冠・提灯ざおの提灯はそのまま（よける物）。名札は画面の下（手前）から順に置き、よける物か、すでに置いた名札と
+// 画面の矩形が重なれば、その上へずらす（上にだけ：自分の体力バーにはかからない）
 export function layoutTags(views, camera, smooth = 1) {
   if (!camera) return;
   camera.updateMatrixWorld();
   _right.setFromMatrixColumn(camera.matrixWorld, 0).normalize();
   _up.setFromMatrixColumn(camera.matrixWorld, 1).normalize();
-  scratch.length = 0;
+  tags.length = 0;
+  blocks.length = 0;
   for (const v of views) {
-    const t = v && v.tag !== undefined ? v.tag : v;
+    if (!v) continue;
+    const t = v.tag !== undefined ? v.tag : v.sprite ? v : null;
+    if (v.holder && !v.holder.visible) continue;
+    // よける物
+    for (const s of [v.barBg, v.mark]) {
+      const r = s ? spriteRect(s, camera) : null;
+      if (r) blocks.push(r);
+    }
+    for (const l of v.dress?.lanterns ?? []) {
+      const r = lanternRect(l, camera);
+      if (r) blocks.push(r);
+    }
     if (!t || !t.sprite) continue;
     const s = t.sprite;
-    if (!s.parent || !s.visible || (v.holder && !v.holder.visible)) continue;
+    if (!s.parent || !s.visible) continue;
     const parent = s.parent;
     parent.updateWorldMatrix(true, false);
     _s.setFromMatrixScale(parent.matrixWorld);
     // ずらす前の位置（親の中の baseY）
     _c.set(s.position.x, t.baseY, s.position.z).applyMatrix4(parent.matrixWorld);
-    const hw = (s.scale.x * _s.x) / 2, hh = (s.scale.y * _s.y) / 2;
-    const ctr = _p.copy(_c).project(camera);
-    const cx = ctr.x, cy = ctr.y;
-    if (ctr.z > 1 || ctr.z < -1) continue;
-    const r = _p.copy(_c).addScaledVector(_right, hw).project(camera).x - cx;
-    const top = _p.copy(_c).addScaledVector(_up, hh).project(camera).y - cy;
-    // 1m 上げると画面でどれだけ上がるか（親の大きさも入れる）
-    const perM = _p.copy(_c).addScaledVector(_up, 1).project(camera).y - cy;
-    scratch.push({ t, cx, cy, hw: Math.abs(r), hh: Math.abs(top), perM: Math.max(1e-6, Math.abs(perM)), scaleY: _s.y || 1, target: 0 });
+    const scaleY = _s.y || 1;
+    const r = rectOf(_c, (s.scale.x * _s.x) / 2, (s.scale.y * scaleY) / 2, camera);
+    if (!r) continue;
+    // 名札をワールドの上（+Y）へ 1m 上げると、画面でどれだけ上がるか（カメラは見下ろしなので、カメラの上より少ない）
+    _p.copy(_c); _p.y += 1;
+    const perM = Math.max(1e-6, Math.abs(_p.project(camera).y - r.cy));
+    tags.push({ t, ...r, perM, scaleY, y: r.cy, at: _c.clone() });
   }
-  // 画面の下（手前）から順に
-  scratch.sort((a, b) => a.cy - b.cy);
-  const placed = [];
+  tags.sort((a, b) => a.cy - b.cy);
   const PAD = 0.12; // 名札の高さに対するすき間
-  for (const e of scratch) {
+  const placed = blocks.slice();
+  for (const e of tags) {
     let y = e.cy;
-    for (let guard = 0; guard < 24; guard++) {
+    for (let guard = 0; guard < 40; guard++) {
       let hit = null;
       for (const p of placed) {
-        if (Math.abs(p.cx - e.cx) < p.hw + e.hw && Math.abs(p.y - y) < (p.hh + e.hh) * (1 + PAD)) { hit = p; break; }
+        if (Math.abs(p.cx - e.cx) < p.hw + e.hw && Math.abs(p.cy - y) < (p.hh + e.hh) * (1 + PAD)) { hit = p; break; }
       }
       if (!hit) break;
-      y = hit.y + (hit.hh + e.hh) * (1 + PAD) + 1e-4;
+      y = hit.cy + (hit.hh + e.hh) * (1 + PAD) + 1e-4;
     }
-    placed.push({ cx: e.cx, y, hw: e.hw, hh: e.hh });
-    // 画面のずらしを、親の中の高さ（m）へ
-    e.target = (y - e.cy) / e.perM / e.scaleY;
+    e.y = y;
+    placed.push({ cx: e.cx, cy: y, hw: e.hw, hh: e.hh });
   }
-  for (const e of scratch) {
+  for (const e of tags) {
     const t = e.t;
-    t.shift = smooth >= 1 ? e.target : t.shift + (e.target - t.shift) * smooth;
-    if (Math.abs(t.shift - e.target) < 1e-4) t.shift = e.target;
+    // 画面のずらしを、ワールドの高さへ（遠近があるので、2回なおす）→ 親の中の高さ（m）へ
+    const dy = e.y - e.cy;
+    let w = dy / e.perM;
+    for (let k = 0; k < 2 && dy > 0; k++) {
+      _p.copy(e.at); _p.y += w;
+      const got = _p.project(camera).y - e.cy;
+      if (got > 1e-6) w *= dy / got;
+    }
+    const target = w / e.scaleY;
+    t.shift = smooth >= 1 ? target : t.shift + (target - t.shift) * smooth;
+    if (Math.abs(t.shift - target) < 1e-4) t.shift = target;
     t.sprite.position.y = t.baseY + t.shift;
   }
 }

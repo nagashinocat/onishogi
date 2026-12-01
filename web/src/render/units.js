@@ -265,27 +265,29 @@ export function createUnitViews(target, models, battle, viewTeam = 'red', dress 
       mark.renderOrder = 10;
       holder.add(mark);
     }
+    // 体力バー：提灯ざおの提灯・頭の飾りがあれば、その上（重ねない）
+    const barY = dressed && dressed.top !== null ? Math.max(top, (dressed.top + FEET) * MODEL_SCALE + 0.06 + BAR_H / 2) : top;
+    if (mark) mark.position.y += barY - top;
     const barBg = new THREE.Sprite(barBgMat);
     barBg.center.set(0, 0.5);
     barBg.scale.set(BAR_W + 0.06, BAR_H + 0.06, 1);
-    barBg.position.set(-(BAR_W + 0.06) / 2, top, 0);
+    barBg.position.set(-(BAR_W + 0.06) / 2, barY, 0);
     barBg.renderOrder = 10;
     const bar = new THREE.Sprite(barMats.hi);
     bar.center.set(0, 0.5);
     bar.scale.set(BAR_W, BAR_H, 1);
-    bar.position.set(-BAR_W / 2, top, 0);
+    bar.position.set(-BAR_W / 2, barY, 0);
     bar.renderOrder = 11;
     holder.add(barBg, bar);
     barBg.visible = bar.visible = own;
-    // 名札（自軍で、名前があって tagsOn のとき）：体力バー・冠・提灯ざおの提灯より上
+    // 名札（自軍で、名前があって tagsOn のとき）：体力バー・冠より上（体力バーは提灯より上）
     let tag = null;
     const name = dressed ? dress.names?.[u.slot] : '';
     if (dressed && dress.tagsOn && typeof name === 'string' && name.trim()) {
       tag = createNameTag(name, dress.looks?.[u.slot]?.tag ?? null);
       tag.sprite.scale.set(TAG_W, TAG_W * TAG_ASPECT, 1);
-      let below = top + (BAR_H + 0.06) / 2;
+      let below = barY + (BAR_H + 0.06) / 2;
       if (mark) below = Math.max(below, mark.position.y + mark.scale.y * 0.42);
-      if (dressed.top !== null) below = Math.max(below, (dressed.top + FEET) * MODEL_SCALE);
       tag.baseY = below + TAG_GAP + (TAG_W * TAG_ASPECT) / 2;
       tag.sprite.position.y = tag.baseY;
       holder.add(tag.sprite);
@@ -312,6 +314,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red', dress 
   }
 
   const tagged = [...views.values()].filter((v) => v.tag);
+  const tagScene = tagged.length ? [...views.values()].filter((v) => v.own) : []; // 名札と、名札がよける自軍の体力バー・冠・提灯
   let lastEventTick = -Infinity;
   const prevById = new Map();
   let lastNow = null;
@@ -543,7 +546,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red', dress 
         dropFade(v);
       }
     }
-    if (tagged.length) layoutTags(tagged, camera, dt === 0 ? 1 : 1 - Math.exp(-dt * 10));
+    if (tagged.length) layoutTags(tagScene, camera, dt === 0 ? 1 : 1 - Math.exp(-dt * 10));
   }
 
   // 試合が終わったら、相手の体力バーと将の冠も出してよい

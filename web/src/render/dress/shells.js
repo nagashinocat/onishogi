@@ -3,16 +3,17 @@ import * as THREE from 'three';
 import { meshData } from './fit.js';
 import { canvasTex, clayMat, fabricNoise, soften, isRope, isSkin, isYellow, toon, popFont } from './common.js';
 
-// keep(i) が真の頂点だけでできた三角形を写して、法線の向きに offset だけふくらませた骨入りの殻を作る。
+// keep(i) の頂点だけでできた三角形を写して、法線の向きに offset だけふくらませた骨入りの殻を作る。
 // uvOf(i) → [u, v]、shadeOf(i) → 明るさ（縁を暗くして、なじませる）
 function buildShell(tpl, keep, uvOf, offset, material, shadeOf = null) {
   const d = meshData(tpl);
   const ok = new Uint8Array(d.n);
-  for (let i = 0; i < d.n; i++) ok[i] = keep(i) ? 1 : 0;
+  // keep(i)：0＝使わない、1＝使う、2＝ふちの外だが、使う頂点とつながる三角形なら使ってよい（布のふちは画像の透明で切る）
+  for (let i = 0; i < d.n; i++) ok[i] = Number(keep(i)) || 0;
   const tris = [];
   for (let t = 0; t < d.index.length; t += 3) {
     const a = d.index[t], b = d.index[t + 1], c = d.index[t + 2];
-    if (ok[a] && ok[b] && ok[c]) tris.push(a, b, c);
+    if (ok[a] && ok[b] && ok[c] && (ok[a] === 1 || ok[b] === 1 || ok[c] === 1)) tris.push(a, b, c);
   }
   // 縁（三角形1つだけが使う辺）の頂点。位置で見る（継ぎ目で複製された頂点は同じ位置）
   const keyOf = (i) => `${d.pos.getX(i).toFixed(4)},${d.pos.getY(i).toFixed(4)},${d.pos.getZ(i).toFixed(4)}`;
@@ -156,14 +157,22 @@ export function hachimakiShell(tpl, fit, color, accent) {
   const cx = fit.band.c[0], cz = fit.band.c[2];
   const angOf = (i) => Math.atan2(d.pos.getX(i) - cx, d.pos.getZ(i) - cz);
   const yAdj = (i) => d.pos.getY(i) - 0.04 * Math.cos(angOf(i)); // 前を少し上げる
+  // 髪の色合い（明るさをそろえた色）に近いか。赤鬼の桃色の髪の影は、肌の色と見分けにくいので先に見る
+  const lum = (c) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+  const ref = fit.hairColorS, lr = Math.max(0.02, lum(ref));
+  const hairLike = (r, g, b) => {
+    const l = Math.max(0.02, lum([r, g, b]));
+    return Math.hypot(r / l - ref[0] / lr, g / l - ref[1] / lr, b / l - ref[2] / lr) < 0.35;
+  };
   const keep = (i) => {
     const y = yAdj(i);
-    if (y < Y0 || y > Y1) return false;
-    if (d.bw[i * 5 + 2] < 0.5) return false; // 頭の骨の髪（角・肌・武器は外す）
+    if (y < Y0 - 0.08 || y > Y1 + 0.08) return 0;
+    if (d.bw[i * 5 + 2] < 0.5) return 0; // 頭の骨の髪（角・肌・武器は外す）
     const r = d.col[i * 3], g = d.col[i * 3 + 1], b = d.col[i * 3 + 2];
-    return !isYellow(r, g, b) && !isSkin(team, r, g, b);
+    if (isYellow(r, g, b) || !(hairLike(r, g, b) || !isSkin(team, r, g, b))) return 0;
+    return y < Y0 || y > Y1 ? 2 : 1; // もこもこの段差で帯が切れないよう、ふちの外の頂点も三角形ごと使う
   };
-  const uvOf = (i) => [((angOf(i) / (2 * Math.PI)) + 0.5 + 1) % 1, (yAdj(i) - Y0) / (Y1 - Y0)];
+  const uvOf = (i) => [((angOf(i) / (2 * Math.PI)) + 0.5 + 1) % 1, Math.max(-0.02, Math.min(1.02, (yAdj(i) - Y0) / (Y1 - Y0)))];
   const W = 1024, H = 64;
   const base = soften(color, 0.1);
   const tex = canvasTex(W, H, (c) => {

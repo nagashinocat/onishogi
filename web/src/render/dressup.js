@@ -1,7 +1,7 @@
 // 着せかえ（福引の景品）の3D：見本（docs/design/dressup/dressup.spike.js v2/v4）を本物にしたもの。
 // 戦場（units.js）・作戦画面の着せかえ・福引の当たり画面・図鑑の3D小窓が、みなこの applyDress と createNameTag を使う。
 //  dressFit(tpl)                      … モデルから置き場所を読む（tpl ごとに1回）
-//  applyDress(inst, tpl, looks, opts) … 景品を着せる → { update(t), dispose(), top }
+//  applyDress(inst, tpl, looks, opts) … 景品を着せる → { update(t), dispose(), top, lanterns }
 //  createDressCache()                 … 同じ景品の形・画像を、何体かで使い回す置き場（戦闘ごとに1つ。最後に dispose）
 //  createNameTag(name, tagStyle)      … 名札のスプライト
 //  layoutTags(views, camera, smooth)  … 名札が画面の上で重ならないようにずらす
@@ -111,6 +111,7 @@ export function applyDress(inst, tpl, looks, opts = {}) {
   const original = inst.mesh.material;
   const attached = [];
   const hangers = [];
+  const lanterns = []; // 背中の提灯ざおの提灯（名札がよける）{ pivot, r, len }
   let top = null;
   const pick = (slot) => {
     const p = prizeOf(looks?.[slot]);
@@ -130,6 +131,7 @@ export function applyDress(inst, tpl, looks, opts = {}) {
         obj.position.sub(rest[part.bone]);
         inst.bones[part.bone].add(obj);
         if (part.hang) hangers.push({ pivot: obj, tilt: part.obj.userData.tilt, amp: part.hang.amp, phase: part.hang.phase });
+        if (part.hang?.size) lanterns.push({ pivot: obj, ...part.hang.size });
       }
       attached.push(obj);
     }
@@ -160,10 +162,11 @@ export function applyDress(inst, tpl, looks, opts = {}) {
     for (const o of attached) o.removeFromParent();
     attached.length = 0;
     hangers.length = 0;
+    lanterns.length = 0;
     if (dressed !== original) inst.mesh.material = original;
     bin.dispose();
     if (own) own.dispose();
   }
 
-  return { update, dispose, top, material: dressed };
+  return { update, dispose, top, lanterns, material: dressed };
 }

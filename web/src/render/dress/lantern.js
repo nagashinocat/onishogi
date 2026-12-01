@@ -216,5 +216,5 @@ export function backPoleLantern(tpl, fit, look) {
   if (pts.length > 2) g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.012, 6), ropeMat));
   const lan = lantern(look.paper, look.crest, LR, LH, LC);
   lan.position.copy(tip);
-  return { parts: [{ bone: 'spine', obj: bake(g) }, { bone: 'spine', obj: lan, hang: { dir: new THREE.Vector3(0, -1, 0), amp: 0.05, phase: side } }], top: tip.y };
+  return { parts: [{ bone: 'spine', obj: bake(g) }, { bone: 'spine', obj: lan, hang: { dir: new THREE.Vector3(0, -1, 0), amp: 0.05, phase: side, size: { r: LR, len: lan.userData.length } } }], top: tip.y };
 }

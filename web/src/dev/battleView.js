@@ -8,11 +8,40 @@
 //  found … 見つけたことにするカード（kind:id をカンマ区切り）
 //  army=rich … 自分の軍を、陣形ボーナスがたくさん成立する並びにする（開戦エフェクトの確認用）
 //  stage=N … ステージ N の敵軍と台本で（自分は最初の軍）。team=blue なら同じ軍を点対称にして青から見る
+//  dress=all … 自軍の10体みんなに着せかえと名前（端末の保存は使わない・書かない。撮影とフレームの重さの比べ用）
+//  dress=none … 着せかえも名前もなし（くらべる元）。&tags=0 で名札だけ消す。省けば端末に保存した着せかえ
 import { showScreen } from '../router.js';
 import { forgetDiscovered, discover } from '../game/discovery.js';
 import { presetFormation } from '../../../src/sim/formations.js';
 import { STAGES } from '../game/stages.js';
 import { newArmy } from '../game/strategyModel.js';
+import { initialWardrobe } from '../game/wardrobe.js';
+
+// 10体みんな、ちがう着せかえ（戦場で見える髪・提灯ざお・頭の飾り・名札と、近くで見る物も）
+const DEMO_NAMES = ['ごん太', 'おにまる', 'もも', 'くすりん', 'あお吉', 'たて坊', 'ひゅん', 'ぷく', 'つの丸', 'しまじろう'];
+const HAIRS = ['hair-pink', null, 'hair-silver', 'hair-green', null, 'hair-purple', 'hair-gold', null, 'hair-pink', 'hair-silver'];
+const POLES = ['pole-red-oni', 'pole-white-sakura', 'pole-pink-sakura', 'pole-gold-oni'];
+const TOPS = [null, 'top-flower', null, 'top-ribbon', 'top-kasa', null, 'top-gold-flower', 'top-flower', null, 'top-ribbon'];
+const TAGS = [null, 'tag-urushi', 'tag-sakura', 'tag-gold'];
+const EXTRA = [
+  { happi: 'happi-blue', hachimaki: 'hachi-hinomaru' }, { mask: 'mask-fox', hip: 'hip-oni' }, { horn: 'horn-kouhaku', happi: 'happi-purple' },
+  { mask: 'mask-hyottoko', weapon: 'weapon-gold' }, { hachimaki: 'hachi-red', weapon: 'weapon-plum' }, { horn: 'horn-bell' },
+  { happi: 'happi-red', horn: 'horn-sakura' }, { mask: 'mask-gold-fox' }, { hachimaki: 'hachi-purple', hip: 'hip-sakura' }, { happi: 'happi-gold' },
+];
+function demoWardrobe(query) {
+  const st = initialWardrobe();
+  if (query.get('dress') === 'none') return st;
+  st.names = DEMO_NAMES.slice();
+  st.looks = DEMO_NAMES.map((_, i) => {
+    const l = { pole: POLES[i % POLES.length], ...EXTRA[i] };
+    if (HAIRS[i]) l.hair = HAIRS[i];
+    if (TOPS[i]) l.top = TOPS[i];
+    if (TAGS[i % 4]) l.tag = TAGS[i % 4];
+    return l;
+  });
+  st.tagsOn = query.get('tags') !== '0';
+  return st;
+}
 
 const potionsFor = (slots, strategist, kinds = {}) => slots.map((r, i) => (r === 'healer' && i !== strategist ? kinds[i] ?? 'heal' : null));
 
@@ -63,6 +92,7 @@ export function mount(query) {
     discover(k.slice(0, i), k.slice(i + 1));
   }
   const myTeam = query.get('team') === 'blue' ? 'blue' : 'red';
+  const wardrobe = query.get('dress') ? demoWardrobe(query) : undefined;
   const enemy = myTeam === 'red' ? 'blue' : 'red';
   const stage = query.get('stage') ? STAGES[Number(query.get('stage')) - 1] : null;
   if (stage) {
@@ -75,6 +105,7 @@ export function mount(query) {
       autoOrders: query.get('auto') ? [{ tick: 0, kind: 'move', ...(myTeam === 'red' ? { x: 10, y: 38 } : { x: 10, y: 2 }) }] : undefined,
       fastForward: Number(query.get('tick') || 0),
       paused: !!query.get('pause'),
+      wardrobe,
       onReady: ({ loop, scene }) => { window.__loop = loop; window.__scene = scene; window.__ready = true; },
     });
     return;
@@ -90,6 +121,7 @@ export function mount(query) {
     autoOrders: query.get('auto') ? (myTeam === 'red' ? MY_SCRIPT_RED : mirror(MY_SCRIPT_RED)) : undefined,
     fastForward: Number(query.get('tick') || 0),
     paused: !!query.get('pause'),
+    wardrobe,
     onReady: ({ loop, scene }) => { window.__loop = loop; window.__scene = scene; window.__ready = true; },
   });
 }

@@ -2,7 +2,8 @@
 // 計略は試合前に決めた場所で発動する（ボタンだけ。場所のタップはいらない）。自軍の持ち場で待つ鬼の足元に準備中の印、自軍の計略の置き場所の地面に計略のアイコン。
 // 相手の優先・号令・計略の場所は出さない（sim/visibility.js）。
 // 進行は 1秒に20刻みの固定刻み（requestAnimationFrame で時間をため、刻みのあいだを補間して描く）。
-// params: { setup, myTeam, cpu?, cpuScript?, stage?, challenge?, fastForward?, paused?, autoOrders?, onReady? }
+// params: { setup, myTeam, cpu?, cpuScript?, stage?, challenge?, fastForward?, paused?, autoOrders?, onReady?, wardrobe? }
+// wardrobe は開発・撮影用（ふだんは端末に保存した名前・着せかえを戦闘の始まりに1回読む）
 //   cpu       … { ordersAt(tick) } 相手の指示（シミュレーションの座標）
 //   cpuScript … cpu がないときの台本（{ tick, ...order } の配列）
 //   fastForward / paused / autoOrders / onReady … 開発・撮影用（autoOrders は自分の指示の台本）
@@ -35,6 +36,7 @@ import { ownSchemeMarks } from '../game/schemeMarks.js';
 import { sfx, eventSounds, skillSoundPlan, createSkillSoundClock } from '../audio/sfx.js';
 import { nextSpeed } from '../game/speed.js';
 import { music } from '../audio/music.js';
+import { loadWardrobe } from '../game/wardrobe.js';
 
 const STEP = 1 / TICKS_PER_SEC;
 const MAX_STEPS_PER_FRAME = 8; // 重い端末で遅れがたまり続けないように
@@ -312,6 +314,9 @@ export function mount(root, params = {}) {
   const pop = createDiscoveryPop(screen);
   // 開戦エフェクトに出すのは、開戦前に見つけてあったボーナスだけ（最初の刻みで見つかったものは「新発見！」で出る）
   const knownAtStart = knownSnapshot(isKnown);
+  // 自分の鬼の名前と着せかえ（見た目だけ。ステージ・挑戦状・試し合戦のどれでも、自軍の slot ごとに）
+  const wardrobe = params.wardrobe ?? loadWardrobe();
+  const dress = { looks: wardrobe.looks, names: wardrobe.names, tagsOn: wardrobe.tagsOn };
 
   let disposed = false;
   let raf = 0;
@@ -726,7 +731,7 @@ export function mount(root, params = {}) {
       showError('3Dを表示できませんでした');
       return;
     }
-    units = createUnitViews(sc, models, battle, myTeam);
+    units = createUnitViews(sc, models, battle, myTeam, dress);
     fx = createEffects(sc, myTeam);
     markers = createMarkers(sc, myTeam, battle.map);
     opening = createOpeningFx(sc, screen, myTeam);
