@@ -1,6 +1,6 @@
 // 体に沿う殻（モデルの頂点から作る）：法被・はちまき。見本 v2 の buildShell・happiShell・hachimakiShell。
 import * as THREE from 'three';
-import { meshData } from './fit.js';
+import { meshData, hachimakiCenter } from './fit.js';
 import { canvasTex, clayMat, fabricNoise, soften, isRope, isSkin, isYellow, toon, popFont } from './common.js';
 
 // keep(i) の頂点だけでできた三角形を写して、法線の向きに offset だけふくらませた骨入りの殻を作る。
@@ -150,11 +150,13 @@ export function happiShell(tpl, look) {
 }
 
 // はちまき：髪の頂点（はちまきの高さの帯）を写した布。もこもこに沿って食いこむ。おでこに日の丸（look.kind）
+// 布の u は中心から見た角度で、u = 0.5（真正面）が日の丸。中心の x は顔の真ん中（目の真ん中）にそろえる
+// （髪の帯の真ん中は、もこもこの片寄りで顔からずれる鬼がいて、日の丸が横へ寄って見えた）
 export function hachimakiShell(tpl, fit, color, accent) {
   const d = meshData(tpl);
   const team = tpl.key.split('-')[0];
   const Y0 = 0.37, Y1 = 0.55; // 少し広く取って、布のふちは画像の透明で切る（三角形のぎざぎざを出さない）
-  const cx = fit.band.c[0], cz = fit.band.c[2];
+  const [cx, cz] = hachimakiCenter(fit);
   const angOf = (i) => Math.atan2(d.pos.getX(i) - cx, d.pos.getZ(i) - cz);
   const yAdj = (i) => d.pos.getY(i) - 0.04 * Math.cos(angOf(i)); // 前を少し上げる
   // 髪の色合い（明るさをそろえた色）に近いか。赤鬼の桃色の髪の影は、肌の色と見分けにくいので先に見る
@@ -173,7 +175,15 @@ export function hachimakiShell(tpl, fit, color, accent) {
     return y < Y0 || y > Y1 ? 2 : 1; // もこもこの段差で帯が切れないよう、ふちの外の頂点も三角形ごと使う
   };
   const uvOf = (i) => [((angOf(i) / (2 * Math.PI)) + 0.5 + 1) % 1, Math.max(-0.02, Math.min(1.02, (yAdj(i) - Y0) / (Y1 - Y0)))];
+  // おでこでの中心からの遠さ（真正面あたりの帯の頂点）。日の丸が布の上で丸に見えるよう、横のちぢめ方をこれで決める
+  let front = 0, nf = 0;
+  for (let i = 0; i < d.n; i++) {
+    if (keep(i) !== 1 || Math.abs(angOf(i)) > 0.2) continue;
+    front += Math.hypot(d.pos.getX(i) - cx, d.pos.getZ(i) - cz); nf++;
+  }
+  front = nf ? front / nf + 0.02 : 0.5;
   const W = 1024, H = 64;
+  const sx = Math.min(1.2, Math.max(0.5, (W / (2 * Math.PI * front)) / (H / (Y1 - Y0))));
   const base = soften(color, 0.1);
   const tex = canvasTex(W, H, (c) => {
     fabricNoise(c, W, H, base);
@@ -181,8 +191,9 @@ export function hachimakiShell(tpl, fit, color, accent) {
     c.fillStyle = 'rgba(0,0,0,0.14)'; c.fillRect(0, H * 0.2, W, 3); c.fillRect(0, H * 0.78, W, 3);
     c.clearRect(0, 0, W, H * 0.2); c.clearRect(0, H * 0.8, W, H * 0.2);
     if (accent !== null) {
-      c.save(); c.translate(W * 0.5, H / 2); c.scale(0.65, 1);
-      c.fillStyle = soften(accent, 0.1); c.beginPath(); c.arc(0, 0, H * 0.36, 0, Math.PI * 2); c.fill();
+      // 布の帯（H の 0.2〜0.8）の幅いっぱいの大きさ（はみ出さない）
+      c.save(); c.translate(W * 0.5, H / 2); c.scale(sx, 1);
+      c.fillStyle = soften(accent, 0.1); c.beginPath(); c.arc(0, 0, H * 0.3, 0, Math.PI * 2); c.fill();
       c.restore();
     }
   });
@@ -190,7 +201,7 @@ export function hachimakiShell(tpl, fit, color, accent) {
   return buildShell(tpl, keep, uvOf, 0.02, clayMat(tex, { alphaTest: 0.5, side: THREE.DoubleSide }), () => 1);
 }
 
-// はちまきの後ろの結び目とひらひら（頭の骨につける。位置はモデルの座標）
+// はちまきの後ろの結び目とひらひら（頭の骨につける。位置はモデルの座標）。日の丸の真うしろ（顔の真ん中の x）に結ぶ
 export function hachimakiKnot(fit, color, accent) {
   const g = new THREE.Group();
   const mat = toon(color, { side: THREE.DoubleSide });
@@ -212,7 +223,8 @@ export function hachimakiKnot(fit, color, accent) {
     tail.add(tip);
     g.add(tail);
   }
-  g.position.set(fit.band.c[0], 0.46, fit.band.c[2]);
+  const [cx, cz] = hachimakiCenter(fit);
+  g.position.set(cx, 0.46, cz);
   g.rotation.x = -0.1;
   return g;
 }

@@ -12,37 +12,47 @@ function skinnedMeshOf(tpl) {
   return mesh;
 }
 
+// 色の画像の画素（読めなければ null）：{ px, w, h, flipY }
+function texturePixels(map) {
+  const img = map && map.image;
+  if (!img) return null;
+  try {
+    const w = img.width, h = img.height;
+    if (!(w > 0 && h > 0)) return null;
+    if (img.data && ArrayBuffer.isView(img.data)) return { px: img.data, w, h, flipY: !!map.flipY }; // DataTexture
+    if (typeof document === 'undefined') return null;
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    const px = g.getImageData(0, 0, w, h).data;
+    return ArrayBuffer.isView(px) ? { px, w, h, flipY: !!map.flipY } : null;
+  } catch {
+    return null; // 別オリジンなどで読めない
+  }
+}
+
+// 画像の (u, v) の色（0..1）
+function texel(tex, u, v, out) {
+  u %= 1; v %= 1;
+  if (u < 0) u += 1;
+  if (v < 0) v += 1;
+  if (tex.flipY) v = 1 - v;
+  const k = (Math.min(tex.h - 1, Math.floor(v * tex.h)) * tex.w + Math.min(tex.w - 1, Math.floor(u * tex.w))) * 4;
+  out[0] = tex.px[k] / 255; out[1] = tex.px[k + 1] / 255; out[2] = tex.px[k + 2] / 255;
+  return out;
+}
+
 // 頂点ごとの色（0..1、画像の値）。色の画像が読めればそれ、なければ頂点色（代わりの形）、それもなければ灰色
-function vertexColors(geo, map) {
+function vertexColors(geo, tex) {
   const n = geo.attributes.position.count;
   const out = new Float32Array(n * 3).fill(0.5);
   const uv = geo.attributes.uv;
-  const img = map && map.image;
-  let px = null, w = 0, h = 0;
-  if (img && uv) {
-    try {
-      w = img.width; h = img.height;
-      if (img.data && ArrayBuffer.isView(img.data)) px = img.data; // DataTexture
-      else if (typeof document !== 'undefined') {
-        const c = document.createElement('canvas');
-        c.width = w; c.height = h;
-        const g = c.getContext('2d', { willReadFrequently: true });
-        g.drawImage(img, 0, 0);
-        const d = g.getImageData(0, 0, w, h).data;
-        if (ArrayBuffer.isView(d)) px = d;
-      }
-    } catch {
-      px = null; // 別オリジンなどで読めない
-    }
-  }
-  if (px && w > 0 && h > 0) {
+  if (tex && uv) {
+    const c = [0, 0, 0];
     for (let i = 0; i < n; i++) {
-      let u = uv.getX(i) % 1, v = uv.getY(i) % 1;
-      if (u < 0) u += 1;
-      if (v < 0) v += 1;
-      if (map.flipY) v = 1 - v;
-      const k = (Math.min(h - 1, Math.floor(v * h)) * w + Math.min(w - 1, Math.floor(u * w))) * 4;
-      out[i * 3] = px[k] / 255; out[i * 3 + 1] = px[k + 1] / 255; out[i * 3 + 2] = px[k + 2] / 255;
+      texel(tex, uv.getX(i), uv.getY(i), c);
+      out[i * 3] = c[0]; out[i * 3 + 1] = c[1]; out[i * 3 + 2] = c[2];
     }
     return out;
   }
@@ -65,13 +75,59 @@ export function meshData(tpl) {
   const geo = mesh.geometry, pos = geo.attributes.position, nor = geo.attributes.normal;
   const si = geo.attributes.skinIndex, sw = geo.attributes.skinWeight;
   const n = pos.count;
-  const col = vertexColors(geo, tpl.material?.map);
+  const tex = texturePixels(tpl.material?.map);
+  const col = vertexColors(geo, tex);
   const bw = new Float32Array(n * 5);
   for (let i = 0; i < n; i++) for (let j = 0; j < 4; j++) bw[i * 5 + si.getComponent(i, j)] += sw.getComponent(i, j);
   const index = geo.index ? geo.index.array : Uint32Array.from({ length: n }, (_, i) => i);
-  const d = { mesh, geo, pos, nor, si, sw, col, bw, n, index };
+  const d = { mesh, geo, pos, nor, si, sw, col, bw, n, index, tex };
   meshCache.set(tpl, d);
   return d;
+}
+
+// 目（顔の黒い点）の左右の真ん中の x。pts は黒い画素の [x, y]（モデルの座標）。
+// 目の高さ（y の中ほど）から外れた点（弓の弦・口の影など）は捨て、両はしの 3% も捨てて、左右のはしの真ん中を取る。
+// 両目が同じ大きさなら、点の数がかたよっても真ん中は動かない。足りなければ null
+export function eyeMidX(pts, { band = 0.05, trim = 0.03, min = 20 } = {}) {
+  if (pts.length < min) return null;
+  const ys = pts.map((p) => p[1]).sort((a, b) => a - b);
+  const my = ys[Math.floor(ys.length / 2)];
+  const xs = pts.filter((p) => Math.abs(p[1] - my) < band).map((p) => p[0]).sort((a, b) => a - b);
+  if (xs.length < min) return null;
+  const q = (f) => xs[Math.round(f * (xs.length - 1))];
+  return (q(trim) + q(1 - trim)) / 2;
+}
+
+// 顔の真ん中の x（目の真ん中）。頭の骨の、前を向いた三角形の中を色の画像で細かく見て、黒い点を集める
+// （目は小さいので、頂点の色だけでは拾いきれない）。色の画像が読めなければ null
+function faceCenterX(d) {
+  if (!d.tex) return null;
+  const uv = d.geo.attributes.uv;
+  if (!uv) return null;
+  const S = 6, c = [0, 0, 0], pts = [];
+  for (let t = 0; t < d.index.length; t += 3) {
+    const a = d.index[t], b = d.index[t + 1], e = d.index[t + 2];
+    if (d.bw[a * 5 + 2] < 0.5 || d.bw[b * 5 + 2] < 0.5 || d.bw[e * 5 + 2] < 0.5) continue;
+    if (d.nor.getZ(a) + d.nor.getZ(b) + d.nor.getZ(e) < 0.6) continue; // 前を向いた面だけ
+    const ids = [a, b, e];
+    if (ids.some((i) => d.pos.getZ(i) < 0.15 || d.pos.getY(i) < -0.1 || d.pos.getY(i) > 0.36)) continue;
+    for (let p = 0; p <= S; p++) for (let q = 0; q <= S - p; q++) {
+      const w = [p / S, q / S, (S - p - q) / S];
+      let u = 0, v = 0, x = 0, y = 0;
+      for (let k = 0; k < 3; k++) { u += w[k] * uv.getX(ids[k]); v += w[k] * uv.getY(ids[k]); x += w[k] * d.pos.getX(ids[k]); y += w[k] * d.pos.getY(ids[k]); }
+      texel(d.tex, u, v, c);
+      if (Math.max(c[0], c[1], c[2]) < 0.27) pts.push([x, y]);
+    }
+  }
+  return eyeMidX(pts);
+}
+
+// はちまきの中心（上から見た位置）。おでこの日の丸がちょうど顔の真ん中に来るよう、x は顔の真ん中（目の真ん中）、
+// z は髪の帯の真ん中。顔がわからなければ髪の帯の真ん中
+export function hachimakiCenter(fit) {
+  const ok = Number.isFinite(fit.faceX) && Math.abs(fit.faceX - fit.band.c[0]) < 0.35; // 遠すぎるのは見まちがい
+  const x = ok ? fit.faceX : fit.band.c[0];
+  return [x, fit.band.c[2]];
 }
 
 const acc = () => ({ min: [9, 9, 9], max: [-9, -9, -9], s: [0, 0, 0], n: 0 });
@@ -175,7 +231,7 @@ export function dressFit(tpl) {
   const fit = {
     horns: [horn(hornA, lowA, -0.22), horn(hornB, lowB, 0.22)], hornPts,
     hairColor: [lin.r, lin.g, lin.b], hairColorS: ref,
-    band: bandFit, sideX: side.n ? side.max[0] : 0.4,
+    band: bandFit, faceX: faceCenterX(d), sideX: side.n ? side.max[0] : 0.4,
     rope, reach, beltAt, backZ, hairBackZ, hairTop, hairMinX, hairMaxX, cz,
   };
   fitCache.set(tpl, fit);
