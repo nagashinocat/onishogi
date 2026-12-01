@@ -9,6 +9,8 @@
 // 計略はカード：見つけた計略だけ選べる。見つけていない計略は裏向き（？？？とヒント）で押せない。
 // 陣形ボーナスは見つけたものだけ名前を出す（見つけていなくても効果は出る）。
 // 陣形の型（18章）：自分で並べた陣形のとき、そろっている型をカードで出し、1つをタップで選ぶ（もう一度で外す）。あと1体の型は薄く
+// 名前・着せかえ：自分の軍の鬼だけ（この画面はいつも自分の軍を作る：ステージ・挑戦状を受ける・挑戦状を作る。相手の軍はここでは編集しない）。
+//   slot 番号につき、端末の中だけに保存する（Army・作戦コードには入れない）。鬼の設定の「名前」と「着せかえ」、駒の下に名前。
 // 「出陣」で showScreen('battle', { setup, myTeam, cpu, cpuScript, stage, challenge })。
 import '../ui/festival.css';
 import '../ui/strategy.css';
@@ -35,6 +37,9 @@ import { SCHEMES } from '../../../src/sim/schemes.js';
 import { ROLES } from '../../../src/sim/constants.js';
 import { el } from '../ui/dom.js';
 import { mountPetals } from '../ui/petals.js';
+import { loadWardrobe, saveWardrobe, setName } from '../game/wardrobe.js';
+import { typeName } from '../game/dressModel.js';
+import { openDressSheet } from '../ui/dressSheet.js';
 
 const ROLE_GLYPH = { melee: '近', balance: '盾', ranged: '弓', healer: '薬' };
 const POTION_IDS = ['heal', 'poison', 'bomb'];
@@ -72,6 +77,10 @@ export function mount(root, params = {}) {
   const keptType = typeof army.formationType === 'string' && qualifyingFormationTypes(army).includes(army.formationType) ? army.formationType : null;
   if (keptType !== army.formationType) army = { ...army, formationType: keptType };
   let sheetSlot = null; // 下から出る設定の対象
+  let ward = loadWardrobe(); // 名前・着せかえ（端末の中だけ）
+  let wardDirty = false; // 名前を打っている途中の変更が、まだ保存されていないか
+  let dress = null; // 開いている着せかえの画面
+  const flushWard = () => { if (wardDirty) { wardDirty = false; saveWardrobe(ward); } };
   let assignId = null; // 計略の割り振り中の計略 id
   let placeId = null; // 場所を決めている計略 id（地図のシートが開く）
   let shownType = army.formationType ?? null; // 前に描いたときの型（並べかえで外れたことを知らせる）
@@ -120,9 +129,10 @@ export function mount(root, params = {}) {
     const potion = el('span', 'st-potion');
     const tag = el('span', 'st-tag');
     const stance = el('span', 'st-stance');
-    p.append(glyph, mark, potion, tag, stance);
+    const pname = el('span', 'st-pname'); // 鬼の名前（あるときだけ。textContent で入れる）
+    p.append(glyph, mark, potion, tag, stance, pname);
     area.appendChild(p);
-    pieces.push({ p, glyph, mark, potion, tag, stance });
+    pieces.push({ p, glyph, mark, potion, tag, stance, pname });
   }
   // 自動の駒の前後の境目（薄い線）。前は敵兵優先、後ろは味方守り優先
   const boundary = el('div', 'st-boundary');
@@ -294,7 +304,7 @@ export function mount(root, params = {}) {
     const cur = assignId ? army.schemes.find((s) => s.id === assignId) : null;
     const lit = new Set();
     for (const fb of knownBonuses(sum)) if (!fb.id.startsWith('preset:')) for (const i of fb.slots) lit.add(i);
-    pieces.forEach(({ p, glyph, mark, potion, tag, stance }, i) => {
+    pieces.forEach(({ p, glyph, mark, potion, tag, stance, pname }, i) => {
       const role = army.slots[i];
       p.className = `st-piece role-${role}`;
       if (drag && drag.slot === i) p.classList.add('dragging');
@@ -331,7 +341,10 @@ export function mount(root, params = {}) {
       const st = stanceOf(army, i);
       stance.innerHTML = isStr ? '' : STANCE_ICONS[st.stance] ?? '';
       stance.className = `st-stance${st.auto ? ' auto' : ''}`;
-      p.setAttribute('aria-label', `${roleName(role)}${isGen ? '（将）' : ''}${isStr ? '（軍師）' : ''}`);
+      pname.textContent = ward.names[i] ?? '';
+      p.classList.toggle('named', !!ward.names[i]);
+      p.style.zIndex = ward.names[i] ? String(30 - i) : ''; // 名前は下に出るので、前の（上の）駒ほど前に
+      p.setAttribute('aria-label', `${ward.names[i] ? `${ward.names[i]}、` : ''}${roleName(role)}${isGen ? '（将）' : ''}${isStr ? '（軍師）' : ''}`);
     });
     placePieces();
     // 境目は、自動の駒があるときだけ
@@ -506,6 +519,50 @@ export function mount(root, params = {}) {
     top.append(t, close);
     sheet.append(top);
 
+    // 名前（6文字まで）と着せかえ。名前は slot 番号につくので、役職を変えても残る
+    const nameBox = el('div', 'st-sheet-row st-oname-row');
+    nameBox.append(el('div', 'st-sheet-label', '名前（6文字まで）'));
+    const nameLine = el('div', 'st-oname-line');
+    const nameIn = el('input', 'st-oname-input');
+    nameIn.type = 'text';
+    nameIn.value = ward.names[i] ?? '';
+    nameIn.placeholder = `${roleName(role)}の鬼`;
+    nameIn.autocomplete = 'off';
+    nameIn.setAttribute('aria-label', '鬼の名前');
+    nameIn.enterKeyHint = 'done';
+    const applyName = () => {
+      const r = typeName(nameIn.value, nameIn.selectionStart ?? nameIn.value.length);
+      if (r.value !== nameIn.value) {
+        nameIn.value = r.value;
+        nameIn.setSelectionRange(r.caret, r.caret);
+      }
+      ward = setName(ward, i, r.value);
+      wardDirty = true;
+      pieces.forEach(({ p, pname }, k) => { pname.textContent = ward.names[k] ?? ''; p.classList.toggle('named', !!ward.names[k]); p.style.zIndex = ward.names[k] ? String(30 - k) : ''; });
+    };
+    let composing = false;
+    nameIn.addEventListener('compositionstart', () => { composing = true; });
+    nameIn.addEventListener('compositionend', () => { composing = false; applyName(); });
+    nameIn.addEventListener('input', () => { if (!composing) applyName(); });
+    nameIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') nameIn.blur(); });
+    nameIn.addEventListener('blur', () => { nameIn.value = ward.names[i] ?? ''; flushWard(); });
+    const dressBtn = el('button', 'st-dress-btn', '着せかえ');
+    dressBtn.type = 'button';
+    dressBtn.addEventListener('click', () => {
+      flushWard();
+      if (dress) return;
+      dress = openDressSheet(screen, {
+        slotIndex: i,
+        role,
+        team: myTeam,
+        potion: role === 'healer' && !isStr ? army.potions[i] : null, // 薬師は薬の色の瓶
+        onClose: () => { dress = null; if (!gone) { ward = loadWardrobe(); render(); } },
+      });
+    });
+    nameLine.append(nameIn, dressBtn);
+    nameBox.append(nameLine);
+    sheet.append(nameBox);
+
     const row = (label, buttons) => {
       const r = el('div', 'st-sheet-row');
       r.append(el('div', 'st-sheet-label', label));
@@ -604,6 +661,7 @@ export function mount(root, params = {}) {
   }
 
   function render() {
+    flushWard();
     if (mounted) checkDiscovery();
     const sum = summary(army, map.id);
     renderPieces(sum);
@@ -631,6 +689,8 @@ export function mount(root, params = {}) {
 
   return () => {
     gone = true;
+    flushWard();
+    dress?.close();
     clearTimeout(mountTimer);
     ro.disconnect();
     pop.dispose();

@@ -1,0 +1,62 @@
+/* 着せかえの画面（ui/dressSheet.js）。作戦画面の下から出る和紙のシート。festival.css の変数を使う */
+.ds-backdrop { position: absolute; inset: 0; z-index: 30; background: #2e140a99; opacity: 0; transition: opacity 0.2s; }
+.ds-backdrop.open { opacity: 1; }
+.ds-sheet {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 31; height: min(92%, 760px);
+  transform: translateY(105%); transition: transform 0.22s ease-out;
+  display: flex; flex-direction: column; gap: 8px; min-height: 0;
+  padding: 10px 12px max(12px, env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, #fffaf0, var(--fs-washi) 30%, var(--fs-washi-deep));
+  color: var(--fs-brown); border-top: 6px solid var(--fs-wood); border-radius: 14px 14px 0 0;
+  box-shadow: 0 -2px 0 var(--fs-brown), inset 0 2px 0 var(--fs-gold-deep), 0 -6px 20px #2e140a66;
+}
+.ds-sheet.open { transform: none; }
+.ds-top { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ds-title { min-width: 0; display: flex; align-items: baseline; gap: 8px; }
+.ds-title-main { font-size: 19px; font-family: var(--pop-font); color: var(--fs-red-deep); white-space: nowrap; }
+.ds-title-sub { font-size: 13px; font-weight: 900; color: var(--fs-wood); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ds-close {
+  flex: none; min-width: 72px; min-height: 44px; font-size: 15px; font-weight: 900; font-family: inherit; color: var(--fs-brown);
+  background: linear-gradient(#fff7e0, var(--fs-washi-deep)); border: 2.5px solid var(--fs-brown); border-radius: 10px; box-shadow: 0 2px 0 var(--fs-brown-deep);
+}
+.ds-stage {
+  flex: 1 1 0; min-height: 150px; position: relative; overflow: hidden; border-radius: 12px;
+  background: linear-gradient(180deg, #8a5aa8, #e391b8 70%, #ffd3e2); box-shadow: inset 0 0 0 2px var(--fs-brown), inset 0 0 0 4px var(--fs-gold-light);
+}
+.ds-tabs { flex: none; display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.ds-tab {
+  min-height: 44px; padding: 2px 1px; font-family: inherit; color: var(--fs-brown); line-height: 1.15;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  background: linear-gradient(#fffdf6, #fbf0d8); border: 2px solid var(--fs-wood); border-radius: 8px; box-shadow: 0 2px 0 var(--fs-brown-deep);
+}
+.ds-tab-name { font-size: 11.5px; font-weight: 900; white-space: nowrap; }
+.ds-tab-count { font-size: 10px; font-weight: 800; opacity: 0.7; }
+.ds-tab-count.worn::before { content: '● '; color: var(--fs-red); }
+.ds-tab.on { background: linear-gradient(180deg, var(--fs-red-light), var(--fs-red) 45%, var(--fs-red-deep)); color: var(--fs-washi); border-color: var(--fs-brown); box-shadow: inset 0 0 0 1.5px var(--fs-gold), 0 2px 0 var(--fs-brown-deep); }
+.ds-tab.on .ds-tab-count.worn::before { color: var(--fs-gold-light); }
+.ds-foot { flex: none; display: flex; flex-direction: column; gap: 6px; }
+.ds-prizes { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; min-height: 72px; }
+.ds-prize {
+  min-height: 72px; padding: 4px 1px 3px; font-family: inherit; color: var(--fs-brown);
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px;
+  background: #fffdf6; border: 2px solid var(--fs-wood-light); border-radius: 8px; box-shadow: 0 2px 0 var(--fs-brown-deep);
+}
+.ds-prize.worn { border-color: var(--fs-gold-deep); background: linear-gradient(#fff6d0, #ffe9a0); box-shadow: 0 0 0 2px var(--fs-gold), 0 2px 0 var(--fs-brown-deep); }
+.ds-prize:disabled { background: #e6dccb; box-shadow: none; border-style: dashed; opacity: 1; }
+.ds-ball {
+  --ball: #f6efe4; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 35% 30%, #fff9, transparent 45%), var(--ball); border: 3px solid var(--ring, #cfc5b4); box-shadow: 0 1px 0 #0003;
+}
+.ds-ball.gold { background: radial-gradient(circle at 35% 30%, #fff9, transparent 45%), linear-gradient(135deg, #ffe08a, #f5b623 55%, #b9781a); }
+.rare-white { --ring: #e9e2d2; }
+.rare-blue { --ring: #4a8fe0; }
+.rare-red { --ring: #e0353b; }
+.rare-gold { --ring: #f5b623; }
+.ds-prize.locked .ds-ball { --ball: #bdb3a2; --ring: #9a8f7e; }
+.ds-q { font-size: 17px; font-weight: 900; color: #6a5f50; }
+.ds-prize-name { font-size: 10.5px; font-weight: 800; line-height: 1.15; text-align: center; white-space: nowrap; }
+.ds-off {
+  min-height: 44px; font-size: 15px; font-weight: 900; font-family: inherit; color: var(--fs-brown);
+  background: linear-gradient(#fff7e0, var(--fs-washi-deep)); border: 2.5px solid var(--fs-brown); border-radius: 10px; box-shadow: 0 2px 0 var(--fs-brown-deep);
+}
+.ds-off:disabled { opacity: 0.5; box-shadow: none; }

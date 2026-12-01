@@ -295,3 +295,23 @@
 .st-type-tip { margin-top: 4px; font-size: 11px; font-weight: 800; color: var(--fs-red); }
 @media (prefers-reduced-motion: reduce) { .strategy-screen button.st-type.on { animation: none; } }
 .st-type-lost { margin: -2px 0 4px; font-size: 11px; font-weight: 800; color: var(--fs-red-deep); }
+
+/* ---- 名前と着せかえ（鬼の設定の上、駒の下の名前） ---- */
+.st-pname {
+  position: absolute; left: 50%; top: calc(100% + 1px); transform: translateX(-50%); max-width: 7em; pointer-events: none;
+  font-size: 9.5px; font-weight: 900; line-height: 1.1; white-space: nowrap; color: var(--fs-brown); padding: 0 3px; border-radius: 4px;
+  background: #fdf3dce6; box-shadow: 0 0 0 1px #4a241260;
+}
+.st-pname:empty { display: none; }
+.st-oname-line { display: flex; gap: 8px; }
+.st-oname-input {
+  flex: 1 1 0; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 0 10px; font-size: 16px; font-weight: 800; font-family: inherit; color: var(--fs-brown);
+  background: #fffdf6; border: 2.5px solid var(--fs-wood); border-radius: 10px; box-shadow: inset 0 1px 3px #4a241233;
+}
+.st-oname-input::placeholder { color: #4a241255; font-weight: 700; }
+.st-oname-input:focus { outline: none; border-color: var(--fs-red); box-shadow: 0 0 0 2px var(--fs-gold-light); }
+.st-dress-btn {
+  flex: none; min-width: 96px; min-height: 44px; font-size: 15px; font-weight: 900; font-family: inherit; color: var(--fs-washi);
+  background: linear-gradient(180deg, var(--fs-dusk-2), #5e3a7e); border: 2.5px solid var(--fs-brown); border-radius: 10px;
+  box-shadow: inset 0 0 0 1.5px var(--fs-gold), 0 2px 0 var(--fs-brown-deep); text-shadow: 0 1px 0 var(--fs-brown);
+}

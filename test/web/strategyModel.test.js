@@ -387,3 +387,25 @@ test('陣形の型：条件を満たさなくなったら外れる（役職・�
   // 決まった陣形に戻すと、validateArmy は型なしで通る
   assert.equal(validateArmy(applyPreset(a, 'gyorin')).ok, true);
 });
+
+// 名前・着せかえは slot 番号につく。並べかえや役職変更で slot 番号がずれないこと
+test('moveSlot・applyPreset は slot ごとの役職を動かさない（名前の付く先が変わらない）', () => {
+  const a = newArmy();
+  const moved = moveSlot(a, 3, 2, 8);
+  assert.deepEqual(moved.slots, a.slots);
+  assert.equal(moved.general, a.general);
+  for (const id of Object.keys(FORMATION_PRESETS)) {
+    const p = applyPreset(a, id);
+    assert.deepEqual(p.slots, a.slots, id);
+    assert.equal(p.general, a.general, id);
+    assert.equal(p.slots.length, 10);
+  }
+});
+
+test('setRole は指定した slot の役職だけを変える', () => {
+  const a = newArmy();
+  const b = setRole(a, 0, 'ranged');
+  assert.equal(b.slots[0], 'ranged');
+  assert.deepEqual(b.slots.slice(1), a.slots.slice(1));
+  assert.equal(b.slots.length, 10);
+});
