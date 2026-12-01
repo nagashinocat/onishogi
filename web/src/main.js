@@ -33,6 +33,9 @@ if (import.meta.env.DEV && query.get('view') === 'scene') {
 } else if (import.meta.env.DEV && query.get('view') === 'dress') {
   // 開発用：着せかえの確認（&set=a|b|plain&back=1）
   import('./dev/dressView.js').then((m) => m.mount(document.getElementById('app'), query));
+} else if (import.meta.env.DEV && query.get('view') === 'oniStage') {
+  // 開発用：鬼を大きく見せる小窓の確認（&key=red-melee&looks=...&name=...）
+  import('./dev/oniStageView.js').then((m) => m.mount(document.getElementById('app'), query));
 } else if (import.meta.env.DEV && query.get('view') === 'fx') {
   // 開発用：エフェクトの確認
   import('./dev/fxView.js').then((m) => m.mount(document.getElementById('app'), query));

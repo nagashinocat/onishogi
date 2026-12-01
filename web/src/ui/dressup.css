@@ -1,0 +1,25 @@
+/* 鬼を大きく見せる小窓（ui/oniStage.js）。親の大きさいっぱいに広がる。高さは親が決める（min-height 180px） */
+.os-stage {
+  position: relative; width: 100%; height: 100%; min-height: 180px;
+  display: flex; align-items: center; justify-content: center;
+  overflow: hidden; border-radius: 16px;
+  background: radial-gradient(ellipse at 50% 85%, #ffd9b0 0%, #f6b7a4 45%, #d98a9a 100%);
+}
+.os-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.os-canvas.turn { touch-action: pan-y; cursor: grab; }
+.os-canvas.turn:active { cursor: grabbing; }
+
+/* 3D が使えないときの、役職の字の丸い駒（作戦画面の .st-piece と同じ色・字） */
+.os-piece {
+  --team: #e8333b; --role: #ff9a76;
+  width: 96px; height: 96px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--role); border: 6px solid var(--team); color: #fff;
+  box-shadow: 0 4px 6px #0003;
+}
+.os-piece.os-team-blue { --team: #3f86ef; }
+.os-piece.os-role-melee { --role: #ff9a76; }
+.os-piece.os-role-balance { --role: #f0b93a; }
+.os-piece.os-role-ranged { --role: #4cc38a; }
+.os-piece.os-role-healer { --role: #b48cf2; }
+.os-piece-glyph { font-size: 48px; font-weight: 900; text-shadow: 0 1px 0 #0004; pointer-events: none; }
