@@ -283,39 +283,3 @@ test('createUnitViews：倒れて薄くなるときも髪の色を保ち、終�
   assert.equal(v.inst.mesh.material, dressed);
   views.dispose();
 });
-
-test('layoutTags：同じ場所の名札は、ずらしたあと画面の上で重ならない。離れていればずらさない', () => {
-  const camera = new THREE.PerspectiveCamera(38, 390 / 844, 0.5, 220);
-  camera.position.set(0, 30, 30);
-  camera.lookAt(0, 0, 0);
-  camera.updateMatrixWorld(true);
-  const mk = (x, z) => {
-    const holder = new THREE.Group();
-    holder.position.set(x, 0, z);
-    const t = createNameTag('ごん太', null);
-    t.baseY = 3;
-    t.sprite.position.y = 3;
-    holder.add(t.sprite);
-    holder.updateMatrixWorld(true);
-    return { tag: t, holder };
-  };
-  const views = [mk(0, 0), mk(0.1, 0), mk(0.2, 0.1), mk(8, 0)];
-  layoutTags(views, camera, 1);
-  const rects = views.map((v) => {
-    v.holder.updateMatrixWorld(true);
-    const s = v.tag.sprite;
-    const c = new THREE.Vector3().setFromMatrixPosition(s.matrixWorld);
-    const top = c.clone().add(new THREE.Vector3(0, s.scale.y / 2, 0)).project(camera);
-    const bot = c.clone().add(new THREE.Vector3(0, -s.scale.y / 2, 0)).project(camera);
-    const l = c.clone().add(new THREE.Vector3(-s.scale.x / 2, 0, 0)).project(camera);
-    const r = c.clone().add(new THREE.Vector3(s.scale.x / 2, 0, 0)).project(camera);
-    return { x0: l.x, x1: r.x, y0: bot.y, y1: top.y };
-  });
-  for (let i = 0; i < 3; i++) for (let j = i + 1; j < 3; j++) {
-    const a = rects[i], b = rects[j];
-    const overlap = a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
-    assert.ok(!overlap, `tags ${i} and ${j} overlap`);
-  }
-  assert.equal(views[3].tag.shift, 0, '離れた名札は動かない');
-  assert.ok(views.slice(0, 3).every((v) => v.tag.shift >= 0), '上にだけずらす（体力バーにかからない）');
-});

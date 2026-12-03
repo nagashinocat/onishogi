@@ -3,17 +3,17 @@
 //  dressFit(tpl)                      … モデルから置き場所を読む（tpl ごとに1回）
 //  applyDress(inst, tpl, looks, opts) … 景品を着せる → { update(t), dispose(), top, lanterns }
 //  createDressCache()                 … 同じ景品の形・画像を、何体かで使い回す置き場（戦闘ごとに1つ。最後に dispose）
-//  createNameTag(name, tagStyle)      … 名札のスプライト
+//  createNameTag(name, tagStyle, opts) … 名札のスプライト（opts.compact：戦場の、字に合わせた細い札）
 //  layoutTags(views, camera, smooth)  … 名札が画面の上で重ならないようにずらす
 // 盾の紋の塗りかえはしない（盾はもとの紋のまま）。強さには一切関わらない
 import * as THREE from 'three';
 import { prizeOf } from '../game/wardrobe.js';
 import { createBin, bake } from './dress/common.js';
 import { dressFit } from './dress/fit.js';
-import { happiShell, hachimakiShell, hachimakiKnot } from './dress/shells.js';
+import { happiShell, happiFrame, happiTexture, hachimakiShell, hachimakiKnot, HAPPI_TOP, HAPPI_OPEN, HAPPI_CZ } from './dress/shells.js';
 import { sideMask, hornDeco, topDeco, plumStuds } from './dress/props.js';
 import { hipLantern, backPoleLantern } from './dress/lantern.js';
-import { hairMaterial, goldWeaponMaterial, cloneShaded } from './dress/materials.js';
+import { hairMaterial, goldWeaponMaterial, happiMaterial, cloneShaded } from './dress/materials.js';
 import { createNameTag, layoutTags, TAG_ASPECT } from './dress/tags.js';
 
 export { dressFit, createNameTag, layoutTags, TAG_ASPECT, cloneShaded };
@@ -75,7 +75,22 @@ function wrapHangers(proto) {
 export function createDressCache() {
   const bin = createBin();
   const protos = new Map();
+  const paints = new Map();
+  const maps = new Map();
   return {
+    // 戦場の塗りの法被（happiMaterial に渡す値）。布の画像は景品ごとに1つ（モデルが変わっても同じ）、裾の高さはモデルごと
+    happiPaint(tpl, prize) {
+      const key = `${tplId(tpl)}|${prize.id}`;
+      let p = paints.get(key);
+      if (!p) {
+        let map = maps.get(prize.id);
+        if (!map) { map = bin.item(happiTexture(prize.look, 512, 128)); maps.set(prize.id, map); }
+        const f = happiFrame(tpl);
+        p = { map, hem: f.hem, shR: f.shR, shL: f.shL, top: HAPPI_TOP, open: HAPPI_OPEN, cz: HAPPI_CZ, team: tpl.key.split('-')[0], gold: !!prize.look.gold };
+        paints.set(key, p);
+      }
+      return p;
+    },
     proto(tpl, prize) {
       const key = `${tplId(tpl)}|${prize.id}`;
       let p = protos.get(key);
@@ -89,6 +104,8 @@ export function createDressCache() {
     dispose() {
       bin.dispose();
       protos.clear();
+      paints.clear();
+      maps.clear();
     },
   };
 }
@@ -110,6 +127,7 @@ const _q = new THREE.Quaternion(), _sway = new THREE.Quaternion(), _e = new THRE
 // opts.cache：createDressCache() の置き場（何体かで形・画像を使い回す。そのときは置き場の dispose で捨てる）
 // opts.only：着せる置き場所の一覧（例 ['hair','pole','top','weapon']）。省くと全部。戦場は見える物だけ描くのに使う。
 //   only のとき 'weapon' は材質の塗りかえ（金）だけで、梅の紋の鋲（小物）は付けない
+// opts.paintHappi：法被を殻（形）にせず、体の材質に塗る（戦場用。描く回数が増えない。厚みとえりの立体はない）
 export function applyDress(inst, tpl, looks, opts = {}) {
   const own = opts.cache ? null : createDressCache();
   const cache = opts.cache ?? own;
@@ -127,7 +145,7 @@ export function applyDress(inst, tpl, looks, opts = {}) {
   const want = (slot) => !only || only.has(slot);
   const rest = boneRest(inst);
   for (const slot of ORDER) {
-    if (!want(slot) || (only && slot === 'weapon')) continue;
+    if (!want(slot) || (only && slot === 'weapon') || (slot === 'happi' && opts.paintHappi)) continue;
     const prize = pick(slot);
     if (!prize) continue;
     const proto = cache.proto(tpl, prize);
@@ -147,6 +165,9 @@ export function applyDress(inst, tpl, looks, opts = {}) {
     if (proto.top !== null) top = Math.max(top ?? -Infinity, proto.top);
   }
   const fit = dressFit(tpl);
+  // 材質の塗りかえの順：法被 → 髪 → 金の武器（どれも前の材質の塗りかえに足す）
+  const happi = opts.paintHappi && want('happi') ? pick('happi') : null;
+  if (happi) inst.mesh.material = bin.material(happiMaterial(inst.mesh.material, cache.happiPaint(tpl, happi)));
   const hair = want('hair') ? pick('hair') : null;
   if (hair) inst.mesh.material = bin.material(hairMaterial(inst.mesh.material, hair.look.color, fit.hairColor, tpl.cfg.hairMinY ?? 0));
   if (want('weapon') && pick('weapon')?.look.gold) inst.mesh.material = bin.material(goldWeaponMaterial(inst.mesh.material));

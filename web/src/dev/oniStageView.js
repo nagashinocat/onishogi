@@ -1,7 +1,7 @@
 // 開発用：鬼を大きく見せる小窓（ui/oniStage.js）の確認。
 //  index.html?view=oniStage&key=red-melee&looks=pole-red-oni,top-flower,hair-pink&name=ごん太&tag=tag-gold&potion=poison
 //  looks はカンマ区切りの景品 id（置き場所は景品から決まる）。cycle=1 … 全部の景品を2秒ごとに順に出す。
-//  w=360&h=520 … 小窓の大きさ。nogl=1 … 3D なしの駒を確かめる
+//  w=360&h=520 … 小窓の大きさ。nogl=1 … 3D なしの駒を確かめる。paint=1 … 法被を戦場と同じ塗りで（殻とくらべる）
 import { mountOniStage } from '../ui/oniStage.js';
 import { PRIZES, prizeOf } from '../game/wardrobe.js';
 
@@ -26,7 +26,7 @@ export function mount(root, query) {
   root.appendChild(box);
   const key = query.get('key') || 'red-melee';
   const looks = parseLooks(query.get('looks'));
-  const stage = mountOniStage(box, { key, looks, name: query.get('name') ?? '', tagStyle: query.get('tag') || null, potion: query.get('potion') || null });
+  const stage = mountOniStage(box, { key, looks, name: query.get('name') ?? '', tagStyle: query.get('tag') || null, potion: query.get('potion') || null, paintHappi: !!query.get('paint') });
   globalThis.__stage = stage;
   if (query.get('cycle')) {
     let i = 0;

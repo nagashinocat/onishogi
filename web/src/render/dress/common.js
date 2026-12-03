@@ -99,6 +99,8 @@ export function createBin() {
       return root;
     },
     material(m) { addMaterial(m); return m; },
+    // 画像・形など、dispose() を持つ物を1つ覚える
+    item(d) { items.add(d); return d; },
     dispose() {
       for (const d of items) d.dispose();
       items.clear();

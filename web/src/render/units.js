@@ -15,7 +15,8 @@ import {
   HIT_SECONDS, DEATH_SECONDS, SPECIAL_SECONDS, KNOCK_SECONDS, actionSeconds,
 } from './rig.js';
 import { POWER_IMPACT } from '../audio/sfx.js';
-import { applyDress, createDressCache, createNameTag, layoutTags, cloneShaded, TAG_ASPECT } from './dressup.js';
+import { applyDress, createDressCache, createNameTag, layoutTags, cloneShaded } from './dressup.js';
+import { POLE_TIP_ABOVE_HAIR } from './dress/lantern.js';
 
 // モデルの高さ 1.9 → 戦場で約 2.6 m（低めの視点で顔や武器が見えるよう大きめに描く）
 export const MODEL_SCALE = 1.35;
@@ -32,8 +33,12 @@ const IDLE_FACE_BLEND = 0.85; // 止まっているとき、カメラのほう�
 const FIGURE_H = 1.9 * MODEL_SCALE; // 大きさ1のときの頭のてっぺん（m）
 const BADGE = MODEL_SCALE / 0.72; // 体力バー・印・影の大きさ（もとの大きさ 0.72 との比、ゆるめに）
 const FEET = 0.95; // モデルの足の高さ（-0.95）を地面に合わせる
-const TAG_W = 1.0; // 戦場の名札の横の大きさ（m）。小さめ（大きいと重なって体力バーを隠す）
-const TAG_GAP = 0.08; // 名札と、その下の体力バー・冠・提灯とのすき間（m）
+const TAG_GAP = 0.04; // 名札と、その下の体力バー・冠とのすき間（m。画面の上のすき間は layoutTags が足す）
+const BAR_W = 0.9 * Math.sqrt(BADGE), BAR_H = 0.11 * Math.sqrt(BADGE);
+// 体力バーの高さ（大きさ1のときのワールドの m）：すべての鬼（自軍・相手、着せかえのあり・なし）で同じ。
+// いちばん高い着せかえ（背中の提灯ざおの先）の上に、すき間をあけて置く。冠・扇はその上、名札はさらに上
+export const BAR_Y = FIGURE_H + POLE_TIP_ABOVE_HAIR * MODEL_SCALE + 0.06 + (BAR_H + 0.06) / 2;
+const MARK_Y = BAR_Y + 0.32 * Math.sqrt(BADGE); // 冠・扇の中心
 
 // 瓶の色：回復は元の色、毒は緑、火薬は黒っぽく
 export const POTION_TINT = Object.freeze({ heal: null, poison: 0x39d353, bomb: 0x2a2630 });
@@ -193,10 +198,14 @@ function angleLerp(a, b, t) {
 // target が scene.js の createScene の戻り値でも THREE.Scene でもよい（名札のずらしは createScene のカメラで）。
 // dress：{ looks: [10]（slot ごとの { 置き場所: 景品の id }）, names: [10], tagsOn }。自軍（viewTeam）の鬼にだけ、
 // その鬼の slot 番目の着せかえと名札をつける。相手の鬼にはいつも何もつけない
-const BATTLE_DRESS = ['hair', 'pole', 'top', 'weapon']; // 戦場で見える物だけ（髪・提灯ざお・頭の飾り・金の武器の色）。ほかは近くの小窓だけ
+// 戦場で見える物だけ（髪・提灯ざお・頭の飾り・金の武器の色・法被）。ほかは近くの小窓だけ。
+// 法被は殻（形）にせず体の材質に塗る（paintHappi：描く回数が増えない）
+const BATTLE_DRESS = ['hair', 'pole', 'top', 'weapon', 'happi'];
 export function createUnitViews(target, models, battle, viewTeam = 'red', dress = null) {
   const parent = target.isObject3D ? target : target.scene;
   const camera = target.isObject3D ? null : target.camera ?? null;
+  const canvas = target.isObject3D ? null : target.renderer?.domElement ?? null;
+  const tagOpts = { viewH: 844 }; // layoutTags に渡す（毎フレーム作らない）
   const dressCache = dress ? createDressCache() : null;
   const group = new THREE.Group();
   group.name = 'units';
@@ -224,7 +233,6 @@ export function createUnitViews(target, models, battle, viewTeam = 'red', dress 
   const shared = [crownMat, fanMat, barBgMat, ...Object.values(barMats), blobMat, blobGeo, ...textures, blobTex];
 
   const views = new Map();
-  const BAR_W = 0.9 * Math.sqrt(BADGE), BAR_H = 0.11 * Math.sqrt(BADGE);
 
   // 毎フレーム呼ぶので、結果は使い回しの1つのオブジェクトに入れる（呼んだ側ですぐ読むこと）
   const scratchW = { x: 0, z: 0 };
@@ -249,26 +257,24 @@ export function createUnitViews(target, models, battle, viewTeam = 'red', dress 
     if (u.role === 'healer' && tpl.potionMaterials[u.potion]) inst.mesh.material = tpl.potionMaterials[u.potion];
     const own = u.team === ownTeam;
     // 着せかえ（自軍だけ）。髪の色は薬の材質に差しかえたあとの材質にかける
-    const dressed = own && dress ? applyDress(inst, tpl, dress.looks?.[u.slot] ?? {}, { cache: dressCache, only: BATTLE_DRESS }) : null;
+    const dressed = own && dress ? applyDress(inst, tpl, dress.looks?.[u.slot] ?? {}, { cache: dressCache, only: BATTLE_DRESS, paintHappi: true }) : null;
     const baseMat = inst.mesh.material;
     const shadow = new THREE.Mesh(blobGeo, blobMat);
     shadow.scale.set(0.95 * BADGE, 1, 0.8 * BADGE);
     shadow.position.y = 0.03;
     shadow.renderOrder = 1;
     holder.add(shadow);
-    const top = FIGURE_H + 0.25; // 頭の上（ワールドの m、大きさ1のとき）
     let mark = null;
     // 自軍の将には冠、軍師には扇。相手の鬼には何もつけない
     if (own && (u.isGeneral || u.isStrategist)) {
       mark = new THREE.Sprite(u.isGeneral ? crownMat : fanMat);
       mark.scale.setScalar(0.5 * Math.sqrt(BADGE));
-      mark.position.y = top + 0.32 * Math.sqrt(BADGE);
+      mark.position.y = MARK_Y;
       mark.renderOrder = 10;
       holder.add(mark);
     }
-    // 体力バー：提灯ざおの提灯・頭の飾りがあれば、その上（重ねない）
-    const barY = dressed && dressed.top !== null ? Math.max(top, (dressed.top + FEET) * MODEL_SCALE + 0.06 + BAR_H / 2) : top;
-    if (mark) mark.position.y += barY - top;
+    // 体力バー：みな同じ高さ（BAR_Y）
+    const barY = BAR_Y;
     const barBg = new THREE.Sprite(barBgMat);
     barBg.center.set(0, 0.5);
     barBg.scale.set(BAR_W + 0.06, BAR_H + 0.06, 1);
@@ -285,12 +291,13 @@ export function createUnitViews(target, models, battle, viewTeam = 'red', dress 
     let tag = null;
     const name = dressed ? dress.names?.[u.slot] : '';
     if (dressed && dress.tagsOn && typeof name === 'string' && name.trim()) {
-      tag = createNameTag(name, dress.looks?.[u.slot]?.tag ?? null);
-      tag.sprite.scale.set(TAG_W, TAG_W * TAG_ASPECT, 1);
+      // 札の大きさ・置き場所は layoutTags が毎フレーム決める（画面の上でほぼ一定の大きさ）
+      tag = createNameTag(name, dress.looks?.[u.slot]?.tag ?? null, { compact: true });
       let below = barY + (BAR_H + 0.06) / 2;
       if (mark) below = Math.max(below, mark.position.y + mark.scale.y * 0.42);
-      tag.baseY = below + TAG_GAP + (TAG_W * TAG_ASPECT) / 2;
-      tag.sprite.position.y = tag.baseY;
+      tag.anchorY = below + TAG_GAP;
+      tag.sprite.scale.set(1 / tag.aspect, 1, 1);
+      tag.sprite.position.y = tag.anchorY + 0.5;
       holder.add(tag.sprite);
     }
     const w = worldOf(u.x, u.y);
@@ -547,7 +554,10 @@ export function createUnitViews(target, models, battle, viewTeam = 'red', dress 
         dropFade(v);
       }
     }
-    if (tagged.length) layoutTags(tagScene, camera, dt === 0 ? 1 : 1 - Math.exp(-dt * 10));
+    if (tagged.length) {
+      tagOpts.viewH = canvas?.clientHeight || 844;
+      layoutTags(tagScene, camera, dt === 0 ? 1 : 1 - Math.exp(-dt * 16), tagOpts); // 置き場所を変えたときは約 0.2 秒で動く
+    }
   }
 
   // 試合が終わったら、相手の体力バーと将の冠も出してよい
@@ -557,7 +567,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red', dress 
       if (v.own || !v.isGeneral || v.gone) continue;
       v.mark = new THREE.Sprite(crownMat);
       v.mark.scale.setScalar(0.5 * Math.sqrt(BADGE));
-      v.mark.position.y = FIGURE_H + 0.25 + 0.32 * Math.sqrt(BADGE);
+      v.mark.position.y = MARK_Y;
       v.mark.renderOrder = 10;
       v.mark.visible = v.deathAt === null;
       v.holder.add(v.mark);

@@ -151,6 +151,11 @@ export function hipLantern(tpl, fit, look) {
   return [{ bone, obj: bake(knot), baked: true }, { bone, obj: lan, hang: { dir, amp: 0.07, phase: a * 3 } }];
 }
 
+// 背中の提灯ざおの提灯（半径・高さ・ひも）と、さおの先（つるす点）の髪のてっぺんからの高さ（モデルの座標）。
+// 戦場の体力バーは、この高さより上にそろえる（units.js）
+const POLE_LR = 0.17, POLE_LH = 0.42, POLE_LC = 0.07;
+export const POLE_TIP_ABOVE_HAIR = 0.06 + POLE_LC + 0.03 + POLE_LH + 0.04;
+
 // (b) 背中の提灯ざお：縄の帯の後ろに差した竹ざお。背中に沿って立ち、先は釣りざおのように頭の上へ曲がって提灯を下げる。
 // 戻り値の top は提灯のつるす点の高さ（モデルの座標）
 export function backPoleLantern(tpl, fit, look) {
@@ -186,8 +191,8 @@ export function backPoleLantern(tpl, fit, look) {
     g.add(n);
   }
   // 先：頭の上へ前に曲がる細い竹。提灯は頭の後ろ上にくる
-  const LR = 0.17, LH = 0.42, LC = 0.07;
-  const tipEnd = new THREE.Vector3(T.x + 0.12 * side, fit.hairTop + 0.06 + LC + 0.03 + LH + 0.04, Math.max(T.z + 0.05, -0.12));
+  const LR = POLE_LR, LH = POLE_LH, LC = POLE_LC;
+  const tipEnd = new THREE.Vector3(T.x + 0.12 * side, fit.hairTop + POLE_TIP_ABOVE_HAIR, Math.max(T.z + 0.05, -0.12));
   const tipCurve = new THREE.QuadraticBezierCurve3(T.clone(), T.clone().addScaledVector(axis.clone().normalize(), Math.max(0.08, tipEnd.y - T.y + 0.06)), tipEnd);
   g.add(new THREE.Mesh(new THREE.TubeGeometry(tipCurve, 16, 0.016, 8), bamboo));
   const tip = tipCurve.getPoint(1);
