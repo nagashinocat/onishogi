@@ -66,19 +66,17 @@ function buildShell(tpl, keep, uvOf, offset, material, shadeOf = null) {
   return m;
 }
 
-// 法被の形の決まり（モデルの座標）：上のはし TOP、下の限り LOW、前のあき OPEN（角度）、中心 (cx, cz)、
-// 角度ごとの裾の高さ hem（縄の帯のてっぺん、HEM_BINS 区切り）、肩の位置。殻（happiShell）と塗り（戦場の happiPaint）が同じものを使う
-export const HAPPI_TOP = -0.1, HAPPI_LOW = -0.66, HAPPI_OPEN = 0.3, HAPPI_CZ = 0.12, HEM_BINS = 36;
-const frameCache = new WeakMap();
-export function happiFrame(tpl) {
-  let f = frameCache.get(tpl);
-  if (f) return f;
+// 法被：胴の肌の頂点をそのまま写して少しふくらませる。裾は縄の帯の上で止まり、前はあいて、えり・裾の帯・紋は布に刷る
+export function happiShell(tpl, look) {
   const d = meshData(tpl);
-  const cx = 0.0, cz = HAPPI_CZ;
+  const team = tpl.key.split('-')[0];
+  const crest = look.crest || '祭';
+  const TOP = -0.1, LOW = -0.66;
+  const cx = 0.0, cz = 0.12;
   const angOf = (i) => Math.atan2(d.pos.getX(i) - cx, d.pos.getZ(i) - cz);
   // 角度ごとの縄のてっぺん（裾の高さ）
-  const ropeTop = new Array(HEM_BINS).fill(-Infinity);
-  const binOf = (a) => Math.min(HEM_BINS - 1, Math.floor((a + Math.PI) / (2 * Math.PI) * HEM_BINS));
+  const BINS = 36, ropeTop = new Array(BINS).fill(-Infinity);
+  const binOf = (a) => Math.min(BINS - 1, Math.floor((a + Math.PI) / (2 * Math.PI) * BINS));
   for (let i = 0; i < d.n; i++) {
     const y = d.pos.getY(i);
     if (y < -0.62 || y > -0.25) continue;
@@ -87,54 +85,11 @@ export function happiFrame(tpl) {
   }
   const known = ropeTop.filter(Number.isFinite).sort((a, b) => a - b);
   const med = known.length ? known[Math.floor(known.length / 2)] : -0.45;
-  for (let k = 0; k < HEM_BINS; k++) if (!Number.isFinite(ropeTop[k]) || Math.abs(ropeTop[k] - med) > 0.12) ropeTop[k] = med;
-  const hem = new Float32Array(HEM_BINS);
-  for (let k = 0; k < HEM_BINS; k++) hem[k] = (ropeTop[(k + HEM_BINS - 1) % HEM_BINS] + 2 * ropeTop[k] + ropeTop[(k + 1) % HEM_BINS]) / 4;
-  f = {
-    d, cx, cz, angOf, binOf, hem, hemAt: (a) => hem[binOf(a)],
-    shR: new THREE.Vector3(...tpl.cfg.shoulderR), shL: new THREE.Vector3(...tpl.cfg.shoulderL),
-  };
-  frameCache.set(tpl, f);
-  return f;
-}
-
-// 法被の布の画像（地・裾の帯・えり・えりの小さな字・背中の大きな紋）。u：前（あき）から回って一周、0.5 が背中。v：裾 0 → 首 1。
-// W・H は画像の大きさ（戦場の塗りは小さめでよい）
-export function happiTexture(look, W = 1024, H = 256) {
-  const crest = look.crest || '祭';
-  const base = soften(look.color);
-  const k = W / 1024;
-  const tex = canvasTex(W, H, (c) => {
-    fabricNoise(c, W, H, base);
-    const white = soften(look.gold ? '#8a2a1a' : '#fbf6ea', 0.05); // 金の法被は、えり・帯を赤茶に
-    c.fillStyle = white; c.fillRect(0, H * 0.87, W, H * 0.13); // 裾の帯
-    const u0 = HAPPI_OPEN / (2 * Math.PI);
-    c.fillRect(0, 0, (u0 + 0.06) * W, H); c.fillRect((1 - u0 - 0.06) * W, 0, (u0 + 0.06) * W, H); // えり
-    // えりの字の小さな白抜き
-    c.fillStyle = base;
-    c.font = popFont(30 * (H / 256)); c.textAlign = 'center'; c.textBaseline = 'middle';
-    for (const u of [u0 + 0.03, 1 - u0 - 0.03]) for (const v of [0.3, 0.6]) {
-      c.save(); c.translate(u * W, v * H); c.scale(0.55 * k / (H / 256), 1); c.fillText(crest, 0, 0); c.restore();
-    }
-    // 背中の大きな紋（布の上で丸に見えるよう、横をちぢめる。周り 約2.6m、高さ 約0.35m）
-    const sx = (W / 2.6) / (H / 0.36);
-    const R = 92 * (H / 256);
-    c.save(); c.translate(0.5 * W, (1 - 0.56) * H); c.scale(sx, 1);
-    c.fillStyle = white; c.beginPath(); c.arc(0, 0, R, 0, Math.PI * 2); c.fill();
-    c.fillStyle = base; c.font = popFont(R * 1.45); c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.fillText(crest, 0, R * 0.08);
-    c.restore();
-  });
-  tex.wrapS = THREE.RepeatWrapping;
-  return tex;
-}
-
-// 法被：胴の肌の頂点をそのまま写して少しふくらませる。裾は縄の帯の上で止まり、前はあいて、えり・裾の帯・紋は布に刷る
-export function happiShell(tpl, look) {
-  const f = happiFrame(tpl);
-  const { d, angOf, hemAt, shR, shL } = f;
-  const team = tpl.key.split('-')[0];
-  const TOP = HAPPI_TOP, LOW = HAPPI_LOW, OPEN = HAPPI_OPEN;
+  for (let k = 0; k < BINS; k++) if (!Number.isFinite(ropeTop[k]) || Math.abs(ropeTop[k] - med) > 0.12) ropeTop[k] = med;
+  const hem = ropeTop.map((_, k) => (ropeTop[(k + BINS - 1) % BINS] + 2 * ropeTop[k] + ropeTop[(k + 1) % BINS]) / 4);
+  const hemAt = (a) => hem[binOf(a)];
+  const OPEN = 0.3;
+  const shR = new THREE.Vector3(...tpl.cfg.shoulderR), shL = new THREE.Vector3(...tpl.cfg.shoulderL);
   const tmp = new THREE.Vector3();
   // 短い袖：肩のまわりの腕の肌（腕の骨で動く）
   const sleeve = (i) => {
@@ -155,6 +110,7 @@ export function happiShell(tpl, look) {
     if (isRope(r, g, b) || isYellow(r, g, b)) return false;
     return isSkin(team, r, g, b) || Math.max(r, g, b) < 0.75;
   };
+  // u：前（あき）から回って一周、0.5 が背中。v：裾 0 → 首 1
   const uvOf = (i) => {
     const a = angOf(i);
     const v = (d.pos.getY(i) - hemAt(a)) / (TOP - hemAt(a));
@@ -167,7 +123,29 @@ export function happiShell(tpl, look) {
     const pit = arm > 0.1 && arm < 0.6 ? 0.2 : 0;
     return 1 - pit - 0.12 * Math.max(0, nearHem);
   };
-  const tex = happiTexture(look);
+  const W = 1024, H = 256;
+  const base = soften(look.color);
+  const tex = canvasTex(W, H, (c) => {
+    fabricNoise(c, W, H, base);
+    const white = soften(look.gold ? '#8a2a1a' : '#fbf6ea', 0.05); // 金の法被は、えり・帯を赤茶に
+    c.fillStyle = white; c.fillRect(0, H * 0.87, W, H * 0.13); // 裾の帯
+    const u0 = OPEN / (2 * Math.PI);
+    c.fillRect(0, 0, (u0 + 0.06) * W, H); c.fillRect((1 - u0 - 0.06) * W, 0, (u0 + 0.06) * W, H); // えり
+    // えりの字の小さな白抜き
+    c.fillStyle = base;
+    c.font = popFont(30); c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (const u of [u0 + 0.03, 1 - u0 - 0.03]) for (const v of [0.3, 0.6]) {
+      c.save(); c.translate(u * W, v * H); c.scale(0.55, 1); c.fillText(crest, 0, 0); c.restore();
+    }
+    // 背中の大きな紋（布の上で丸に見えるよう、横をちぢめる。周り 約2.6m、高さ 約0.35m）
+    const sx = (W / 2.6) / (H / 0.36);
+    c.save(); c.translate(0.5 * W, (1 - 0.56) * H); c.scale(sx, 1);
+    c.fillStyle = white; c.beginPath(); c.arc(0, 0, 92, 0, Math.PI * 2); c.fill();
+    c.fillStyle = base; c.font = popFont(92 * 1.45); c.textAlign = 'center'; c.textBaseline = 'middle';
+    c.fillText(crest, 0, 92 * 0.08);
+    c.restore();
+  });
+  tex.wrapS = THREE.RepeatWrapping;
   return buildShell(tpl, keep, uvOf, 0.028, clayMat(tex, look.gold ? { roughness: 0.6, emissive: 0x3a2400, emissiveIntensity: 0.2 } : {}), shadeOf);
 }
 

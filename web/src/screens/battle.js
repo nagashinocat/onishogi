@@ -741,7 +741,7 @@ export function mount(root, params = {}) {
     fx = createEffects(sc, myTeam);
     markers = createMarkers(sc, myTeam, battle.map);
     opening = createOpeningFx(sc, screen, myTeam);
-    on(window, 'resize', () => sc.resize());
+    on(window, 'resize', () => { sc.resize(); units.resize(); });
     // 開発・撮影用：指定の刻みまで一気に進める
     const ff = Math.max(0, Math.floor(params.fastForward ?? 0) - battle.tick);
     const evs = [];
@@ -761,6 +761,7 @@ export function mount(root, params = {}) {
     setPaused(paused);
     renderHud();
     sc.resize();
+    units.resize(); // 名札の大きさの元（キャンバスの高さ）
     revealOwn();
     sc.render(now);
     units.rollCall(); // 出陣の名乗り：名前のある札をみな少しのあいだ出す

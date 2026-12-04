@@ -4,7 +4,7 @@
 //  applyDress(inst, tpl, looks, opts) … 景品を着せる → { update(t), dispose(), top, lanterns }
 //  createDressCache()                 … 同じ景品の形・画像を、何体かで使い回す置き場（戦闘ごとに1つ。最後に dispose）
 //  createNameTag(name, tagStyle, opts) … 名札のスプライト（opts.compact：戦場の、字に合わせた細い札）
-//  layoutTags(views, camera, smooth)  … 名札が画面の上で重ならないようにずらす
+//  layoutTags(views, camera, smooth, opts) … 名札が画面の上で重ならないように置く（opts.viewH で画面の上の大きさを一定に）
 // 盾の紋の塗りかえはしない（盾はもとの紋のまま）。強さには一切関わらない
 import * as THREE from 'three';
 import { prizeOf } from '../game/wardrobe.js';

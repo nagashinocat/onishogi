@@ -27,6 +27,7 @@ globalThis.document ??= stub();
 const { prepareOniTemplates, riggedTemplate, instantiate, createUnitViews, snapshotUnits, BAR_Y, MODEL_SCALE } = await import('../../web/src/render/units.js');
 const { applyDress, createNameTag, layoutTags, createDressCache } = await import('../../web/src/render/dressup.js');
 const { TAG_PX } = await import('../../web/src/render/dress/tags.js');
+const { tapAction } = await import('../../web/src/game/nameTags.js');
 
 const models = prepareOniTemplates(new Map()); // 読みこみなし → 8体とも代わりの形
 const FEET = 0.95;
@@ -199,9 +200,25 @@ test('layoutTags：画面の上の札の高さは TAG_PX 前後（遠くても�
   }
 });
 
-test('layoutTags：10体が混んでも、札どうし・札と体力バーは重ならない。横にもずらし、積む高さには限りがある。将の札がいちばん低い', () => {
+test('layoutTags：3段に入りきらないほど混んでも、3段より上へは積まない（縮めて、かかりの少ない所に置く）', () => {
   const camera = battleCamera();
-  const views = crowd(10, 0.8);
+  const views = crowd(16, 0.15); // ほぼ同じ所に16体
+  layoutTags(views, camera, 1, { viewH: VIEW_H });
+  const bars = views.map((v) => screenRect(v.barBg, camera));
+  // 重なるなら札どうしで（体力バーにはかからない）
+  const tags = views.map((v) => screenRect(v.tag.sprite, camera));
+  const onBars = tags.filter((t) => bars.some((b) => overlap(t, b, 1))).length;
+  assert.ok(onBars <= 2, `体力バーにかかった札 ${onBars}`);
+  for (const v of views) {
+    const r = screenRect(v.tag.sprite, camera), b = screenRect(v.barBg, camera);
+    const h = r.y1 - r.y0;
+    assert.ok((b.y0 - r.y1) / (h * 1.1) <= 2 + 0.2 + 0.5, '3段まで');
+  }
+});
+
+test('layoutTags：10体の陣形（間 0.9 m）でも、札どうし・札と体力バーは重ならない。横にもずらし、積む高さには限りがある。将の札がいちばん低い', () => {
+  const camera = battleCamera();
+  const views = crowd(10, 0.9);
   for (let f = 0; f < 3; f++) layoutTags(views, camera, 1, { viewH: VIEW_H });
   const tags = views.map((v) => screenRect(v.tag.sprite, camera));
   const bars = views.map((v) => screenRect(v.barBg, camera));
@@ -219,9 +236,12 @@ test('layoutTags：10体が混んでも、札どうし・札と体力バーは�
   const rise = (i) => screenRect(views[i].barBg, camera).y0 - tags[i].y1;
   assert.ok(rise(9) <= rise(8), `将の札 ${rise(9).toFixed(1)} px、隣 ${rise(8).toFixed(1)} px`);
   assert.ok(Math.abs(views[9].tag.shiftX) < 1e-6, '将の札は横にずらさない');
-  // 積む高さ：いちばん上の札でも、バーから 10 段（札の高さ）以内
-  const top = Math.min(...tags.map((r) => r.y0)), barTop = Math.min(...bars.map((r) => r.y0));
-  assert.ok(barTop - top < 11 * TAG_PX, `積む高さ ${barTop - top} px`);
+  // 積む高さ：どの札も、自分の札の下のはし（バーのすぐ上）から 3 段まで
+  for (const v of views) {
+    const r = screenRect(v.tag.sprite, camera), b = screenRect(v.barBg, camera);
+    const rows = (b.y0 - r.y0) / ((r.y1 - r.y0) * 1.1);
+    assert.ok(rows <= 3 + 0.05, `札は 3 段まで：${rows.toFixed(2)} 段`);
+  }
 });
 
 test('layoutTags：離れた札はずらさない（横 0、バーのすぐ上）。同じ入力なら毎回同じ置き場所（揺れない）', () => {
@@ -296,7 +316,7 @@ test('createUnitViews.tapName：自軍の名前のある鬼の上をタップす
   const snap = snapshotUnits(b.units);
   views.update(snap, snap, 1, [], 1);
   const screenOf = (v) => {
-    const p = new THREE.Vector3(0, 2, 0);
+    const p = new THREE.Vector3(0, 1.3, 0); // 体のまん中
     v.holder.localToWorld(p).project(camera);
     return [(p.x + 1) / 2 * rect.width, (1 - p.y) / 2 * rect.height];
   };
@@ -313,6 +333,12 @@ test('createUnitViews.tapName：自軍の名前のある鬼の上をタップす
   views.update(snap, snap, 1, [], 1.5);
   assert.equal(picked.tag.sprite.visible, true);
   assert.equal(all.filter((v) => v.tag && v.tag.sprite.visible).length, 1, 'その札だけ');
+  // 体のすぐ横（いちばん左の自軍の鬼の、左へ 40 px）は外れ → タップは今までどおり移動
+  const left = all.filter((v) => v.tag).reduce((m, v) => (screenOf(v)[0] < screenOf(m)[0] ? v : m));
+  const [lx, ly] = screenOf(left);
+  assert.equal(views.namedAt(lx - 40, ly), null, '体の横は外れ');
+  assert.equal(tapAction({ hitNamed: views.namedAt(lx - 40, ly) !== null, canOrder: true }), 'order', '体の横のタップは移動');
+  assert.equal(tapAction({ hitNamed: views.namedAt(lx, ly) !== null, canOrder: true }), 'name', '体の上のタップは名札だけ');
   // 相手の鬼の上（自軍から離れている）
   const enemy = all.find((v) => !v.own);
   assert.equal(views.tapName(...screenOf(enemy)), null);

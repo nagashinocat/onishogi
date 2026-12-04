@@ -129,14 +129,13 @@ export function createNameTag(name, tagStyle = null, { compact = false } = {}) {
 
 // ---- 名札が画面の上で重ならないように置く ----
 // 札の高さは画面の上でほぼ一定（opts.px の CSS 画素）。遠くの札ほどワールドでは大きい。混んでいれば少し小さくし（CROWD）、
-// 上へ積むのは MAX_ROWS 段まで、横へも少しずらす（自分の鬼の上から外れすぎない）。
+// 上へ積むのは MAX_ROWS 段まで（空きがなければ縮めて、かかりの少ない所に重ねる）、横へも少しずらす（自分の鬼の上から外れすぎない）。
 // 体力バー・冠・扇・提灯ざおの提灯（よける物）と、すでに置いた札にかからない場所のうち、動きの少ない所を選ぶ。
 // 将・軍師の札を先に置く（いちばん読みやすい場所を取る）。そのあとは画面の上（奥）から（奥の札が鬼のすぐ上に入り、手前の札が隙間に入る）。
 // 毎フレーム呼ぶので、作業用の物はすべて使い回す（新しい物を作らない）
 export const TAG_PX = 16; // 札の高さ（CSS 画素）。字の大きさは約 12.5 画素
 const CROWD = 0.9; // 混んでいるときの縮め方（字は約 11 画素）
-const MAX_ROWS = 3; // 上へ積む段の数（札の高さで）
-const MAX_ROWS_FAR = 10; // MAX_ROWS までに空きがないときの限り
+const MAX_ROWS = 3; // 積む段の数（自分の札の高さで数えて、すぐ上の段を入れて3段まで）
 const SIDE = [0, -0.3, 0.3, -0.6, 0.6]; // 横のずらし（札の横の長さに対して）
 const PAD_Y = 0.1, PAD_X = 0.04; // すき間（札の高さ・横に対して）
 const GAP_PX = 2; // 体力バー・冠と札のすき間（CSS 画素）
@@ -149,6 +148,7 @@ let nEntries = 0;
 const order = []; // 置く順（entries の参照）
 const rects = []; // よける物と置いた札の矩形（使い回し）
 let nRects = 0;
+let nBlocks = 0; // rects のうち、よける物の数（そのあとは置いた札）
 
 function newRect() {
   let r = rects[nRects];
@@ -228,6 +228,20 @@ function hitAt(x, y, hw, hh) {
   return -1;
 }
 
+// (x, y)・hw・hh の札が、rects にかかる広さの合計（NDC）。よける物（体力バー・冠・提灯）にかかるのは BLOCK_W 倍に数える
+// （どうしても重なるなら、札どうしで重なるほうがよい）
+const BLOCK_W = 8;
+function overlapArea(x, y, hw, hh) {
+  let sum = 0;
+  for (let i = 0; i < nRects; i++) {
+    const p = rects[i];
+    const ox = Math.min(x + hw, p.cx + p.hw) - Math.max(x - hw, p.cx - p.hw);
+    const oy = Math.min(y + hh, p.cy + p.hh) - Math.max(y - hh, p.cy - p.hh);
+    if (ox > 0 && oy > 0) sum += ox * oy * (i < nBlocks ? BLOCK_W : 1);
+  }
+  return sum;
+}
+
 // views：{ tag, holder?, barBg?, mark?, dress?, isGeneral?, isStrategist? } か名札そのもの（createNameTag の戻り値）の並び。
 // camera：いまのカメラ。smooth：0..1 で、前のフレームの置き場所から近づける割合（1 ですぐ）。
 // opts.viewH：キャンバスの高さ（CSS 画素）。あれば札の大きさを画面の上で一定（opts.px、既定 TAG_PX）にする。なければ sprite.scale のまま。
@@ -287,6 +301,7 @@ export function layoutTags(views, camera, smooth = 1, opts = {}) {
     e.slot = t.slot | 0;
   }
   // 置く順：将・軍師 → 画面の上（奥）から。数が少ないので挿入ソート（作業用の配列を作らない）
+  nBlocks = nRects;
   order.length = nEntries;
   for (let i = 0; i < nEntries; i++) {
     const e = entries[i];
@@ -298,34 +313,40 @@ export function layoutTags(views, camera, smooth = 1, opts = {}) {
     const e = order[i];
     // 候補：大きさ（ふつう・混んでいるとき）× 横のずらし。それぞれ、かかる物の上へすべらせて、MAX_ROWS 段までに空けば候補
     let best = -1, bx = 0, by = 0, bk = 1, bcost = Infinity;
-    // ふつうは MAX_ROWS 段まで。どこにも空きがなければ、もっと上まで（重ねるよりは遠いほうがよい）
-    for (let pass = 0; pass < 2 && best < 0; pass++) {
-      const rows = pass === 0 ? MAX_ROWS : MAX_ROWS_FAR;
-      for (let kk = 0; kk < (viewH ? 2 : 1); kk++) {
-        const k = kk === 0 ? 1 : CROWD;
-        const hw = e.hw * k, hh = e.hh * k;
-        const y0 = e.ay + gap + hh;
-        const cap = y0 + rows * 2 * hh * (1 + PAD_Y);
-        for (let si = 0; si < SIDE.length; si++) {
-          const side = SIDE[si] * 2 * hw;
-          const slot = kk * SIDE.length + si;
-          let y = y0, x = e.ax + side + e.drift * (y - e.ay);
-          for (let guard = 0; guard < 40; guard++) {
-            const hi = hitAt(x, y, hw, hh);
-            if (hi < 0) break;
-            y = rects[hi].cy + rects[hi].hh + hh * (1 + PAD_Y) + 1e-5;
-            x = e.ax + side + e.drift * (y - e.ay);
-            if (y > cap) break;
-          }
-          if (y > cap) continue;
-          const cost = (y - y0) / (2 * hh) + Math.abs(SIDE[si]) * 2.2 + kk * 1.5 - (slot === e.slot ? 1.5 : 0); // 前と同じ置き場所を選びやすく（行ったり来たりしない）
-          if (cost < bcost) { bcost = cost; best = slot; bx = x; by = y; bk = k; }
+    for (let kk = 0; kk < (viewH ? 2 : 1); kk++) {
+      const k = kk === 0 ? 1 : CROWD;
+      const hw = e.hw * k, hh = e.hh * k;
+      const y0 = e.ay + gap + hh;
+      const cap = y0 + (MAX_ROWS - 1) * 2 * hh * (1 + PAD_Y) + 1e-6; // いちばん上の段の中心
+      for (let si = 0; si < SIDE.length; si++) {
+        const side = SIDE[si] * 2 * hw;
+        const slot = kk * SIDE.length + si;
+        let y = y0, x = e.ax + side + e.drift * (y - e.ay);
+        for (let guard = 0; guard < 40; guard++) {
+          const hi = hitAt(x, y, hw, hh);
+          if (hi < 0) break;
+          y = rects[hi].cy + rects[hi].hh + hh * (1 + PAD_Y) + 1e-5;
+          x = e.ax + side + e.drift * (y - e.ay);
+          if (y > cap) break;
         }
+        if (y > cap) continue;
+        const cost = (y - y0) / (2 * hh) + Math.abs(SIDE[si]) * 2.2 + kk * 1.5 - (slot === e.slot ? 1.5 : 0); // 前と同じ置き場所を選びやすく（行ったり来たりしない）
+        if (cost < bcost) { bcost = cost; best = slot; bx = x; by = y; bk = k; }
       }
     }
     if (best < 0) {
-      // それでも空きがない：縮めて、自分の上に置く（かかってもよい）
-      bk = viewH ? CROWD : 1; by = e.ay + gap + e.hh * bk; bx = e.ax + e.drift * (by - e.ay); best = SIDE.length;
+      // MAX_ROWS 段までに空きがない：縮めて、段の中でかかりがいちばん少ない所に置く（それより上へは積まない）
+      bk = viewH ? CROWD : 1;
+      const hw = e.hw * bk, hh = e.hh * bk;
+      let least = Infinity;
+      for (let si = 0; si < SIDE.length; si++) {
+        for (let row = 0; row < MAX_ROWS; row++) {
+          const y = e.ay + gap + hh + row * 2 * hh * (1 + PAD_Y);
+          const x = e.ax + SIDE[si] * 2 * hw + e.drift * (y - e.ay);
+          const o = overlapArea(x, y, hw, hh) + row * 1e-6 + Math.abs(SIDE[si]) * 1e-6;
+          if (o < least) { least = o; bx = x; by = y; best = (viewH ? SIDE.length : 0) + si; }
+        }
+      }
     }
     e.x = bx; e.y = by; e.k = bk; e.slot = best;
     const r = newRect();

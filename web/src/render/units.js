@@ -17,7 +17,7 @@ import {
 import { POWER_IMPACT } from '../audio/sfx.js';
 import { applyDress, createDressCache, createNameTag, layoutTags, cloneShaded } from './dressup.js';
 import { POLE_TIP_ABOVE_HAIR } from './dress/lantern.js';
-import { createTagShow, pickNamedUnit, TAP_RADIUS_PX } from '../game/nameTags.js';
+import { createTagShow, pickNamedUnit } from '../game/nameTags.js';
 
 // モデルの高さ 1.9 → 戦場で約 2.6 m（低めの視点で顔や武器が見えるよう大きめに描く）
 export const MODEL_SCALE = 1.35;
@@ -205,7 +205,9 @@ export function createUnitViews(target, models, battle, viewTeam = 'red', dress 
   const parent = target.isObject3D ? target : target.scene;
   const camera = target.isObject3D ? null : target.camera ?? null;
   const canvas = target.isObject3D ? null : target.renderer?.domElement ?? null;
-  const tagOpts = { viewH: 844 }; // layoutTags に渡す（毎フレーム作らない）
+  const tagOpts = { viewH: 844 }; // layoutTags に渡す（毎フレーム作らない）。viewH はキャンバスの高さ（resize() で読みなおす）
+  function resize() { tagOpts.viewH = canvas?.clientHeight || 844; }
+  resize();
   // 名札はふだん隠す。タップした鬼と、始まりの名乗りだけ出す（game/nameTags.js）
   const tagShow = createTagShow({ tagsOn: !!dress?.tagsOn });
   let rollPending = false;
@@ -583,7 +585,6 @@ export function createUnitViews(target, models, battle, viewTeam = 'red', dress 
       s.visible = a > 0;
       s.material.opacity = a;
     }
-    tagOpts.viewH = canvas?.clientHeight || 844;
     layoutTags(tagScene, camera, dt === 0 ? 1 : 1 - Math.exp(-dt * 16), tagOpts); // 置き場所を変えたときは約 0.2 秒で動く
   }
 
@@ -591,7 +592,8 @@ export function createUnitViews(target, models, battle, viewTeam = 'red', dress 
   function rollCall() { rollPending = true; }
 
   // 画面のタップ（clientX, clientY）の近くの、自軍の名前のある鬼の id か null（札はまだ出さない：showName で出す）。
-  // 鬼の頭と胴の2点の、画面の位置で見る（TAP_RADIUS_PX 以内のいちばん近い鬼）。tagsOn が false なら札がないので null
+  // 当たりは体だけ：足から頭のてっぺんまでの、画面の上のたて長の楕円（game/nameTags.js の pickNamedUnit）。
+  // 体のすぐ横・まわりのタップは今までどおり移動になる。tagsOn が false なら札がないので null
   const _tp = new THREE.Vector3();
   function namedAt(clientX, clientY) {
     if (!tagged.length || !camera || !canvas) return null;
@@ -599,15 +601,15 @@ export function createUnitViews(target, models, battle, viewTeam = 'red', dress 
     if (!r.width || !r.height) return null;
     camera.updateMatrixWorld();
     const cands = [];
+    const sx = () => r.left + (_tp.x + 1) / 2 * r.width, sy = () => r.top + (1 - _tp.y) / 2 * r.height;
     for (const v of tagged) {
       const alive = v.deathAt === null && !v.gone && v.holder.visible;
-      for (const k of [0.45, 0.85]) {
-        _tp.set(0, FIGURE_H * k, 0);
-        v.holder.localToWorld(_tp).project(camera);
-        cands.push({ id: v.id, own: v.own, named: true, alive, x: r.left + (_tp.x + 1) / 2 * r.width, y: r.top + (1 - _tp.y) / 2 * r.height });
-      }
+      v.holder.localToWorld(_tp.set(0, 0, 0)).project(camera);
+      const fx = sx(), fy = sy();
+      v.holder.localToWorld(_tp.set(0, FIGURE_H, 0)).project(camera);
+      cands.push({ id: v.id, own: v.own, named: true, alive, fx, fy, hx: sx(), hy: sy() });
     }
-    return pickNamedUnit(cands, clientX, clientY, TAP_RADIUS_PX);
+    return pickNamedUnit(cands, clientX, clientY);
   }
   // その鬼の札を出す（出ていれば消しはじめる）
   function showName(id) {
@@ -647,7 +649,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red', dress 
     views.clear();
   }
 
-  return { update, reveal, dispose, group, views, namedAt, showName, tapName, rollCall, tagShow };
+  return { update, reveal, dispose, group, views, namedAt, showName, tapName, rollCall, tagShow, resize };
 }
 
 // シミュレーションのユニットから、表示に使う項目だけの写しを作る

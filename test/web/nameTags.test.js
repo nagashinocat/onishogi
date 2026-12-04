@@ -1,20 +1,26 @@
 // 戦場の名札をいつ見せるか（game/nameTags.js）：タップの当たり、出す長さ、早めに消す、名乗り、tagsOn
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pickNamedUnit, createTagShow, tapAction, TAG_HOLD, ROLL_CALL, TAG_FADE, TAG_POP, TAP_RADIUS_PX } from '../../web/src/game/nameTags.js';
+import { pickNamedUnit, createTagShow, tapAction, TAG_HOLD, ROLL_CALL, TAG_FADE, TAG_POP, TAP_HALF_W_PX, TAP_PAD_PX } from '../../web/src/game/nameTags.js';
 
-const c = (id, x, y, o = {}) => ({ id, x, y, own: true, named: true, alive: true, ...o });
+// 足 (x, y) から頭 (x, y - 40) まで、高さ 40 px の鬼
+const c = (id, x, y, o = {}) => ({ id, fx: x, fy: y, hx: x, hy: y - 40, own: true, named: true, alive: true, ...o });
 
-test('pickNamedUnit：半径以内のいちばん近い自軍・名前あり・生きている鬼。相手・名前なし・死んだ鬼は見ない', () => {
-  const cands = [c(1, 100, 100), c(2, 120, 100), c(3, 105, 100, { own: false }), c(4, 104, 100, { named: false }), c(5, 103, 100, { alive: false })];
-  assert.equal(pickNamedUnit(cands, 112, 100), 2);
-  assert.equal(pickNamedUnit(cands, 106, 100), 1, '相手・名前なし・死んだ鬼がもっと近くても選ばない');
-  assert.equal(pickNamedUnit(cands, 100 + TAP_RADIUS_PX - 1, 100), 2);
-  assert.equal(pickNamedUnit(cands, 120 + TAP_RADIUS_PX + 1, 100), null, '半径の外');
-  assert.equal(pickNamedUnit([c(7, 0, 0, { own: false })], 0, 0), null, '相手は名札を出さない');
-  // 1体に点が2つ（頭・胴）でも、近いほうの点で決まる
-  assert.equal(pickNamedUnit([c(1, 0, 0), c(1, 0, 60), c(2, 0, 40)], 0, 55), 1);
-  assert.equal(TAP_RADIUS_PX, 44);
+test('pickNamedUnit：当たりは体（足から頭までのたて長の楕円）だけ。体の横は外れ。自軍・名前あり・生きている鬼だけ、近いほう', () => {
+  const u = c(1, 100, 200);
+  assert.equal(pickNamedUnit([u], 100, 180), 1, '体のまん中');
+  assert.equal(pickNamedUnit([u], 100, 200 + TAP_PAD_PX - 1), 1, '足もと');
+  assert.equal(pickNamedUnit([u], 100, 160 - TAP_PAD_PX + 1), 1, '頭のてっぺん');
+  assert.equal(pickNamedUnit([u], 100 + TAP_HALF_W_PX - 1, 180), 1, '体の横はし');
+  assert.equal(pickNamedUnit([u], 100 + TAP_HALF_W_PX + 2, 180), null, '体のすぐ横は外れ（移動になる）');
+  assert.equal(pickNamedUnit([u], 100, 160 - TAP_PAD_PX - 4), null, '頭の上は外れ');
+  assert.equal(pickNamedUnit([u], 100, 200 + TAP_PAD_PX + 4), null, '足の下は外れ');
+  assert.equal(pickNamedUnit([u], 118, 162), null, '楕円の角の外は外れ');
+  const cands = [c(1, 100, 200), c(2, 120, 200), c(3, 108, 200, { own: false }), c(4, 108, 200, { named: false }), c(5, 108, 200, { alive: false })];
+  assert.equal(pickNamedUnit(cands, 113, 180), 2, 'となりあう2体は近いほう');
+  assert.equal(pickNamedUnit(cands, 107, 180), 1, '相手・名前なし・死んだ鬼がもっと近くても選ばない');
+  assert.equal(pickNamedUnit([c(7, 0, 0, { own: false })], 0, -20), null, '相手は名札を出さない');
+  assert.ok(TAP_HALF_W_PX >= 20 && TAP_HALF_W_PX <= 24);
 });
 
 test('createTagShow：タップで TAG_HOLD 秒出て TAG_FADE 秒で消える。出るときは TAG_POP 秒で濃くなる', () => {
@@ -77,4 +83,22 @@ test('tapAction：自軍の名前のある鬼に当たれば名札だけ（移�
   assert.equal(tapAction({ hitNamed: true, canOrder: true, skillsOpen: true }), 'close-skills', 'カードを閉じるタップは名札を出さない');
   assert.equal(tapAction({ hitNamed: false, canOrder: true, skillsOpen: true }), 'close-skills');
   assert.equal(tapAction({ hitNamed: true, canOrder: false, skillsOpen: true }), 'name');
+});
+
+test('createTagShow：消えるとちゅう・出るとちゅうのタップは、いまの薄さから続ける（0 からやり直さない）', () => {
+  const s = createTagShow({ tagsOn: true });
+  s.tap(1, 0);
+  const t = TAG_HOLD + TAG_FADE / 2; // 消えるとちゅう
+  const a = s.alpha(1, t);
+  assert.ok(a > 0.3 && a < 0.7);
+  assert.equal(s.tap(1, t), true, '消えるとちゅうのタップは、また出す');
+  assert.ok(Math.abs(s.alpha(1, t) - a) < 1e-9, 'いまの薄さから');
+  assert.ok(s.alpha(1, t + 0.01) > a, '濃くなっていく');
+  assert.equal(s.alpha(1, t + TAG_POP), 1);
+  // 出るとちゅうに消す：いまの薄さから下がる
+  s.tap(2, 10);
+  const b = s.alpha(2, 10 + TAG_POP / 2);
+  s.tap(2, 10 + TAG_POP / 2);
+  assert.ok(Math.abs(s.alpha(2, 10 + TAG_POP / 2) - b) < 1e-9);
+  assert.ok(s.alpha(2, 10 + TAG_POP / 2 + 0.01) < b);
 });

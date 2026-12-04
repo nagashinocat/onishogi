@@ -331,8 +331,11 @@ export function createScene(canvas, { mapId, viewTeam = 'red', pitch = undefined
     && fortsW.every((f) => (x - f.x) ** 2 + (z - f.z) ** 2 > (FORT_RADIUS + 1.3) ** 2);
   const atmosphere = createAtmosphere({ scene, root, renderer, camera, look, isFree, forestRects, riverRects, uniforms: swayUniforms });
 
+  // 画面に入れる高さ：戦場の四すみの上 FRAME_Y m まで（旗と、鬼の体力バー BAR_Y≈3.6 m・冠・扇 ≈4.1 m と名札の下のほう）。
+  // 奥のはしの鬼の印が上の帯の下にもぐらないように
+  const FRAME_Y = 5.0;
   const wide = [...FIELD_CORNERS,
-    { x: -10, y: 3.3, z: 20 }, { x: 10, y: 3.3, z: 20 }, { x: -10, y: 3.3, z: -20 }, { x: 10, y: 3.3, z: -20 }];
+    { x: -10, y: FRAME_Y, z: 20 }, { x: 10, y: FRAME_Y, z: 20 }, { x: -10, y: FRAME_Y, z: -20 }, { x: 10, y: FRAME_Y, z: -20 }];
 
   // キャンバスの大きさが 0 のとき（非表示など）は何もしない
   function resize() {
