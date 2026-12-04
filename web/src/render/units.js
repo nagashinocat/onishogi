@@ -17,6 +17,7 @@ import {
 import { POWER_IMPACT } from '../audio/sfx.js';
 import { applyDress, createDressCache, createNameTag, layoutTags, cloneShaded } from './dressup.js';
 import { POLE_TIP_ABOVE_HAIR } from './dress/lantern.js';
+import { createTagShow, pickNamedUnit, TAP_RADIUS_PX } from '../game/nameTags.js';
 
 // モデルの高さ 1.9 → 戦場で約 2.6 m（低めの視点で顔や武器が見えるよう大きめに描く）
 export const MODEL_SCALE = 1.35;
@@ -198,14 +199,19 @@ function angleLerp(a, b, t) {
 // target が scene.js の createScene の戻り値でも THREE.Scene でもよい（名札のずらしは createScene のカメラで）。
 // dress：{ looks: [10]（slot ごとの { 置き場所: 景品の id }）, names: [10], tagsOn }。自軍（viewTeam）の鬼にだけ、
 // その鬼の slot 番目の着せかえと名札をつける。相手の鬼にはいつも何もつけない
-// 戦場で見える物だけ（髪・提灯ざお・頭の飾り・金の武器の色・法被）。ほかは近くの小窓だけ。
-// 法被は殻（形）にせず体の材質に塗る（paintHappi：描く回数が増えない）
-const BATTLE_DRESS = ['hair', 'pole', 'top', 'weapon', 'happi'];
+// 戦場で見える物だけ（髪・提灯ざお・頭の飾り・金の武器の色）。ほかは近くの小窓だけ（法被は戦場では大きな髪に隠れて見えない）
+const BATTLE_DRESS = ['hair', 'pole', 'top', 'weapon'];
 export function createUnitViews(target, models, battle, viewTeam = 'red', dress = null) {
   const parent = target.isObject3D ? target : target.scene;
   const camera = target.isObject3D ? null : target.camera ?? null;
   const canvas = target.isObject3D ? null : target.renderer?.domElement ?? null;
   const tagOpts = { viewH: 844 }; // layoutTags に渡す（毎フレーム作らない）
+  // 名札はふだん隠す。タップした鬼と、始まりの名乗りだけ出す（game/nameTags.js）
+  const tagShow = createTagShow({ tagsOn: !!dress?.tagsOn });
+  let rollPending = false;
+  // 名札の時計：実時間で進むが、1フレームで進むのは 0.1 秒まで（読みこみ・シェーダー作りで止まったあいだに名乗りが終わらない）。
+  // 戦いの速さ（×2・×3）・一時停止には関わらない
+  let tagClock = 0;
   const dressCache = dress ? createDressCache() : null;
   const group = new THREE.Group();
   group.name = 'units';
@@ -257,7 +263,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red', dress 
     if (u.role === 'healer' && tpl.potionMaterials[u.potion]) inst.mesh.material = tpl.potionMaterials[u.potion];
     const own = u.team === ownTeam;
     // 着せかえ（自軍だけ）。髪の色は薬の材質に差しかえたあとの材質にかける
-    const dressed = own && dress ? applyDress(inst, tpl, dress.looks?.[u.slot] ?? {}, { cache: dressCache, only: BATTLE_DRESS, paintHappi: true }) : null;
+    const dressed = own && dress ? applyDress(inst, tpl, dress.looks?.[u.slot] ?? {}, { cache: dressCache, only: BATTLE_DRESS }) : null;
     const baseMat = inst.mesh.material;
     const shadow = new THREE.Mesh(blobGeo, blobMat);
     shadow.scale.set(0.95 * BADGE, 1, 0.8 * BADGE);
@@ -298,6 +304,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red', dress 
       tag.anchorY = below + TAG_GAP;
       tag.sprite.scale.set(1 / tag.aspect, 1, 1);
       tag.sprite.position.y = tag.anchorY + 0.5;
+      tag.sprite.visible = false;
       holder.add(tag.sprite);
     }
     const w = worldOf(u.x, u.y);
@@ -554,10 +561,63 @@ export function createUnitViews(target, models, battle, viewTeam = 'red', dress 
         dropFade(v);
       }
     }
-    if (tagged.length) {
-      tagOpts.viewH = canvas?.clientHeight || 844;
-      layoutTags(tagScene, camera, dt === 0 ? 1 : 1 - Math.exp(-dt * 16), tagOpts); // 置き場所を変えたときは約 0.2 秒で動く
+    if (tagged.length) updateTags(now, dt);
+  }
+
+  // 名札：出す・消す（薄さ）と、出ている札の並べかえ（出ている札がなければ並べかえない）
+  function updateTags(_now, dt) {
+    tagClock += dt;
+    const now = tagClock;
+    if (rollPending) {
+      rollPending = false;
+      tagShow.rollCall(tagged.map((v) => v.id), now);
     }
+    if (!tagShow.any(now)) {
+      for (const v of tagged) v.tag.sprite.visible = false;
+      return;
+    }
+    for (const v of tagged) {
+      const a = v.deathAt === null && !v.gone ? tagShow.alpha(v.id, now) : 0;
+      const s = v.tag.sprite;
+      if (a > 0 && !s.visible) v.tag.size = 0; // 出たばかりの札は、前の置き場所から動かさずにすぐ置く
+      s.visible = a > 0;
+      s.material.opacity = a;
+    }
+    tagOpts.viewH = canvas?.clientHeight || 844;
+    layoutTags(tagScene, camera, dt === 0 ? 1 : 1 - Math.exp(-dt * 16), tagOpts); // 置き場所を変えたときは約 0.2 秒で動く
+  }
+
+  // 始まりの名乗り：次の update の時刻から、名前のある札をみな ROLL_CALL 秒出す
+  function rollCall() { rollPending = true; }
+
+  // 画面のタップ（clientX, clientY）の近くの、自軍の名前のある鬼の id か null（札はまだ出さない：showName で出す）。
+  // 鬼の頭と胴の2点の、画面の位置で見る（TAP_RADIUS_PX 以内のいちばん近い鬼）。tagsOn が false なら札がないので null
+  const _tp = new THREE.Vector3();
+  function namedAt(clientX, clientY) {
+    if (!tagged.length || !camera || !canvas) return null;
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    camera.updateMatrixWorld();
+    const cands = [];
+    for (const v of tagged) {
+      const alive = v.deathAt === null && !v.gone && v.holder.visible;
+      for (const k of [0.45, 0.85]) {
+        _tp.set(0, FIGURE_H * k, 0);
+        v.holder.localToWorld(_tp).project(camera);
+        cands.push({ id: v.id, own: v.own, named: true, alive, x: r.left + (_tp.x + 1) / 2 * r.width, y: r.top + (1 - _tp.y) / 2 * r.height });
+      }
+    }
+    return pickNamedUnit(cands, clientX, clientY, TAP_RADIUS_PX);
+  }
+  // その鬼の札を出す（出ていれば消しはじめる）
+  function showName(id) {
+    if (id !== null && id !== undefined) tagShow.tap(id, tagClock);
+  }
+  // 当たりを見て、当たれば札を出す（テスト・開発用の近道）。出した・消した鬼の id か null
+  function tapName(clientX, clientY) {
+    const id = namedAt(clientX, clientY);
+    showName(id);
+    return id;
   }
 
   // 試合が終わったら、相手の体力バーと将の冠も出してよい
@@ -587,7 +647,7 @@ export function createUnitViews(target, models, battle, viewTeam = 'red', dress 
     views.clear();
   }
 
-  return { update, reveal, dispose, group, views };
+  return { update, reveal, dispose, group, views, namedAt, showName, tapName, rollCall, tagShow };
 }
 
 // シミュレーションのユニットから、表示に使う項目だけの写しを作る

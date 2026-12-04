@@ -49,7 +49,6 @@ export function mountOniStage(container, opts = {}) {
     potion: opts.potion ?? null,
   };
   const turn = opts.turn !== false;
-  const paintHappi = !!opts.paintHappi; // 法被を戦場と同じ塗りで見せる（見くらべ用。ふだんは殻）
   const root = el('div', 'os-stage');
   container.appendChild(root);
   live++;
@@ -113,7 +112,7 @@ export function mountOniStage(container, opts = {}) {
     if (state.key.endsWith('healer') && state.potion && tpl.potionMaterials?.[state.potion]) {
       inst.mesh.material = tpl.potionMaterials[state.potion]; // 髪の色は差しかえた材質の上にかかる
     }
-    const dress = applyDress(inst, tpl, state.looks ?? {}, { cache: gl.cache, paintHappi });
+    const dress = applyDress(inst, tpl, state.looks ?? {}, { cache: gl.cache });
     figure = { inst, dress, tag: null, tpl };
     buildTag();
     frame();

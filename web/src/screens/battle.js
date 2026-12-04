@@ -35,6 +35,7 @@ import { cardIconSvg, KIND_COLORS } from '../ui/cardArt.js';
 import { ownSchemeMarks } from '../game/schemeMarks.js';
 import { sfx, eventSounds, skillSoundPlan, createSkillSoundClock } from '../audio/sfx.js';
 import { nextSpeed } from '../game/speed.js';
+import { tapAction } from '../game/nameTags.js';
 import { music } from '../audio/music.js';
 import { loadWardrobe } from '../game/wardrobe.js';
 
@@ -493,9 +494,14 @@ export function mount(root, params = {}) {
     if (moved <= TAP_SLOP_PX) onTap(e.clientX, e.clientY);
   });
 
+  // 戦場のタップ（game/nameTags.js の tapAction）：カードを閉じる／自軍の名前のある鬼に当たれば名札だけ（移動しない）／
+  // それ以外は今までどおり移動の指示。一時停止中・試合のあとも名札は出せる
   function onTap(cx, cy) {
-    if (!canOrder()) return;
-    if (skillsOpen) { setSkillsOpen(false); return; } // 開いたカードは戦場のタップで閉じる
+    const named = units ? units.namedAt(cx, cy) : null;
+    const act = tapAction({ hitNamed: named !== null, canOrder: canOrder(), skillsOpen });
+    if (act === 'close-skills') { setSkillsOpen(false); return; } // 開いたカードは戦場のタップで閉じる
+    if (act === 'name') { units.showName(named); return; }
+    if (act !== 'order') return;
     const p = sc.pick(cx, cy);
     if (!p || p.x < -1 || p.x > 21 || p.y < -1 || p.y > 41) return; // 戦場の外
     if (!state.move.ready || pendingMove) {
@@ -757,6 +763,7 @@ export function mount(root, params = {}) {
     sc.resize();
     revealOwn();
     sc.render(now);
+    units.rollCall(); // 出陣の名乗り：名前のある札をみな少しのあいだ出す
     if (typeof params.onReady === 'function') params.onReady({ loop, scene: sc });
     if (import.meta.env.DEV) globalThis.__battle = { loop, battle, renderer: sc.renderer, opening, units, fx, scene: sc }; // 通しの確認（tools/screenshot.mjs --final）・不具合の調べ（units の見た目の大きさ）用
     raf = requestAnimationFrame(frame);

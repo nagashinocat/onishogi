@@ -1,6 +1,5 @@
-// 戦場の名札・法被・体力バー（計画10のあと）：
+// 戦場の名札・法被・体力バー（計画10のあと）：法被は戦場ではつけない（髪に隠れて見えないので）。
 //  名札は画面の上でほぼ一定の大きさで、混んでも重ならない（上だけでなく横にもずらす）。体力バー・冠・提灯にはかからない。
-//  法被は体の材質に塗る（形を足さない）。薬・髪・法被の塗りかえは重ねられ、組み合わせごとにプログラムは1つ。
 //  体力バーはすべての鬼で同じ高さで、いちばん高い着せかえ（提灯ざお）より上
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,6 +49,10 @@ const mixedDress = () => ({
   tagsOn: true,
 });
 
+// 名札の時計は1フレームで 0.1 秒までしか進まないので、0.1 秒ずつ進める
+function runTo(views, prev, curr, from, to) {
+  for (let t = from; t <= to + 1e-9; t += 0.1) views.update(prev, curr, 1, [], t);
+}
 const meshCount = (root) => { let n = 0; root.traverse((o) => { if (o.isMesh || o.isSkinnedMesh) n++; }); return n; };
 const compile = (m) => {
   const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.standard.vertexShader, fragmentShader: THREE.ShaderLib.standard.fragmentShader };
@@ -90,8 +93,8 @@ test('体力バー：どのモデルでも、提灯ざおの先・頭の飾り�
   }
 });
 
-// ---- 法被（塗り） ----
-test('法被：戦場では殻を足さず（描く物の数は法被なしと同じ）、体の材質に塗る。dispose で塗りの画像も捨てる', () => {
+// ---- 法被 ----
+test('法被：戦場ではつけない（殻も塗りもなし、材質も変えない）。近くの小窓は殻', () => {
   const b = battle();
   const withHappi = mixedDress();
   const noHappi = mixedDress();
@@ -100,51 +103,27 @@ test('法被：戦場では殻を足さず（描く物の数は法被なしと�
   const a = createUnitViews(g1, models, b, 'red', withHappi);
   const c = createUnitViews(g2, models, battle(), 'red', noHappi);
   assert.equal(meshCount(g1), meshCount(g2), '法被で形が増えない');
-  const maps = new Set();
-  let painted = 0;
-  for (const v of a.views.values()) {
-    if (!v.own) continue;
-    const sh = compile(v.inst.mesh.material);
-    if (withHappi.looks[b.units.find((u) => u.id === v.id).slot].happi) {
-      assert.ok('uHappiMap' in sh.uniforms, '法被の塗り');
-      assert.ok(sh.fragmentShader.includes('uHappiHem'));
-      maps.add(sh.uniforms.uHappiMap.value);
-      painted++;
-    } else assert.ok(!('uHappiMap' in sh.uniforms));
-  }
-  assert.equal(painted, 5);
-  assert.ok(maps.size >= 1 && maps.size <= happis.length, '布の画像は景品ごとに1つ（鬼ごとに作らない）');
-  const done = new Set();
-  for (const m of maps) m.addEventListener('dispose', () => done.add(m));
+  const keys = (vs) => [...vs.views.values()].map((v) => v.inst.mesh.material.customProgramCacheKey());
+  assert.deepEqual(keys(a), keys(c), '材質の塗りかえも同じ');
+  for (const k of keys(a)) assert.ok(!k.includes('happi'));
   a.dispose();
   c.dispose();
-  assert.equal(done.size, maps.size, '塗りの画像を捨てた');
-});
-
-test('法被：近くの小窓（paintHappi なし）は今までどおり殻。paintHappi なら殻なしで塗り、dispose で元の材質に戻る', () => {
   const tpl = riggedTemplate(models, 'blue-balance');
   const inst = instantiate(tpl);
-  const base = inst.mesh.material;
   const n0 = inst.object.children.length;
   const shell = applyDress(inst, tpl, { happi: 'happi-red' });
-  assert.equal(inst.object.children.length, n0 + 1, '殻を足す');
-  assert.equal(inst.mesh.material, base, '殻なら材質はそのまま');
+  assert.equal(inst.object.children.length, n0 + 1, '小窓は殻を足す');
   shell.dispose();
-  const paint = applyDress(inst, tpl, { happi: 'happi-red' }, { paintHappi: true });
-  assert.equal(inst.object.children.length, n0, '塗りは殻なし');
-  assert.notEqual(inst.mesh.material, base);
-  assert.equal(inst.mesh.material.userData.dressBase, base);
-  paint.dispose();
-  assert.equal(inst.mesh.material, base);
+  assert.equal(inst.object.children.length, n0);
 });
 
-test('塗りかえの重ね：薬（毒）＋法被＋髪＋金の武器が1つのシェーダーに入り、瓶の印の宣言は1つ。キーは組み合わせだけで決まる', () => {
+test('塗りかえの重ね：薬（毒）＋髪＋金の武器が1つのシェーダーに入り、瓶の印の宣言は1つ。キーは組み合わせだけで決まる', () => {
   const cache = createDressCache();
   const keyOf = (key, potion, looks) => {
     const tpl = riggedTemplate(models, key);
     const inst = instantiate(tpl);
     if (potion) inst.mesh.material = tpl.potionMaterials[potion];
-    const h = applyDress(inst, tpl, looks, { cache, only: ['hair', 'happi', 'weapon'], paintHappi: true });
+    const h = applyDress(inst, tpl, looks, { cache, only: ['hair', 'pole', 'top', 'weapon'] });
     const m = inst.mesh.material;
     const k = m.customProgramCacheKey();
     const sh = compile(m);
@@ -152,27 +131,11 @@ test('塗りかえの重ね：薬（毒）＋法被＋髪＋金の武器が1つ�
     return { k, sh };
   };
   const all = keyOf('red-healer', 'poison', { happi: 'happi-gold', hair: 'hair-green', weapon: 'weapon-gold' });
-  for (const u of ['uBottleTint', 'uHappiMap', 'uHappiHem', 'uHair']) assert.ok(u in all.sh.uniforms, u);
+  for (const u of ['uBottleTint', 'uHair']) assert.ok(u in all.sh.uniforms, u);
+  assert.ok(!('uHappiMap' in all.sh.uniforms), '戦場に法被の塗りはない');
   assert.equal(all.sh.vertexShader.split('attribute float bottleMask;').length - 1, 1, '瓶の印は1つだけ宣言');
-  assert.ok(all.sh.fragmentShader.includes('happiK') && all.sh.fragmentShader.includes('uHair * (l / lr)'));
-  // 同じ組み合わせ（色・紋・モデル・薬の種類がちがう）はキーが同じ → プログラムは1つ
-  const same = keyOf('red-healer', 'poison', { happi: 'happi-blue', hair: 'hair-pink', weapon: 'weapon-gold' });
-  assert.equal(same.k, all.k);
-  const sameBlue = keyOf('blue-healer', 'poison', { happi: 'happi-purple', hair: 'hair-silver', weapon: 'weapon-gold' });
-  assert.equal(sameBlue.k, all.k, 'モデル（赤・青）がちがっても同じ組み合わせなら同じ');
-  // 組み合わせがちがえばキーもちがう
-  const keys = new Set([
-    all.k,
-    keyOf('red-healer', 'poison', { happi: 'happi-gold' }).k,
-    keyOf('red-healer', 'poison', { hair: 'hair-green' }).k,
-    keyOf('red-healer', 'poison', {}).k,
-    keyOf('red-melee', null, { happi: 'happi-gold', hair: 'hair-green' }).k,
-  ]);
-  assert.equal(keys.size, 5);
-  // 法被の値は uniform（法被の色・紋・裾の高さでキーは変わらない）
-  const u1 = keyOf('red-melee', null, { happi: 'happi-red' }), u2 = keyOf('blue-ranged', null, { happi: 'happi-gold' });
-  assert.equal(u1.k, u2.k);
-  assert.notEqual(u1.sh.uniforms.uHappiMap.value, u2.sh.uniforms.uHappiMap.value);
+  assert.equal(keyOf('blue-healer', 'poison', { hair: 'hair-silver', weapon: 'weapon-gold' }).k, all.k, '色・モデルがちがっても同じ組み合わせなら同じキー');
+  assert.notEqual(keyOf('red-healer', 'poison', { hair: 'hair-green' }).k, all.k);
   cache.dispose();
 });
 
@@ -286,18 +249,77 @@ test('layoutTags：毎フレームの呼び出しで、作業用の物を作り�
   assert.equal(clones, 0);
 });
 
-test('createUnitViews：名札は細い札（字に合わせた横）で、下のはしは冠・体力バーより上。死んだ鬼の札は消える', () => {
+test('createUnitViews：名札は細い札（字に合わせた横）で、下のはしは冠・体力バーより上。ふだんは隠し、名乗りで出て、死んだ鬼の札は消える', () => {
   const b = battle();
   const views = createUnitViews(new THREE.Group(), models, b, 'red', mixedDress());
-  for (const v of views.views.values()) {
-    if (!v.tag) continue;
+  const tagged = [...views.views.values()].filter((x) => x.tag);
+  assert.equal(tagged.length, 10);
+  for (const v of tagged) {
     assert.ok(v.tag.aspect > 0 && v.tag.aspect <= 1 / 1.4 + 1e-9);
     assert.ok(v.tag.anchorY > BAR_Y);
     if (v.mark) assert.ok(v.tag.anchorY > v.mark.position.y);
+    assert.equal(v.tag.sprite.visible, false, 'ふだんは隠す');
   }
   const snap = snapshotUnits(b.units);
-  const v = [...views.views.values()].find((x) => x.tag);
-  views.update(snap, snap.map((s) => (s.id === v.id ? { ...s, alive: false, hp: 0 } : s)), 1, [], 1);
-  assert.equal(v.tag.sprite.visible, false);
+  views.update(snap, snap, 1, [], 10);
+  assert.ok(tagged.every((v) => !v.tag.sprite.visible), '名乗りの前は出ない');
+  views.rollCall();
+  views.update(snap, snap, 1, [], 11);
+  views.update(snap, snap, 1, [], 11.5);
+  assert.ok(tagged.every((v) => v.tag.sprite.visible), '名乗りで出る');
+  const v = tagged[0];
+  views.update(snap, snap.map((s) => (s.id === v.id ? { ...s, alive: false, hp: 0 } : s)), 1, [], 12);
+  assert.equal(v.tag.sprite.visible, false, '死んだ鬼の札は消える');
+  runTo(views, snap, snap, 12.1, 16);
+  assert.ok(tagged.every((x) => !x.tag.sprite.visible), '名乗りのあとは隠す');
+  views.dispose();
+});
+
+test('createUnitViews：tagsOn が false なら名乗りも札もない', () => {
+  const b = battle();
+  const views = createUnitViews(new THREE.Group(), models, b, 'red', { ...mixedDress(), tagsOn: false });
+  views.rollCall();
+  const snap = snapshotUnits(b.units);
+  views.update(snap, snap, 1, [], 1);
+  views.update(snap, snap, 1, [], 1.5);
+  assert.ok([...views.views.values()].every((v) => v.tag === null));
+  assert.equal(views.tapName(10, 10), null);
+  views.dispose();
+});
+
+test('createUnitViews.tapName：自軍の名前のある鬼の上をタップすると、その札だけ出る。相手の上・何もない所では出ない。もう一度で消える', () => {
+  const b = battle();
+  const camera = battleCamera();
+  const rect = { left: 0, top: 0, width: VIEW_H * camera.aspect, height: VIEW_H };
+  const target = { scene: new THREE.Scene(), camera, renderer: { domElement: { clientHeight: VIEW_H, getBoundingClientRect: () => rect } } };
+  const views = createUnitViews(target, models, b, 'red', mixedDress());
+  const snap = snapshotUnits(b.units);
+  views.update(snap, snap, 1, [], 1);
+  const screenOf = (v) => {
+    const p = new THREE.Vector3(0, 2, 0);
+    v.holder.localToWorld(p).project(camera);
+    return [(p.x + 1) / 2 * rect.width, (1 - p.y) / 2 * rect.height];
+  };
+  const all = [...views.views.values()];
+  const own = all.find((v) => v.tag);
+  // namedAt は当たりを見るだけ（札は出さない）
+  assert.equal(views.namedAt(...screenOf(own)) !== null, true);
+  views.update(snap, snap, 1, [], 1.1);
+  assert.ok(all.every((v) => !v.tag || !v.tag.sprite.visible), 'namedAt だけでは出ない');
+  const id = views.tapName(...screenOf(own));
+  assert.ok(id !== null);
+  const picked = views.views.get(id);
+  assert.ok(picked.own && picked.tag, '自軍の名前のある鬼');
+  views.update(snap, snap, 1, [], 1.5);
+  assert.equal(picked.tag.sprite.visible, true);
+  assert.equal(all.filter((v) => v.tag && v.tag.sprite.visible).length, 1, 'その札だけ');
+  // 相手の鬼の上（自軍から離れている）
+  const enemy = all.find((v) => !v.own);
+  assert.equal(views.tapName(...screenOf(enemy)), null);
+  assert.equal(views.tapName(-500, -500), null);
+  // もう一度で消える
+  views.tapName(...screenOf(picked));
+  runTo(views, snap, snap, 1.6, 2.2);
+  assert.equal(picked.tag.sprite.visible, false);
   views.dispose();
 });
