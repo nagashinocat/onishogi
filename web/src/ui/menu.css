@@ -427,7 +427,8 @@
 .hj-info-label { font-size: 12px; font-weight: 800; color: var(--fs-wood); }
 .hj-info-name { font-size: 20px; font-weight: 900; color: #2f6a3a; }
 .hj-info-note { margin: 2px 0 0; font-size: 12.5px; line-height: 1.5; }
-.hj-buttons { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 8px; animation: hj-head-in 0.4s 0.65s ease-out both; }
+.hj-buttons { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 8px; animation: hj-rise 0.4s 0.65s ease-out both; } /* 大きさは変えない（押せる大きさを保つ） */
+@keyframes hj-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 .hj-buttons .hj-accept { margin: 0 24px; }
 .hj-buttons .hj-decline { min-height: 46px; font-size: 15px; align-self: center; width: auto; padding: 4px 22px; }
 
