@@ -1,4 +1,4 @@
-/* タイトル・ステージ選択・結果・挑戦状・遊び方のシートとボタン。和の祭り風（festival.css の --fs-* の色）。
+/* タイトル・ステージ選択・結果・果たし状・遊び方のシートとボタン。和の祭り風（festival.css の --fs-* の色）。
    .menu-btn は和紙の札（軸なし）、.menu-btn.primary は朱塗り。いちばん大事なボタンには .fs-btn（巻物）を重ねる */
 .menu-screen {
   position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden;
@@ -247,6 +247,25 @@
 }
 .rs-share-title { font-size: 17px; font-family: var(--pop-font); font-weight: 400; text-align: center; color: var(--fs-red); }
 .rs-share-note { font-size: 12px; line-height: 1.5; }
+/* 送る側：「果たし状ができた！」と小さな上包み */
+.rs-sent-head { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 2px 0 4px; }
+.rs-sent-letter {
+  position: relative; flex: none; width: 34px; height: 86px; transform: rotate(-4deg); display: flex; justify-content: center; padding-top: 8px;
+  background: linear-gradient(100deg, #fbf7ec, #fff 45%, #efe6cf); box-shadow: 0 0 0 1px #b89c6a88, 2px 3px 0 #2e140a40;
+}
+.rs-sent-letter-title {
+  writing-mode: vertical-rl; text-orientation: upright; font-size: 12px; line-height: 1; font-weight: 900; color: #1f140e;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", "Noto Serif CJK JP", serif;
+}
+.rs-sent-seal {
+  position: absolute; bottom: 4px; left: 50%; transform: translateX(-50%) rotate(-6deg); width: 16px; height: 16px; border-radius: 2px;
+  background: #c21f26; color: #fff5ea; font-size: 10px; line-height: 16px; text-align: center; font-weight: 900; overflow: hidden;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", "Noto Serif CJK JP", serif;
+}
+.rs-sent-head .rs-share-title { font-size: 21px; }
+.rs-send { display: flex; flex-direction: column; gap: 2px; margin: 2px 0 4px; }
+.rs-share .rs-send-btn { margin: 0 14px; min-height: 54px; font-size: 20px; }
+.rs-send-note { text-align: center; }
 .menu-btn.x-share { background: #24212f; border-color: #000; color: #fff; box-shadow: 0 3px 0 #000; text-decoration: none; min-height: 44px; font-size: 16px; }
 
 /* ---- コピーの欄 ---- */
@@ -265,31 +284,166 @@
 }
 .cp-note { font-size: 11px; font-weight: 800; color: #2f7a3a; min-height: 1em; }
 
-/* ---- 挑戦状 ---- */
+/* ---- 果たし状の画面の地（.hj-* は下） ---- */
 .ch-screen { align-items: center; justify-content: center; }
-.ch-card {
-  /* 和紙のパネルに木の枠（.fs-panel） */
-  position: relative; width: 100%; max-width: 360px; padding: 26px 20px 20px;
-  text-align: center; display: flex; flex-direction: column; gap: 6px;
-}
-.ch-seal {
-  position: absolute; top: -18px; right: 18px; width: 52px; height: 52px; border-radius: 8px; transform: rotate(8deg);
-  background: linear-gradient(var(--fs-red-light), var(--fs-red) 45%, var(--fs-red-deep)); color: var(--fs-washi);
-  display: flex; align-items: center; justify-content: center; font-size: 28px; font-weight: 900;
-  font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif;
-  border: 2.5px solid var(--fs-brown); box-shadow: inset 0 0 0 2px var(--fs-gold), 0 3px 0 var(--fs-brown-deep);
-}
-.ch-from { font-size: 30px; font-family: var(--pop-font); font-weight: 400; line-height: 1.2; word-break: break-all; color: var(--fs-red); -webkit-text-stroke: 4px var(--fs-brown); paint-order: stroke fill; }
-.ch-title { font-size: 22px; font-weight: 900; color: var(--fs-brown); font-family: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", serif; }
-.ch-map { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 8px 0; }
-.ch-minimap { width: 64px; height: 128px; display: block; border-radius: 4px; box-shadow: 0 0 0 2px var(--fs-brown), 0 3px 0 2px var(--fs-brown-deep); }
-.ch-map-text { text-align: left; }
-.ch-map-label { font-size: 12px; font-weight: 800; color: var(--fs-wood); }
-.ch-map-name { font-size: 26px; font-weight: 900; color: #2f6a3a; }
-.ch-screen .rs-buttons .fs-btn.red { margin: 6px 12px 2px; min-height: 60px; font-size: 22px; }
-.ch-text { margin: 2px 0; font-size: 13px; line-height: 1.6; text-align: left; }
 
-/* ---- 作戦リンクを作る・作戦コードで対戦 ---- */
+/* ---- 果たし状（受けとった画面）：届いた → 開く → 縦書きの手紙 ---- */
+.hj-screen { --hj-ink: #1f140e; --hj-paper: #fbf7ec; --hj-paper-2: #efe6cf; --hj-mincho: "Hiragino Mincho ProN", "Yu Mincho", "Noto Serif JP", "Noto Serif CJK JP", serif; }
+.hj-stage {
+  position: relative; flex: 1; min-height: 0; width: 100%; max-width: 380px; margin: 0 auto;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: clamp(10px, 2.4dvh, 22px);
+}
+/* 見出し */
+.hj-head { position: relative; z-index: 2; text-align: center; } /* 矢より上に */
+.hj-headline {
+  font-family: var(--pop-font); font-weight: 400; font-size: clamp(25px, 7.4vw, 30px); line-height: 1.25; color: var(--fs-washi);
+  -webkit-text-stroke: 5px var(--fs-brown); paint-order: stroke fill; text-shadow: 0 3px 0 var(--fs-brown-deep);
+  animation: hj-head-in 0.5s 0.55s cubic-bezier(.3, 1.6, .5, 1) both;
+}
+.hj-from {
+  margin-top: 4px; font-family: var(--hj-mincho); font-weight: 900; font-size: 19px; color: var(--fs-gold-light);
+  text-shadow: 0 1px 0 var(--fs-brown), 0 0 6px #2e140a99; word-break: break-all;
+  animation: hj-head-in 0.4s 0.7s ease-out both;
+}
+@keyframes hj-head-in { from { opacity: 0; transform: translateY(-10px) scale(0.85); } to { opacity: 1; transform: none; } }
+
+/* たたんだ果たし状（上包み）。ボタン全体が押せる */
+.hj-fold {
+  position: relative; display: block; padding: 0; border: 0; background: none; cursor: pointer;
+  width: clamp(124px, 36vw, 150px); height: clamp(250px, 40dvh, 320px); flex: none;
+  animation: hj-thud 0.62s cubic-bezier(.2, .9, .3, 1) both;
+  -webkit-tap-highlight-color: transparent; container-type: size;
+}
+.hj-fold:focus-visible { outline: 3px solid var(--fs-gold-light); outline-offset: 6px; border-radius: 4px; }
+.hj-fold:active .hj-fold-paper { transform: rotate(-2deg) scale(0.98); }
+.hj-fold-paper {
+  position: absolute; inset: 0; transform: rotate(-2deg); transition: transform 0.12s;
+  display: flex; flex-direction: column; align-items: center; padding: 22cqh 0 11cqh;
+  /* 和紙：白い地に、すいた繊維の筋と、上下の折り返し */
+  background:
+    linear-gradient(180deg, #0000 7.5%, #8a6a4033 7.5%, #fff8 8.3%, #0000 9.5%, #0000 90.5%, #8a6a4033 91.7%, #fff8 92.5%, #0000 92.5%),
+    repeating-linear-gradient(83deg, #0000 0 9px, #c9b48a14 9px 10px),
+    repeating-linear-gradient(-71deg, #0000 0 13px, #c9b48a12 13px 14px),
+    linear-gradient(100deg, var(--hj-paper) 0%, #fff 40%, var(--hj-paper) 70%, var(--hj-paper-2) 100%);
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px #b89c6a66, 4px 8px 0 #2e140a40, 0 14px 30px #2e140a66;
+}
+/* 右からかぶさる包みの合わせ目（右の紙が左にかぶさる） */
+.hj-fold-flap {
+  position: absolute; top: 0; bottom: 0; right: 0; width: 34%; display: block;
+  background: linear-gradient(90deg, #0000, #fff7 30%, #0000);
+  border-left: 1px solid #b89c6a88; box-shadow: -3px 0 5px -2px #6b4a2a40;
+  transform-origin: right center;
+}
+.hj-fold-shime {
+  position: absolute; top: 13cqh; right: 34%; transform: translate(50%, 0); display: block;
+  font-family: var(--hj-mincho); font-weight: 900; font-size: 18px; line-height: 1; color: var(--hj-ink); opacity: 0.85;
+}
+.hj-fold-title {
+  position: relative; left: -6%; display: block;
+  writing-mode: vertical-rl; text-orientation: upright; letter-spacing: 0.1em; white-space: nowrap;
+  font-family: var(--hj-mincho); font-weight: 900; font-size: min(46px, 12.4cqh, 31cqw); line-height: 1; color: var(--hj-ink);
+  /* 墨のにじみ */
+  text-shadow: 0.5px 0 0 var(--hj-ink), -0.5px 0.5px 0 var(--hj-ink), 0 0 1.5px #1f140e88;
+}
+.hj-fold-seal { position: relative; left: -6%; margin-top: auto; transform: rotate(-6deg); }
+.hj-arrow {
+  position: absolute; width: 150%; left: -14%; top: 7%; transform: rotate(-24deg); transform-origin: 40% 50%;
+  filter: drop-shadow(2px 3px 0 #2e140a40); pointer-events: none;
+  animation: hj-arrow-in 0.34s cubic-bezier(.4, 0, 1, 1) both;
+}
+@keyframes hj-arrow-in { from { transform: translate(60%, -60%) rotate(-24deg); opacity: 0; } 70% { opacity: 1; } to { transform: rotate(-24deg); opacity: 1; } }
+/* ドン：上から落ちて、少しつぶれて、ゆれる */
+@keyframes hj-thud {
+  0% { transform: translateY(-70vh) rotate(14deg); opacity: 0; }
+  45% { transform: translateY(0) rotate(0); opacity: 1; }
+  55% { transform: translateY(0) scale(1.06, 0.94); }
+  68% { transform: translateX(-4px) rotate(-1.5deg); }
+  80% { transform: translateX(3px) rotate(1deg); }
+  100% { transform: none; }
+}
+
+/* 判：朱の四角に名前の1文字（白抜き）。手で押したような少しのかすれ */
+.hj-seal {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 34px; height: 34px; border-radius: 4px; border: 2.5px solid #c21f26;
+  background: radial-gradient(circle at 30% 25%, #e8333b, #c21f26 70%);
+  box-shadow: inset 0 0 0 2px #fbf7ec, inset 0 0 0 3.5px #c21f26;
+  color: #fff5ea; font-family: var(--hj-mincho); font-weight: 900; font-size: 20px; line-height: 1;
+  writing-mode: horizontal-tb; overflow: hidden;
+}
+.hj-seal-ch { display: block; max-width: 100%; overflow: hidden; }
+
+.hj-open-btn { width: auto; min-width: 200px; flex: none; animation: hj-head-in 0.4s 0.85s ease-out both; }
+
+/* 開く途中：合わせ目がひらいて、紙がふわっと大きくなって消える */
+.hj-opening .hj-fold { animation: hj-fold-out 0.52s ease-in forwards; }
+.hj-opening .hj-fold-flap { animation: hj-flap-open 0.3s ease-out forwards; }
+.hj-opening .hj-arrow { animation: hj-arrow-out 0.3s ease-in forwards; }
+.hj-opening .hj-head, .hj-opening .hj-open-btn { animation: hj-fade-out 0.3s ease-in forwards; }
+@keyframes hj-flap-open { to { transform: perspective(400px) rotateY(-150deg); opacity: 0.4; } }
+@keyframes hj-arrow-out { to { transform: translate(-50%, 50%) rotate(-24deg); opacity: 0; } }
+@keyframes hj-fold-out { 0%, 40% { transform: none; opacity: 1; } 100% { transform: scale(1.6, 0.9); opacity: 0; } }
+@keyframes hj-fade-out { to { opacity: 0; } }
+
+/* 開いた手紙：横長の和紙、縦書き、右から左へ */
+.hj-letter {
+  position: relative; width: 100%; flex: none; padding: 16px 14px; border-radius: 2px;
+  background:
+    linear-gradient(90deg, #0000 24.6%, #8a6a4026 25%, #fff8 25.4%, #0000 26%, #0000 49.6%, #8a6a4026 50%, #fff8 50.4%, #0000 51%, #0000 74.6%, #8a6a4026 75%, #fff8 75.4%, #0000 76%),
+    repeating-linear-gradient(83deg, #0000 0 9px, #c9b48a14 9px 10px),
+    linear-gradient(170deg, #fff 0%, var(--hj-paper) 55%, var(--hj-paper-2) 100%);
+  box-shadow: 0 0 0 1px #b89c6a66, 3px 6px 0 #2e140a40, 0 14px 30px #2e140a55;
+  overflow-x: auto; overflow-y: hidden; overscroll-behavior: contain;
+  animation: hj-unroll 0.7s cubic-bezier(.3, .7, .3, 1) both;
+}
+@keyframes hj-unroll { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0 0 0 0); } }
+.hj-letter-body {
+  --hj-h: clamp(206px, 34dvh, 270px);
+  writing-mode: vertical-rl; height: var(--hj-h); margin: 0 auto; width: max-content;
+  font-family: var(--hj-mincho); color: var(--hj-ink); font-size: 15.5px; line-height: 1.75; font-weight: 600;
+}
+.hj-col { margin: 0; animation: hj-ink 0.4s calc(0.25s + var(--i, 0) * 0.06s) ease-out both; }
+.hj-col-title { font-size: 25px; font-weight: 900; letter-spacing: 0.16em; margin-left: 8px; text-shadow: 0.4px 0 0 var(--hj-ink); }
+.hj-col-from {
+  text-align: end; margin-right: 10px; font-weight: 800; white-space: nowrap;
+  /* 判（約36px）を残して、名前＋「より」が1行に入る大きさ */
+  font-size: max(10px, min(17px, calc((var(--hj-h) - 48px) / var(--n, 7))));
+}
+.hj-from-yori { margin-block-start: 2px; }
+.hj-letter-seal { width: 28px; height: 28px; font-size: 16px; margin-block-start: 6px; vertical-align: middle; transform: rotate(4deg); }
+.hj-col-to { font-weight: 800; margin-right: 6px; }
+@keyframes hj-ink { from { opacity: 0; filter: blur(2px); } to { opacity: 1; filter: none; } }
+
+/* 戦場と、ふつうの言葉での説明（添え状） */
+.hj-info {
+  width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px;
+  background: #fdf3dcee; border: 2px solid var(--fs-brown); box-shadow: inset 0 0 0 2px var(--fs-gold-light), 0 3px 0 var(--fs-brown-deep);
+  animation: hj-head-in 0.4s 0.55s ease-out both;
+}
+.hj-minimap { width: 40px; height: 80px; flex: none; display: block; border-radius: 3px; box-shadow: 0 0 0 2px var(--fs-brown); }
+.hj-info-text { text-align: left; min-width: 0; }
+.hj-info-map { display: flex; align-items: baseline; gap: 6px; }
+.hj-info-label { font-size: 12px; font-weight: 800; color: var(--fs-wood); }
+.hj-info-name { font-size: 20px; font-weight: 900; color: #2f6a3a; }
+.hj-info-note { margin: 2px 0 0; font-size: 12.5px; line-height: 1.5; }
+.hj-buttons { width: 100%; display: flex; flex-direction: column; align-items: stretch; gap: 8px; animation: hj-head-in 0.4s 0.65s ease-out both; }
+.hj-buttons .hj-accept { margin: 0 24px; }
+.hj-buttons .hj-decline { min-height: 46px; font-size: 15px; align-self: center; width: auto; padding: 4px 22px; }
+
+@media (max-height: 700px) {
+  .hj-letter { padding: 12px; }
+  .hj-letter-body { font-size: 14.5px; line-height: 1.7; }
+  .hj-col-title { font-size: 22px; }
+  .hj-buttons .hj-accept { min-height: 60px; font-size: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hj-fold, .hj-arrow, .hj-headline, .hj-from, .hj-open-btn, .hj-col, .hj-info, .hj-buttons { animation: none; }
+  .hj-letter { animation: hj-fade-in 0.25s ease-out both; }
+}
+@keyframes hj-fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---- 果たし状を書く・果たし状で対戦 ---- */
 .mk-name { display: flex; align-items: center; gap: 8px; margin: 8px 0 10px; }
 .mk-label { font-size: 13px; font-weight: 900; white-space: nowrap; }
 .mk-name-input, .cd-input {

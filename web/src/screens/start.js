@@ -64,7 +64,7 @@ export function mount(root, params = {}) {
   });
 
   return () => {
-    clearTimeout(timer); // 去る途中で別の画面（挑戦状のリンクなど）に替わったら、メニューへは行かない
+    clearTimeout(timer); // 去る途中で別の画面（果たし状のリンクなど）に替わったら、メニューへは行かない
     globalThis.removeEventListener?.('resize', layout);
     screen.remove();
   };

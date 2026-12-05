@@ -1,8 +1,8 @@
 // 開発用：結果の画面をすぐ開く。index.html?view=result&kind=win|lose|sender|challenge
 //  win       … ステージ其の一に勝った
-//  lose      … 挑戦状（川、ながしの猫の軍）に青で負けた
-//  challenge … 挑戦状に青で勝った（Xで共有あり）
-//  sender    … 挑戦状づくりの試し合戦（作戦リンク・作戦コード）
+//  lose      … 果たし状（川、ながしの猫の軍）に青で負けた
+//  challenge … 果たし状に青で勝った（Xで共有あり）
+//  sender    … 果たし状づくりの試し合戦（作戦リンク・作戦コード）
 // 戦いは画面なしで最後まで進める。望んだ勝ち負けになる組み合わせを順に試す
 import { showScreen } from '../router.js';
 import { createBattleLoop, displayOrder } from '../game/battleLoop.js';

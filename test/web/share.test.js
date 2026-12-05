@@ -140,12 +140,13 @@ test('版 3 で、決まった陣形に型をつけた軍は読まない', () =>
 });
 
 test('計画5までの作戦コード（版 1）は「古い作戦コードです」で、読みこまない', async () => {
-  const { decodeErrorText, OLD_CODE_TEXT } = await import('../../web/src/game/share.js');
+  const { decodeErrorText, OLD_CODE_TEXT, BROKEN_LINK_TEXT } = await import('../../web/src/game/share.js');
   const d = decodeChallenge(V1_CODE);
   assert.deepEqual(d, { ok: false, error: 'old-version' });
   assert.equal(OLD_CODE_TEXT, '古い作戦コードです');
-  assert.equal(decodeErrorText(d.error, 'リンクが壊れています'), '古い作戦コードです');
-  assert.equal(decodeErrorText('checksum', 'リンクが壊れています'), 'リンクが壊れています');
+  assert.equal(BROKEN_LINK_TEXT, '果たし状のリンクが壊れています');
+  assert.equal(decodeErrorText(d.error, BROKEN_LINK_TEXT), '古い作戦コードです');
+  assert.equal(decodeErrorText('checksum', BROKEN_LINK_TEXT), '果たし状のリンクが壊れています');
 });
 
 test('5つのステージの軍と台本も戻る', () => {
@@ -160,7 +161,7 @@ test('5つのステージの軍と台本も戻る', () => {
   }
 });
 
-test('作戦コードは英数字だけ。典型的な挑戦状の長さ', () => {
+test('作戦コードは英数字だけ。典型的な果たし状の長さ', () => {
   for (const c of [typical(), allKinds()]) {
     const s = encodeChallenge(c);
     assert.match(s, ALPHABET);
@@ -297,13 +298,15 @@ test('送る側の試し合戦の記録を、受け取る側の戦いで赤の C
 test('Xで共有の URL と文面', async () => {
   const { tweetUrl, challengeTweet, senderTweet } = await import('../../web/src/game/share.js');
   const text = challengeTweet('win', 'ながしの猫', 'バランスの鬼');
-  assert.equal(text, '鬼将鬼でながしの猫の軍に勝った！ 将はバランスの鬼だった #鬼将鬼');
-  assert.match(challengeTweet('lose', '', '近接の鬼'), /^鬼将鬼で名無しの鬼の軍に負けた/);
+  assert.equal(text, 'ながしの猫の果たし状を受けて立ち、勝った！ 将はバランスの鬼だった #鬼将鬼');
+  assert.equal(challengeTweet('lose', '', '近接の鬼'), '名無しの鬼の果たし状に敗れた…… 将は近接の鬼だった #鬼将鬼');
+  assert.equal(challengeTweet('draw', '猫', '弓の鬼'), '猫の果たし状を受けて立ち、引き分けた。 将は弓の鬼だった #鬼将鬼');
   const u = new URL(tweetUrl(text, 'https://e.com/#c-abc'));
   assert.equal(u.origin + u.pathname, 'https://twitter.com/intent/tweet');
   assert.equal(u.searchParams.get('text'), text);
   assert.equal(u.searchParams.get('url'), 'https://e.com/#c-abc');
-  assert.match(senderTweet('猫'), /猫の軍に勝てるか？ #鬼将鬼$/);
+  assert.equal(senderTweet('猫'), '猫から果たし状が届きました！ 受けて立つか？ #鬼将鬼');
+  assert.equal(senderTweet(''), '名無しの鬼から果たし状が届きました！ 受けて立つか？ #鬼将鬼');
 });
 
 test('名前から見えない文字・向きを変える文字を除く', async () => {

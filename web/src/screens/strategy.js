@@ -2,14 +2,14 @@
 // 動きの優先：駒に小さなマーク（剣・旗・盾・ハート）。自動の駒は、陣形で決まる優先を薄く出し、前後の境目を薄い線で示す。
 // 計略の場所：計略を選んで鬼をそろえたら、戦場の小さな地図をタップして置く（地図に計略のアイコン）。
 // params: { mapId?, stage?, challenge?, sender?, myTeam?, army?, opponent?, cpu?, cpuScript?, seed?, onReady? }
-//   challenge … 受け取った挑戦状（もどると挑戦状の画面へ）
-//   sender    … { name }：挑戦状を作る試し合戦（もどるとタイトルへ）
+//   challenge … 受け取った果たし状（もどると果たし状の画面へ）
+//   sender    … { name }：果たし状を書く試し合戦（もどるとタイトルへ）
 //   army     … 編集する軍（なければ state.army、それもなければ newArmy()）
 //   opponent … 相手の軍（なければ defaultOpponent()。Task 8 でステージの軍が来る）
 // 計略はカード：見つけた計略だけ選べる。見つけていない計略は裏向き（？？？とヒント）で押せない。
 // 陣形ボーナスは見つけたものだけ名前を出す（見つけていなくても効果は出る）。
 // 陣形の型（18章）：自分で並べた陣形のとき、そろっている型をカードで出し、1つをタップで選ぶ（もう一度で外す）。あと1体の型は薄く
-// 名前・着せかえ：自分の軍の鬼だけ（この画面はいつも自分の軍を作る：ステージ・挑戦状を受ける・挑戦状を作る。相手の軍はここでは編集しない）。
+// 名前・着せかえ：自分の軍の鬼だけ（この画面はいつも自分の軍を作る：ステージ・果たし状を受ける・果たし状を作る。相手の軍はここでは編集しない）。
 //   slot 番号につき、端末の中だけに保存する（Army・作戦コードには入れない）。鬼の設定の「名前」と「着せかえ」、駒の下に名前。
 // 「出陣」で showScreen('battle', { setup, myTeam, cpu, cpuScript, stage, challenge })。
 import '../ui/festival.css';
@@ -67,7 +67,7 @@ export function mount(root, params = {}) {
   const mapId = params.mapId ?? params.stage?.mapId ?? 'heigen';
   const map = Object.hasOwn(MAPS, mapId) ? MAPS[mapId] : MAPS.heigen;
   const myTeam = params.myTeam === 'blue' ? 'blue' : 'red';
-  // 見つけていない計略が入っていたら外す（前の記録の軍や、挑戦状を作りなおすときの軍）
+  // 見つけていない計略が入っていたら外す（前の記録の軍や、果たし状を作りなおすときの軍）
   const unlocked = withoutLockedSchemes(params.army ?? state.army ?? newArmy());
   let army = unlocked.army;
   // 計画5までの軍（優先を持たない）は、すべて自動にする
@@ -112,7 +112,7 @@ export function mount(root, params = {}) {
     else showScreen('stageSelect', { myTeam });
   });
   const titleBox = el('div', 'st-title');
-  const sub = params.sender ? '挑戦状にする軍を作ろう' : params.challenge ? '挑戦状に勝つ作戦を' : '陣形と計略を決めよう';
+  const sub = params.sender ? '果たし状にする軍を作ろう' : params.challenge ? '果たし状に勝つ作戦を' : '陣形と計略を決めよう';
   titleBox.append(el('div', 'st-title-main fs-title', '作戦'), el('div', 'st-title-sub', sub));
   const mapBox = el('div', 'st-map');
   const mapText = el('div', 'st-map-text');
@@ -689,7 +689,7 @@ export function mount(root, params = {}) {
   render();
   layout();
   mounted = true;
-  // 開いたときにすでにそろっていたら（挑戦状・前の軍）、画面が出たあとに1回だけ
+  // 開いたときにすでにそろっていたら（果たし状・前の軍）、画面が出たあとに1回だけ
   const mountTimer = setTimeout(() => { if (!gone) checkDiscovery(); }, 350);
   if (typeof params.onReady === 'function') params.onReady({ getArmy: () => army });
 

@@ -177,7 +177,7 @@ test('見つけていない計略は作戦の軍から外す（前の記録の�
   assert.deepEqual(withoutLockedSchemes(army).removed, []);
 });
 
-test('挑戦状を作るとき、見つけていない計略と、その指示は入らない', () => {
+test('果たし状を作るとき、見つけていない計略と、その指示は入らない', () => {
   let army = bombArmy();
   army = { ...army, schemes: [{ id: 'bakudan', slots: [6, 7, 8], at: { dx: 0, dy: 18 } }, { id: 'otoshiana', slots: [3, 4], at: { dx: -2, dy: 15 } }] };
   const orders = [

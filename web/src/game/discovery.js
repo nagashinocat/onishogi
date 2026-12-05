@@ -262,7 +262,7 @@ export function strategySchemeCards(army, mapId) {
   });
 }
 
-// 見つけていない計略を軍から外す（前の記録の軍・挑戦状を作りなおすときの軍など）。{ army, removed: 計略の名前[] }
+// 見つけていない計略を軍から外す（前の記録の軍・果たし状を作りなおすときの軍など）。{ army, removed: 計略の名前[] }
 export function withoutLockedSchemes(army) {
   let out = army;
   const removed = [];
@@ -273,7 +273,7 @@ export function withoutLockedSchemes(army) {
   }
   return { army: out, removed };
 }
-// 挑戦状を作るとき：見つけていない計略を軍から外し、指示の計略の番号もつけなおす（外した計略の指示は捨てる）
+// 果たし状を作るとき：見つけていない計略を軍から外し、指示の計略の番号もつけなおす（外した計略の指示は捨てる）
 export function challengeArmyForSending(army, orders = []) {
   const { army: kept, removed } = withoutLockedSchemes(army);
   if (removed.length === 0) return { army, orders, removed };

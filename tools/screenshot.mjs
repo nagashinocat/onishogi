@@ -8,7 +8,8 @@
 //   node tools/screenshot.mjs --festival       # 計画9 Task 1：festival-start-390 / -375 / -430（スタートの絵）、festival-menu(-375/-430)、festival-stages(-375/-430)（其の一・二、430 は其の五までクリア済み）
 //   node tools/screenshot.mjs --festival-screens # 計画9 Task 2：ほかの画面の祭り風 festival-{strategy,stance,place,battle,battle-shiro,result-win,result-lose,howto,howto-credit,zukan,zukan-detail,challenge,code-sheet}.png（390×844）と festival-strategy-375 / festival-battle-375（375×667）
 //   node tools/screenshot.mjs --menu           # タイトルとステージ選択：title / stages（其の一・二をクリア済みで）
-//   node tools/screenshot.mjs --result         # 結果と挑戦状：result-win / -lose / -challenge / -sender、challenge-intro / -broken / -code / -make
+//   node tools/screenshot.mjs --hatashijo      # 果たし状：hatashijo-arrived / -open（390×844）、-arrived-375 / -open-375（375×667）、-title（貼るシート）、-sent（送る側の結果）
+//   node tools/screenshot.mjs --result         # 結果と果たし状：result-win / -lose / -challenge / -sender、challenge-intro / -broken / -code / -make
 //   node tools/screenshot.mjs --cards          # カード・図鑑・見つける楽しみ：cards-*.png
 //   node tools/screenshot.mjs --pop            # ポップな文字：pop-glyphs / pop-title / pop-banner-scheme / pop-ultimate / pop-discovery
 //   node tools/screenshot.mjs --opening        # 開戦エフェクト：opening-red / -blue（陣形ボーナス3つ以上）/ -hidden（隠れたボーナスは出ない）/ -paused
@@ -646,6 +647,54 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
       await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
       renameSync(`${f}.tmp`, f);
     }
+  } else if (mode === '--hatashijo') {
+    const { encodeChallenge } = await import('../web/src/game/share.js');
+    const { STAGES } = await import('../web/src/game/stages.js');
+    const payload = encodeChallenge({ army: STAGES[3].enemy, mapId: 'mori', name: 'ながしの猫', orders: [{ tick: 0, kind: 'move', x: 10, y: 20 }] });
+    const SMALL = { width: 375, height: 667, deviceScaleFactor: 2 };
+    const PHONE = { width: 390, height: 844, deviceScaleFactor: 2 };
+    const made = [];
+    await withBrowser(async ({ url, browser }) => {
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      const page0 = async (q, vp) => {
+        const page = await browser.newPage();
+        page.on('pageerror', (e) => console.error('pageerror:', e.message));
+        page.on('console', (m) => { if (m.type() === 'error') console.error('console:', m.text()); });
+        await page.setViewport(vp);
+        await page.goto(`${url}?${q}`, { waitUntil: 'load' });
+        await page.waitForFunction('window.__ready === true', { timeout: 30000 });
+        return page;
+      };
+      const save = async (page, name) => {
+        const f = resolve(outDir, `${name}.png`);
+        await page.screenshot({ path: f, type: 'png' });
+        made.push(f);
+        console.log('saved', f);
+      };
+      for (const [vp, suffix] of [[PHONE, ''], [SMALL, '-375']]) {
+        const page = await page0(`c=1#c-${payload}`, vp);
+        await sleep(1500); // ドンと落ちて、見出しが出るまで
+        await save(page, `hatashijo-arrived${suffix}`);
+        await page.click('.hj-open-btn');
+        await sleep(2600); // 紙がひらいて、字が出そろうまで
+        await save(page, `hatashijo-open${suffix}`);
+        await page.close();
+      }
+      let page = await page0('view=title&sheet=code', PHONE);
+      await sleep(400);
+      await save(page, 'hatashijo-title');
+      await page.close();
+      page = await page0('view=result&kind=sender', PHONE);
+      await sleep(400);
+      await page.evaluate(() => document.querySelector('.rs-share')?.scrollIntoView({ block: 'center' }));
+      await sleep(200);
+      await save(page, 'hatashijo-sent');
+      await page.close();
+    });
+    for (const f of made) {
+      await sharp(f).png({ palette: true, quality: 85, compressionLevel: 9 }).toFile(`${f}.tmp`);
+      renameSync(`${f}.tmp`, f);
+    }
   } else if (mode === '--result') {
     const { encodeChallenge } = await import('../web/src/game/share.js');
     const { STAGES } = await import('../web/src/game/stages.js');
@@ -661,13 +710,13 @@ if (import.meta.url === pathToFileURL(process.argv[1]).href) {
     ];
     await withBrowser(async ({ url, browser }) => {
       for (const [q, name] of shots) await shoot(browser, url, q, resolve(outDir, `${name}.png`));
-      // 作戦リンクを作るシート（タイトルの作戦コードのシートから）
+      // 果たし状を書くシート（タイトルの作戦コードのシートから）
       const page = await browser.newPage();
       page.on('pageerror', (e) => console.error('pageerror:', e.message));
       await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 2 });
       await page.goto(`${url}?view=title&sheet=code`, { waitUntil: 'load' });
       await page.waitForFunction('window.__ready === true', { timeout: 30000 });
-      await page.evaluate(() => [...document.querySelectorAll('.menu-sheet .menu-btn')].find((b) => b.textContent.includes('作戦リンクを作る')).click());
+      await page.evaluate(() => [...document.querySelectorAll('.menu-sheet .menu-btn')].find((b) => b.textContent.includes('果たし状を書く')).click());
       await new Promise((r) => setTimeout(r, 400));
       await page.screenshot({ path: resolve(outDir, 'challenge-make.png'), type: 'png' });
       console.log('saved challenge-make.png');

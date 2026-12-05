@@ -41,7 +41,7 @@ test('初クリアは markCleared の前に見る（1回目 +40、クリアの�
   assert.equal(isCleared(stage.id, s.cs), true);
 });
 
-test('負けは5・挑戦状の勝ちは20', () => {
+test('負けは5・果たし状の勝ちは20', () => {
   const s = mk();
   assert.equal(grantKoban({ stage, battle, myTeam: 'red' }, 'lose', opts(s)), 5);
   assert.equal(grantKoban({ challenge: {}, battle, myTeam: 'red' }, 'win', opts(s)), 20);

@@ -1,6 +1,6 @@
-// タイトル（メニュー）：小さめのロゴ、3Dの鬼たち、「ひとりで遊ぶ」「作戦コードで対戦」「遊び方」「図鑑」「福引」。夕焼けの地に舞う花びら（festival.css）。
+// タイトル（メニュー）：小さめのロゴ、3Dの鬼たち、「ひとりで遊ぶ」「果たし状で対戦」「遊び方」「図鑑」「福引」。夕焼けの地に舞う花びら（festival.css）。
 // 最初に開いたときはスタートの絵（start.js）のあとにここへ来る。ほかの画面から戻るときはここ。
-// 作戦コードで対戦：作戦コード（またはリンク）を貼って挑戦状を開く／「作戦リンクを作る」。遊び方は howto の画面。
+// 果たし状で対戦：届いた果たし状（作戦コードかリンク）を貼って開く／「果たし状を書く」。遊び方は howto の画面。
 // params: { onReady?（絵が描けたら、または描けなかったら呼ぶ）, notice?（上に出すお知らせ）, sheet?: 'code'（開発・撮影用） }
 import * as THREE from 'three';
 import '../ui/menu.css';
@@ -132,26 +132,26 @@ function mountIllustration(canvas, onDone) {
   };
 }
 
-// 作戦コードで対戦：受けとったコードを貼る欄と、自分で挑戦状を作るボタン
+// 果たし状で対戦：届いた果たし状（作戦コードかリンク）を貼る欄と、自分で果たし状を書くボタン
 function openCodeSheet(screen) {
-  openSheet(screen, '作戦コードで対戦', (sheet, close) => {
+  openSheet(screen, '果たし状で対戦', (sheet, close) => {
     sheet.classList.add('cd-sheet');
-    sheet.append(el('p', 'menu-sheet-text', '友だちからもらった作戦コード（またはリンク）を貼りつけてください。'));
+    sheet.append(el('p', 'menu-sheet-text', '届いた果たし状（コードかリンク）を貼る'));
     const input = el('textarea', 'cd-input');
     input.rows = 3;
     input.spellcheck = false;
-    input.placeholder = '作戦コード';
+    input.placeholder = '作戦コード（英数字）かリンク';
     const error = el('div', 'cd-error');
     input.addEventListener('input', () => { error.textContent = ''; });
-    const go = plainButton('この挑戦状と戦う', 'menu-btn primary', () => {
-      if (!input.value.trim()) { error.textContent = '作戦コードを貼りつけてください'; return; }
+    const go = plainButton('果たし状を開く', 'menu-btn primary', () => {
+      if (!input.value.trim()) { error.textContent = '果たし状のコードかリンクを貼りつけてください'; return; }
       const d = openChallengeFromText(input.value);
-      if (!d.ok) error.textContent = decodeErrorText(d.error, 'コードが壊れています。もう一度コピーしてください');
+      if (!d.ok) error.textContent = decodeErrorText(d.error, '果たし状が読めません。もう一度コピーしてください');
     });
     sheet.append(input, error, go, el('div', 'cd-or', 'または'));
     const make = el('button', 'menu-btn');
     make.type = 'button';
-    make.append(el('span', 'menu-btn-main', '作戦リンクを作る'), el('span', 'menu-btn-sub', '自分の軍で挑戦状を作って送る'));
+    make.append(el('span', 'menu-btn-main', '果たし状を書く'), el('span', 'menu-btn-sub', '自分の軍で果たし状を書いて友だちに送る'));
     make.addEventListener('click', () => { close(); openMakeChallenge(screen); });
     sheet.append(make, plainButton('閉じる', 'menu-btn cd-close', close));
   });
@@ -188,7 +188,7 @@ export function mount(root, params = {}) {
   };
   button('ひとりで遊ぶ', '6つの戦場で CPU と合戦', 'fs-btn big', () => showScreen('stageSelect'));
   const openCode = () => openCodeSheet(screen);
-  button('作戦コードで対戦', '友だちの作戦と戦う', 'fs-btn red', openCode);
+  button('果たし状で対戦', '友だちと作戦で勝負', 'fs-btn red', openCode);
   button('遊び方', '作戦の立てかたと戦いかた', 'fs-btn red', () => showScreen('howto'));
   // 図鑑と福引は横にならべる（小さい画面でも収まるように）。福引には持っている小判の数を小さく
   const n = knownCount();

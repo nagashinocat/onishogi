@@ -2,7 +2,7 @@
 // 本物の Chrome（390×844）で、はじめての訪問のオープニング動画（タップ → 再生 → スキップ）→ スタートの絵（巻物をタップ）→ タイトル（メニュー）→ 遊び方 → ステージ選択 → 作戦（軍師・役職・動きの優先・計略と場所を指で決める）
 // → 戦闘（計略の発動・号令・陣形技・必殺技）を3回続けて最後まで
 // → 遊び方の最後の「オープニングを見る」（再生 → スキップ → スタートの絵）
-// → 結果 → ステージ選択、作戦リンクを作る（2回目の訪問：オープニングなしでスタートの絵、動画も読まない） → 試し合戦 → 作戦コード → 受け手として開く → 戦闘 → 結果、壊れたリンク・古い版のリンク、を順に進める。
+// → 結果 → ステージ選択、果たし状を書く（2回目の訪問：オープニングなしでスタートの絵、動画も読まない） → 試し合戦 → 作戦コード → 受け手として開く → 戦闘 → 結果、壊れたリンク・古い版のリンク、を順に進める。
 // 調べること：コンソールのエラー（favicon 以外は失敗）、戦闘の1秒あたりのコマ数、3回の戦闘のあとのメモリ、44px 未満のボタン。
 // 撮った画面は docs/screens/final-*.png（色数を減らして保存）。
 import { resolve } from 'node:path';
@@ -378,9 +378,9 @@ export async function runFinal({ url, browser, outDir }) {
   if (!(await page.$('.fs-start'))) errors.push('seen visit: start screen not shown directly');
   if (videoRequests.has('sender')) errors.push('seen visit: intro video was requested');
   await passStart(page);
-  await click(page, '.menu-btn', '作戦コードで対戦');
+  await click(page, '.menu-btn', '果たし状で対戦');
   await save(page, 'code-sheet');
-  await click(page, '.menu-btn', '作戦リンクを作る');
+  await click(page, '.menu-btn', '果たし状を書く');
   await page.$eval('.mk-name-input', (e) => { e.value = ''; });
   await page.type('.mk-name-input', 'ながしの猫');
   await save(page, 'make');
@@ -401,7 +401,15 @@ export async function runFinal({ url, browser, outDir }) {
   await page.waitForFunction('window.__ready === true', { timeout: 30000 });
   await save(page, 'challenge-intro');
   if (await page.$('.fs-start')) errors.push('receiver: start art shown instead of the challenge');
-  await click(page, '.menu-btn', '作戦を立てる');
+  // 「果たし状が届きました」→ 開く → 手紙 →「受けて立つ」
+  const arrived = await page.$eval('.hj-headline', (e) => e.textContent).catch(() => null);
+  if (arrived !== '果たし状が届きました') errors.push(`receiver: headline ${arrived}`);
+  await click(page, '.menu-btn', '開く');
+  await page.waitForSelector('.hj-letter');
+  const letterText = await page.$eval('.hj-letter', (e) => e.textContent);
+  if (!letterText.includes('ながしの猫') || !letterText.includes('「森」')) errors.push(`receiver: letter text ${letterText.slice(0, 60)}`);
+  await save(page, 'challenge-letter');
+  await click(page, '.menu-btn', '受けて立つ');
   await page.waitForSelector('.strategy-screen.team-blue, .strategy-screen');
   await save(page, 'strategy-blue');
   await click(page, '.st-go');
@@ -434,7 +442,7 @@ export async function runFinal({ url, browser, outDir }) {
   await page.goto(`${url}#c-${broken}`, { waitUntil: 'load' });
   await page.waitForFunction('window.__ready === true', { timeout: 30000 });
   const notice = await page.$eval('.tt-notice', (e) => e.textContent).catch(() => null);
-  if (notice !== 'リンクが壊れています') errors.push(`broken link: notice ${notice}`);
+  if (notice !== '果たし状のリンクが壊れています') errors.push(`broken link: notice ${notice}`);
   // お知らせがあるときはスタートの絵をとばして、お知らせつきのメニューへ
   if (await page.$('.fs-start')) errors.push('broken link: start art shown instead of the menu with the notice');
   // お知らせがロゴの文字と重ならない
@@ -456,7 +464,7 @@ export async function runFinal({ url, browser, outDir }) {
   if (await page.$('.fs-start')) errors.push('old link: start art shown instead of the menu with the notice');
   await page.close();
 
-  // ---------- 6) はじめての端末で挑戦状のリンク：オープニングは出さず、動画も読まない ----------
+  // ---------- 6) はじめての端末で果たし状のリンク：オープニングは出さず、動画も読まない ----------
   {
     const ctx = await browser.createBrowserContext();
     const p = await ctx.newPage();

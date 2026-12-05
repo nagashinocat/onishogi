@@ -16,7 +16,7 @@ const brokenStorage = {
   setItem() { throw new Error('QuotaExceededError'); },
 };
 
-test('オープニング：はじめては流す、見たことがあれば・挑戦状のリンク・再生できない端末では流さない', () => {
+test('オープニング：はじめては流す、見たことがあれば・果たし状のリンク・再生できない端末では流さない', () => {
   assert.equal(shouldShowIntro({ challenge: false, seen: false, canPlay: true }), true);
   assert.equal(shouldShowIntro({ challenge: false, seen: true, canPlay: true }), false);
   assert.equal(shouldShowIntro({ challenge: true, seen: false, canPlay: true }), false);

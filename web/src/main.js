@@ -11,7 +11,7 @@ import * as zukan from './screens/zukan.js';
 import * as intro from './screens/intro.js';
 import * as fukubiki from './screens/fukubiki.js';
 import { readSeen, shouldShowIntro, INTRO_MIME } from './game/introFlow.js';
-import { decodeChallenge, payloadFromHash, decodeErrorText } from './game/share.js';
+import { decodeChallenge, payloadFromHash, decodeErrorText, BROKEN_LINK_TEXT } from './game/share.js';
 import { state } from './state.js';
 import './ui/pop.css'; // 他の css より後に読んで、文字だけポップに上書きする
 import { loadPopFont } from './ui/popFont.js';
@@ -83,8 +83,8 @@ if (import.meta.env.DEV && query.get('view') === 'scene') {
   // 開発用：結果の画面（&kind=win|lose|sender|challenge）。戦いは画面なしで最後まで進める
   import('./dev/resultView.js').then((m) => m.mount(query));
 } else {
-  // 最初はスタートの絵（巻物をタップでメニューへ）。挑戦状のリンクやお知らせがあるときは、絵をとばしてその画面へ。
-  // はじめて開いたときだけ、その前にオープニング動画（仕様 22章。挑戦状のリンクでは流さない）
+  // 最初はスタートの絵（巻物をタップでメニューへ）。果たし状のリンクやお知らせがあるときは、絵をとばしてその画面へ。
+  // はじめて開いたときだけ、その前にオープニング動画（仕様 22章。果たし状のリンクでは流さない）
   openFromHash() || openStart();
 }
 
@@ -111,8 +111,8 @@ function devReady() {
   return import.meta.env.DEV ? { onReady: () => { window.__ready = true; } } : {};
 }
 
-// '#c-<作戦コード>' なら挑戦状の画面へ。壊れていれば「リンクが壊れています」（古い版なら「古い作戦コードです」）とタイトルへ。
-// 開いたら '#c-…' は消す（再読みこみで同じ挑戦状が開きなおさないように）
+// '#c-<作戦コード>' なら果たし状の画面へ。壊れていれば「果たし状のリンクが壊れています」（古い版なら「古い作戦コードです」）とタイトルへ。
+// 開いたら '#c-…' は消す（再読みこみで同じ果たし状が開きなおさないように）
 function openFromHash() {
   const payload = payloadFromHash(globalThis.location?.hash ?? '');
   if (payload === null) return false;
@@ -122,7 +122,7 @@ function openFromHash() {
     state.shared = d.challenge;
     showScreen('challenge', { challenge: d.challenge, ...devReady() });
   } else {
-    showScreen('title', { notice: decodeErrorText(d.error, 'リンクが壊れています'), ...devReady() });
+    showScreen('title', { notice: decodeErrorText(d.error, BROKEN_LINK_TEXT), ...devReady() });
   }
   return true;
 }

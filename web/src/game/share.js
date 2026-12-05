@@ -1,4 +1,4 @@
-// 作戦リンク（挑戦状）の作成と読みこみ。
+// 果たし状（作戦リンク）の作成と読みこみ。
 // 中身 { army, mapId, orders, name } を手で詰めたビット列にして、末尾に検査用の32ビットをつけ、
 // 英数字だけ（0-9A-Za-z）の62進にする。リンクは '<ページ>#c-<コード>'、作戦コードは同じ文字列。
 // （置き場所の URL では '#' のあとに英数字とハイフンしか残らないため。'=' '_' '/' は使わない）
@@ -140,7 +140,7 @@ const badChar = (cp) => cp < 0x20 || (cp >= 0x7f && cp < 0xa0) || (cp >= 0xd800 
   || cp === 0x061c || (cp >= 0x200b && cp <= 0x200f) || (cp >= 0x2028 && cp <= 0x202e)
   || (cp >= 0x2060 && cp <= 0x2069) || cp === 0xfeff;
 
-// 挑戦状に出す名前：制御文字・見えない文字・向きを変える文字を除き、前後の空白を取り、12文字まで
+// 果たし状に出す名前：制御文字・見えない文字・向きを変える文字を除き、前後の空白を取り、12文字まで
 export function sanitizeName(name) {
   const clean = [...String(name ?? '')].filter((c) => !badChar(c.codePointAt(0))).join('').trim();
   return [...clean].slice(0, NAME_MAX).join('');
@@ -326,6 +326,8 @@ export function decodeChallenge(str) {
 
 // 読めなかったときに出す文（古い版のコードだけ別の文）。fallback はそれ以外のとき
 export const OLD_CODE_TEXT = '古い作戦コードです';
+// 壊れた果たし状のリンクを開いたときのお知らせ
+export const BROKEN_LINK_TEXT = '果たし状のリンクが壊れています';
 export const decodeErrorText = (error, fallback) => (error === 'old-version' ? OLD_CODE_TEXT : fallback);
 
 // ---- リンクと作戦コード ----
@@ -335,7 +337,7 @@ export function challengeLink(href, payload) {
   return `${String(href).split('#')[0]}${HASH_PREFIX}${payload}`;
 }
 
-// location.hash が挑戦状なら、そのコード。ちがえば null
+// location.hash が果たし状なら、そのコード。ちがえば null
 export function payloadFromHash(hash) {
   return typeof hash === 'string' && hash.startsWith(HASH_PREFIX) ? hash.slice(HASH_PREFIX.length) : null;
 }
@@ -361,14 +363,18 @@ export function tweetUrl(text, url) {
   return `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`;
 }
 
-// 挑戦状と戦ったあとの文面。general は相手の将の名前（例「バランスの鬼」）
+// 果たし状を受けて戦ったあとの文面。general は相手の将の名前（例「バランスの鬼」）
 export function challengeTweet(outcome, name, general) {
   const who = displayName(name);
-  const head = { win: `鬼将鬼で${who}の軍に勝った！`, lose: `鬼将鬼で${who}の軍に負けた……`, draw: `鬼将鬼で${who}の軍と引き分けた。` }[outcome] ?? `鬼将鬼で${who}の軍と戦った。`;
+  const head = {
+    win: `${who}の果たし状を受けて立ち、勝った！`,
+    lose: `${who}の果たし状に敗れた……`,
+    draw: `${who}の果たし状を受けて立ち、引き分けた。`,
+  }[outcome] ?? `${who}の果たし状を受けて立った。`;
   return `${head} 将は${general}だった ${TWEET_TAG}`;
 }
 
-// 挑戦状を作ったときの文面
+// 果たし状を書いたときの文面（Xで共有・「果たし状を送る」）
 export function senderTweet(name) {
-  return `鬼将鬼の挑戦状！ ${displayName(name)}の軍に勝てるか？ ${TWEET_TAG}`;
+  return `${displayName(name)}から果たし状が届きました！ 受けて立つか？ ${TWEET_TAG}`;
 }

@@ -315,7 +315,7 @@ export function mount(root, params = {}) {
   const pop = createDiscoveryPop(screen);
   // 開戦エフェクトに出すのは、開戦前に見つけてあったボーナスだけ（最初の刻みで見つかったものは「新発見！」で出る）
   const knownAtStart = knownSnapshot(isKnown);
-  // 自分の鬼の名前と着せかえ（見た目だけ。ステージ・挑戦状・試し合戦のどれでも、自軍の slot ごとに）
+  // 自分の鬼の名前と着せかえ（見た目だけ。ステージ・果たし状・試し合戦のどれでも、自軍の slot ごとに）
   const wardrobe = params.wardrobe ?? loadWardrobe();
   const dress = { looks: wardrobe.looks, names: wardrobe.names, tagsOn: wardrobe.tagsOn };
 

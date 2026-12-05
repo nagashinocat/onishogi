@@ -279,6 +279,20 @@ const SOUNDS = {
     }
     YO.slice(4, 10).forEach((m, i) => bell(c, o, t + 1.05 + i * 0.05, midiHz(m), { vel: 0.08, decay: 0.6 })); // しめのきらきら
   }],
+  // 果たし状を開く：矢文が「カッ」と刺さり、大太鼓「ドドン」、紙が「ばさっ」とひらく
+  hatashijo: [1.3, (c, o, t) => {
+    noise(c, o, t, { type: 'highpass', freq: 2400, freq1: 5200, sweep: 0.08, attack: 0.01, decay: 0.08, vel: 0.18 }); // ひゅっ
+    ka(c, o, t + 0.08, { vel: 0.55 });
+    taiko(c, o, t + 0.1, { vel: 0.85, pitch: 0.75, decay: 0.6 });
+    taiko(c, o, t + 0.32, { vel: 0.7, pitch: 0.7, decay: 0.7 });
+    noise(c, o, t + 0.55, { type: 'bandpass', freq: 1800, freq1: 900, sweep: 0.3, q: 0.8, attack: 0.03, decay: 0.32, vel: 0.22 }); // 紙
+    koto(c, o, t + 0.62, midiHz(69), { vel: 0.18, decay: 0.7 });
+  }],
+  // 果たし状をひらく（届いたときに「ドン」はもう鳴った）：紙が「ばさっ」、琴がぽろん
+  hatashijoOpen: [0.9, (c, o, t) => {
+    noise(c, o, t, { type: 'bandpass', freq: 1800, freq1: 900, sweep: 0.3, q: 0.8, attack: 0.03, decay: 0.32, vel: 0.22 });
+    [69, 72, 76].forEach((m, i) => koto(c, o, t + 0.1 + i * 0.07, midiHz(m), { vel: 0.16, decay: 0.7 }));
+  }],
   // 勝ち：三味線の上りとドン
   win: [1.4, (c, o, t) => {
     [72, 74, 76, 79, 84].forEach((m, i) => shamisen(c, o, t + i * 0.08, midiHz(m), { vel: 0.3, decay: 0.3 }));
